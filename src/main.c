@@ -69,6 +69,7 @@ struct _TioTab {
     /* Advanced settings. */
     GtkCheckButton *timestamp_check;
     GtkCheckButton *log_check;
+    GtkWidget *status_led;
     GtkLabel *status_label;
     GtkLabel *session_label;
     GtkButton *clear_terminal_button;
@@ -616,6 +617,7 @@ static void apply_theme(const char *theme)
                      g_strcmp0(theme, "dark") == 0,
                      NULL);
     }
+    tio_retro_sync_palette(theme);
 }
 
 static void on_theme_changed(GtkDropDown *dropdown, GParamSpec *pspec, gpointer user_data)
@@ -1341,6 +1343,7 @@ static void observe_connection(TioTab *tab)
     gboolean changed = connected != tab->observed_connected;
     tab->connection_checked = TRUE;
     tab->observed_connected = connected;
+    tio_ui_set_connected_visual(tab->connect_button, tab->status_led, connected);
     gtk_widget_set_sensitive(GTK_WIDGET(tab->send_entry), connected);
     gtk_widget_set_sensitive(GTK_WIDGET(tab->send_button), connected);
     update_quick_buttons(tab);
@@ -1497,6 +1500,7 @@ static void on_child_exited(VteTerminal *terminal, gint status, gpointer user_da
     gtk_widget_set_sensitive(GTK_WIDGET(tab->hex_toggle), TRUE);
     update_quick_buttons(tab);
     gtk_button_set_label(tab->connect_button, _("Connect"));
+    tio_ui_set_connected_visual(tab->connect_button, tab->status_led, FALSE);
 
     g_autofree gchar *message =
         g_strdup_printf(_("Disconnected (tio exit status: %d)"), status);
@@ -1521,6 +1525,7 @@ static void on_spawn_finished(VteTerminal *terminal, GPid pid, GError *error, gp
         g_clear_pointer(&tab->log_path, g_free);
         raw_tap_stop(tab);
         gtk_button_set_label(tab->connect_button, _("Connect"));
+        tio_ui_set_connected_visual(tab->connect_button, tab->status_led, FALSE);
         return;
     }
 
@@ -1529,6 +1534,7 @@ static void on_spawn_finished(VteTerminal *terminal, GPid pid, GError *error, gp
     tab->connected_at = g_get_monotonic_time();
     raw_tap_start(tab);
     gtk_button_set_label(tab->connect_button, _("Disconnect"));
+    tio_ui_set_connected_visual(tab->connect_button, tab->status_led, TRUE);
     gtk_widget_set_sensitive(GTK_WIDGET(tab->send_entry), TRUE);
     gtk_widget_set_sensitive(GTK_WIDGET(tab->send_button), TRUE);
     gtk_widget_set_sensitive(GTK_WIDGET(tab->hex_toggle), FALSE);
@@ -5264,6 +5270,7 @@ static TioTab *tio_tab_new(TioApp *app)
 
     /* Status and actions share the same row as the display switches. */
     GtkWidget *status_bar = options;
+    tab->status_led = tio_ui_status_led_new(status_bar);
     tab->status_label = GTK_LABEL(gtk_label_new(_("Ready")));
     gtk_label_set_xalign(tab->status_label, 0.0F);
     gtk_label_set_ellipsize(tab->status_label, PANGO_ELLIPSIZE_END);
@@ -5290,6 +5297,9 @@ static TioTab *tio_tab_new(TioApp *app)
 
     /* Terminal. */
     tab->terminal = VTE_TERMINAL(vte_terminal_new());
+    GdkRGBA vte_fg = {234.f / 255.f, 230.f / 255.f, 221.f / 255.f, 1.0f};
+    GdkRGBA vte_bg = {16.f / 255.f, 18.f / 255.f, 21.f / 255.f, 1.0f};
+    vte_terminal_set_colors(tab->terminal, &vte_fg, &vte_bg, NULL, 0);
     vte_terminal_set_cursor_blink_mode(tab->terminal, VTE_CURSOR_BLINK_ON);
     vte_terminal_set_cursor_shape(tab->terminal, VTE_CURSOR_SHAPE_BLOCK);
     vte_terminal_set_scrollback_lines(tab->terminal, 10000);
@@ -5827,12 +5837,13 @@ static void activate(GtkApplication *application, gpointer user_data)
 
     /* The window owns the menu and the notebook; every session lives on a page
        inside it. */
+    GtkWidget *root = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+    gtk_window_set_child(GTK_WINDOW(app->window), root);
     app->notebook = GTK_NOTEBOOK(gtk_notebook_new());
     gtk_notebook_set_scrollable(app->notebook, TRUE);
     g_signal_connect(app->notebook, "page-reordered", G_CALLBACK(on_notebook_reordered), app);
     gtk_notebook_set_show_border(app->notebook, FALSE);
     gtk_widget_set_vexpand(GTK_WIDGET(app->notebook), TRUE);
-    gtk_window_set_child(GTK_WINDOW(app->window), GTK_WIDGET(app->notebook));
 
     app->settings_button = GTK_MENU_BUTTON(gtk_menu_button_new());
     gtk_menu_button_set_icon_name(app->settings_button, "emblem-system-symbolic");
@@ -5862,7 +5873,9 @@ static void activate(GtkApplication *application, gpointer user_data)
     gtk_box_append(GTK_BOX(actions), tools);
     gtk_box_append(GTK_BOX(actions), GTK_WIDGET(app->settings_button));
     gtk_box_append(GTK_BOX(actions), GTK_WIDGET(app->new_tab_button));
+    tio_ui_attach_unified_chrome(GTK_WINDOW(app->window), root, GTK_WIDGET(app->notebook), actions);
     gtk_notebook_set_action_widget(app->notebook, actions, GTK_PACK_START);
+    apply_theme(app->settings.theme);
 
     g_signal_connect(app->notebook, "switch-page", G_CALLBACK(on_notebook_switch_page), app);
 

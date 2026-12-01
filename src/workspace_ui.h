@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #pragma once
 #include <gtk/gtk.h>
+#include "retro_theme.h"
+#include "window_chrome.h"
 
 /* The application workspace is shared by tio/VTE and native serial backends.
  * Capabilities remove actions; backends never choose a different row/order/style. */
@@ -47,8 +49,9 @@ static inline void tio_ui_margins(GtkWidget *widget, int margin)
 static inline TioWorkspaceUi tio_workspace_ui_new(void)
 {
     TioWorkspaceUi ui = {0};
-    ui.root = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6); tio_ui_margins(ui.root, 8);
-    ui.toolbar = tio_ui_row(6); ui.options = tio_ui_row(10);
+    ui.root = gtk_box_new(GTK_ORIENTATION_VERTICAL, 7); tio_ui_margins(ui.root, 10);
+    ui.toolbar = tio_ui_row(6); gtk_widget_add_css_class(ui.toolbar, "tio-panel-strip");
+    ui.options = tio_ui_row(10);
     ui.advanced = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     ui.search = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     ui.console = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
@@ -240,6 +243,7 @@ static inline TioSendUi tio_send_ui_new(GtkWidget *row, gboolean history)
     ui.ending = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(endings)); gtk_drop_down_set_selected(ui.ending, 2);
     gtk_widget_set_tooltip_text(GTK_WIDGET(ui.ending), _("Line ending"));
     ui.send = GTK_BUTTON(gtk_button_new_with_label(_("Send"))); gtk_widget_set_sensitive(GTK_WIDGET(ui.send), FALSE);
+    gtk_widget_add_css_class(GTK_WIDGET(ui.send), "tio-send-button");
     gtk_box_append(GTK_BOX(row), GTK_WIDGET(ui.entry)); gtk_box_append(GTK_BOX(row), GTK_WIDGET(ui.ending));
     gtk_box_append(GTK_BOX(row), GTK_WIDGET(ui.send)); return ui;
 }
@@ -248,6 +252,7 @@ static inline TioQuickUi tio_quick_ui_new(GtkWidget *row, gboolean sequences, gb
     TioQuickUi ui = {0};
     for (guint i = 0; i < G_N_ELEMENTS(ui.buttons); i++) {
         ui.buttons[i] = GTK_BUTTON(gtk_button_new_with_label(""));
+        gtk_widget_add_css_class(GTK_WIDGET(ui.buttons[i]), "tio-macro-key");
         gtk_widget_set_sensitive(GTK_WIDGET(ui.buttons[i]), FALSE); gtk_box_append(GTK_BOX(row), GTK_WIDGET(ui.buttons[i]));
     }
     ui.customize = GTK_BUTTON(gtk_button_new_with_label(_("Customize…")));
@@ -256,6 +261,7 @@ static inline TioQuickUi tio_quick_ui_new(GtkWidget *row, gboolean sequences, gb
     if (sequences) { ui.sequences = GTK_BUTTON(gtk_button_new_with_label(_("Sequences…"))); gtk_box_append(GTK_BOX(row), GTK_WIDGET(ui.sequences)); }
     if (analyzer) { ui.analyze = GTK_BUTTON(gtk_button_new_with_label(_("Analyze…"))); gtk_box_append(GTK_BOX(row), GTK_WIDGET(ui.analyze)); }
     ui.hex = GTK_TOGGLE_BUTTON(gtk_toggle_button_new_with_label("HEX"));
+    gtk_widget_add_css_class(GTK_WIDGET(ui.hex), "tio-hex-latch");
     gtk_widget_set_tooltip_text(GTK_WIDGET(ui.hex), _("Display incoming bytes as 16-byte hex rows"));
     gtk_box_append(GTK_BOX(row), GTK_WIDGET(ui.hex)); return ui;
 }
@@ -362,65 +368,24 @@ static inline TioAppearanceUi tio_appearance_ui_new(const char *const *languages
     gtk_box_append(GTK_BOX(ui.root), card); return ui;
 }
 
-static inline void tio_workspace_install_css(void)
+static inline GtkWidget *tio_ui_status_led_new(GtkWidget *row)
 {
-    GtkCssProvider *provider = gtk_css_provider_new();
-    gtk_css_provider_load_from_string(
-        provider,
-        ".compact-controls button, .compact-controls entry {"
-        "  min-height: 26px;"
-        "  padding-top: 2px;"
-        "  padding-bottom: 2px;"
-        "}"
-        ".compact-controls dropdown button {"
-        "  min-height: 26px;"
-        "  padding-top: 2px;"
-        "  padding-bottom: 2px;"
-        "}"
-        ".terminal-frame {"
-        "  border: 1px solid alpha(@theme_fg_color, 0.22);"
-        "  border-radius: 6px;"
-        "  padding: 1px;"
-        "  background-color: black;"
-        "}"
-        "window.tio-workspace.csd { border-radius: 12px; }"
-        "window.tio-workspace.csd > headerbar { border-radius: 12px 12px 0 0; }"
-        "window.tio-workspace.csd .workspace-content { border-radius: 0 0 12px 12px; background-color: @theme_bg_color; }"
-        "window.tio-workspace.maximized, window.tio-workspace.fullscreen, window.tio-workspace.maximized > headerbar, window.tio-workspace.fullscreen > headerbar, window.tio-workspace.maximized .workspace-content, window.tio-workspace.fullscreen .workspace-content { border-radius: 0; }"
-#ifdef G_OS_WIN32
-        "textview.highlight-view, textview.highlight-view text { font-family: monospace, \"Noto Sans SC\"; }"
-#endif
-        "textview.highlight-view, textview.highlight-view text {"
-        "  background-color: #0d1117;"
-        "  color: #c9d1d9;"
-        "}"
-        ".session-status { font-size: 0.9em; font-variant-numeric: tabular-nums; }"
-        ".tabular-nums { font-variant-numeric: tabular-nums; }"
-        ".connect-button { min-width: 96px; }"
-        ".settings-title {"
-        "  font-size: 1.15em;"
-        "  font-weight: 700;"
-        "}"
-        ".settings-section-title {"
-        "  font-size: 0.78em;"
-        "  font-weight: 700;"
-        "  opacity: 0.65;"
-        "  margin-top: 4px;"
-        "}"
-        ".settings-card {"
-        "  background-color: alpha(@theme_fg_color, 0.055);"
-        "  border: 1px solid alpha(@theme_fg_color, 0.12);"
-        "  border-radius: 8px;"
-        "  padding: 9px;"
-        "}"
-        ".settings-hint { font-size: 0.82em; opacity: 0.62; }"
-        ".settings-version { font-weight: 700; }"
-        ".scroll-bottom {"
-        "  margin: 10px;"
-        "  opacity: 0.92;"
-        "}");
-    gtk_style_context_add_provider_for_display(gdk_display_get_default(),
-                                                GTK_STYLE_PROVIDER(provider),
-                                                GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
-    g_object_unref(provider);
+    GtkWidget *led = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+    gtk_widget_set_size_request(led, 8, 8);
+    gtk_widget_set_valign(led, GTK_ALIGN_CENTER);
+    gtk_widget_add_css_class(led, "tio-status-led");
+    gtk_box_append(GTK_BOX(row), led);
+    return led;
 }
+static inline void tio_ui_set_connected_visual(GtkButton *connect, GtkWidget *led, gboolean connected)
+{
+    if (connect) {
+        if (connected) gtk_widget_add_css_class(GTK_WIDGET(connect), "is-connected");
+        else gtk_widget_remove_css_class(GTK_WIDGET(connect), "is-connected");
+    }
+    if (led) {
+        if (connected) gtk_widget_add_css_class(led, "is-live");
+        else gtk_widget_remove_css_class(led, "is-live");
+    }
+}
+static inline void tio_workspace_install_css(void) { tio_retro_install_css(); }

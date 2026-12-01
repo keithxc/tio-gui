@@ -60,7 +60,7 @@ TioNativeTerminal *tio_terminal_new(TioTerminalOutput callback, gpointer data)
     t->parser = vterm_new(t->rows, t->cols); vterm_set_utf8(t->parser, 1);
     vterm_output_set_callback(t->parser, output, t);
     t->screen = vterm_obtain_screen(t->parser); vterm_screen_enable_altscreen(t->screen, 1);
-    VTermColor fg, bg; vterm_color_rgb(&fg, 201, 209, 217); vterm_color_rgb(&bg, 13, 17, 23);
+    VTermColor fg, bg; vterm_color_rgb(&fg, 234, 230, 221); vterm_color_rgb(&bg, 16, 18, 21);
     vterm_screen_set_default_colors(t->screen, &fg, &bg);
     static const VTermScreenCallbacks callbacks = {.damage=damage, .movecursor=cursor, .settermprop=property, .sb_pushline=scrollback, .sb_clear=clear_history};
     vterm_screen_set_callbacks(t->screen, &callbacks, t); vterm_screen_reset(t->screen, 1);

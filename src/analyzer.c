@@ -56,20 +56,21 @@ static void draw_plot(GtkDrawingArea *area, cairo_t *cr, int width, int height, 
             first = MIN(first, p.x); last = MAX(last, p.x);
         }
     }
-    cairo_set_source_rgb(cr, .1, .12, .15); cairo_paint(cr);
-    cairo_set_source_rgb(cr, .72, .76, .82);
+    cairo_set_source_rgb(cr, 0.063, 0.071, 0.082); cairo_paint(cr);
+    cairo_set_source_rgba(cr, 0.92, 0.90, 0.86, 0.08); cairo_set_line_width(cr, 1.0);
+    for (int g = 1; g < 4; ++g) { double gy = 15 + g * (height - 45) / 4.0; cairo_move_to(cr, 65, gy); cairo_line_to(cr, width - 15, gy); }
+    for (int g = 1; g < 6; ++g) { double gx = 65 + g * (width - 80) / 6.0; cairo_move_to(cr, gx, 15); cairo_line_to(cr, gx, height - 30); }
+    cairo_stroke(cr); cairo_set_source_rgb(cr, 0.78, 0.76, 0.72);
     if (!isfinite(minimum)) { plot_text(widget, cr, 16, 16, _("Select numeric fields to plot")); return; }
     if (maximum == minimum) { maximum += .5; minimum -= .5; }
     if (last == first) last += 1;
-    char label[80];
-    g_snprintf(label, sizeof label, "%.5g", maximum); plot_text(widget, cr, 6, 6, label);
+    char label[80]; g_snprintf(label, sizeof label, "%.5g", maximum); plot_text(widget, cr, 6, 6, label);
     g_snprintf(label, sizeof label, "%.5g", minimum); plot_text(widget, cr, 6, height - 38, label);
     g_snprintf(label, sizeof label, "%.3g s", last - first); plot_text(widget, cr, MAX(80, width - 90), height - 20, label);
-    const double colors[3][3] = {{.3,.7,1}, {1,.65,.25}, {.4,.9,.55}};
+    const double colors[3][3] = {{0.95, 0.42, 0.21}, {0.26, 0.82, 0.51}, {0.95, 0.77, 0.32}};
     for (guint k = 0; k < 3; ++k) {
         if (!gtk_check_button_get_active(view->curves[k])) continue;
-        cairo_set_source_rgb(cr, colors[k][0], colors[k][1], colors[k][2]);
-        cairo_set_line_width(cr, 1.5);
+        cairo_set_source_rgb(cr, colors[k][0], colors[k][1], colors[k][2]); cairo_set_line_width(cr, 2.0); cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
         for (guint i = 0; i < view->points[k]->len; ++i) {
             Point p = g_array_index(view->points[k], Point, i);
             double x = 65 + (p.x - first) / (last - first) * MAX(1, width - 80);

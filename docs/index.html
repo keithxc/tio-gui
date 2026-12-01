@@ -119,31 +119,35 @@
           <div class="hero-frame">
             <div role="tabpanel" id="hpanel-console" aria-labelledby="htab-console" class="hero-panel">
               <button type="button" class="media-trigger" data-caption-key="hero.capConsole" data-caption="Multi-tab serial console highlighting U-Boot SPL, Linux 6.12 RT kernel logs, FreeRTOS coprocessor telemetry, and custom embedded quick commands.">
-                <img class="shot-dark" src="assets/hero-console-dark.png" width="1966" height="1233" fetchpriority="high"
+                <img class="shot-dark" src="assets/hero-console-dark.png" width="1180" height="720" fetchpriority="high"
                      alt="tio-gui dark mode workspace showing three serial tabs (imx8mp-uart0, stm32h7-rtos, rs485-modbus) with semantic syntax highlighting of Linux 6.12 RT kernel boot logs and telemetry" />
-                <img class="shot-light" src="assets/hero-console-light.png" width="1966" height="1233" fetchpriority="high"
+                <img class="shot-light" src="assets/hero-console-light.png" width="1180" height="720" fetchpriority="high"
                      alt="tio-gui light mode workspace showing three serial tabs with semantic syntax highlighting of Linux 6.12 RT kernel boot logs and telemetry" />
               </button>
             </div>
 
             <div role="tabpanel" id="hpanel-analyzer" aria-labelledby="htab-analyzer" class="hero-panel" hidden>
-              <button type="button" class="media-trigger" data-caption-key="hero.capAnalyzer" data-caption="Structured log analyzer plotting live soc_temp, pmic_temp, and board_temp curves alongside parsed key-value fields and level counters.">
-                <img src="assets/feature-analyzer-dark.png" width="1966" height="1201" fetchpriority="low" loading="lazy"
-                     alt="tio-gui Serial Log Analyzer showing 48 telemetry lines, parsed key-value fields panel on the right, and three smooth live temperature curves plotted at the bottom" />
+              <button type="button" class="media-trigger" data-caption-key="hero.capAnalyzer" data-caption="Structured log analyzer plotting live soc_c, pmic_c, and board_c curves alongside parsed key-value fields and level counters.">
+                <img class="shot-dark" src="assets/feature-analyzer-dark.png" width="980" height="660" fetchpriority="low" loading="lazy"
+                     alt="tio-gui dark mode Serial Log Analyzer showing 48 telemetry lines and three smooth live temperature curves plotted on a reticle grid" />
+                <img class="shot-light" src="assets/feature-analyzer-light.png" width="980" height="660" fetchpriority="low" loading="lazy"
+                     alt="tio-gui light mode Serial Log Analyzer showing 48 telemetry lines and three smooth live temperature curves plotted on a reticle grid" />
               </button>
             </div>
 
             <div role="tabpanel" id="hpanel-terminal" aria-labelledby="htab-terminal" class="hero-panel" hidden>
               <button type="button" class="media-trigger" data-caption-key="hero.capTerminal" data-caption="Interactive VT100/ANSI console powered by VTE on Linux and libvterm on macOS for BusyBox, U-Boot, and embedded Linux shells.">
-                <img src="assets/feature-terminal-dark.png" width="1966" height="1233" fetchpriority="low" loading="lazy"
+                <img src="assets/feature-terminal-dark.png" width="1180" height="720" fetchpriority="low" loading="lazy"
                      alt="tio-gui interactive VT100 terminal showing an i.MX8M Plus Embedded Linux shell with ANSI color status tables and dmesg output" />
               </button>
             </div>
 
             <div role="tabpanel" id="hpanel-settings" aria-labelledby="htab-settings" class="hero-panel" hidden>
               <button type="button" class="media-trigger" data-caption-key="hero.capSettings" data-caption="Fixed-height segmented settings panel for framing, timestamps, DTR/RTS pulses, USB-identity reconnect, X/Y/ZMODEM transfer, and safe log rotation.">
-                <img src="assets/feature-settings-dark.png" width="1966" height="1233" fetchpriority="low" loading="lazy"
-                     alt="tio-gui expanded segmented settings panel showing Serial lines controls for DTR/RTS defaults, Break and pulse triggers, and Modbus RTU access" />
+                <img class="shot-dark" src="assets/feature-settings-dark.png" width="1180" height="720" fetchpriority="low" loading="lazy"
+                     alt="tio-gui dark mode expanded segmented settings panel showing Connection, Session, Serial lines, Reconnect, File transfer, and Recording tabs" />
+                <img class="shot-light" src="assets/feature-settings-light.png" width="1180" height="720" fetchpriority="low" loading="lazy"
+                     alt="tio-gui light mode expanded segmented settings panel showing Connection, Session, Serial lines, Reconnect, File transfer, and Recording tabs" />
               </button>
             </div>
           </div>
@@ -263,9 +267,11 @@
               </ul>
             </div>
             <figure class="shot-card">
-              <button type="button" class="media-trigger" data-caption-key="f1.cap" data-caption="Log Analyzer plotting three thermal curves (soc_temp, pmic_temp, board_temp) with structured key-value field inspection.">
-                <img src="assets/feature-analyzer-dark.png" width="1966" height="1201" loading="lazy"
-                     alt="tio-gui Serial Log Analyzer displaying structured telemetry fields and three live plotted curves" />
+              <button type="button" class="media-trigger" data-caption-key="f1.cap" data-caption="Log Analyzer plotting three thermal curves (soc_c, pmic_c, board_c) with structured key-value field inspection.">
+                <img class="shot-dark" src="assets/feature-analyzer-dark.png" width="980" height="660" loading="lazy"
+                     alt="tio-gui dark mode Serial Log Analyzer displaying structured telemetry fields and three live plotted curves" />
+                <img class="shot-light" src="assets/feature-analyzer-light.png" width="980" height="660" loading="lazy"
+                     alt="tio-gui light mode Serial Log Analyzer displaying structured telemetry fields and three live plotted curves" />
               </button>
               <figcaption data-i18n="f1.cap">Live multi-curve telemetry &amp; structured field inspector</figcaption>
             </figure>
@@ -284,7 +290,7 @@
             </div>
             <figure class="shot-card">
               <button type="button" class="media-trigger" data-caption-key="f2.cap" data-caption="Interactive VT100/ANSI terminal mode running Embedded Linux diagnostics over UART0.">
-                <img src="assets/feature-terminal-dark.png" width="1966" height="1233" loading="lazy"
+                <img src="assets/feature-terminal-dark.png" width="1180" height="720" loading="lazy"
                      alt="tio-gui interactive VT100 terminal showing an embedded Linux console with ANSI colors" />
               </button>
               <figcaption data-i18n="f2.cap">Interactive VT100 / ANSI console with zero resize oscillation</figcaption>
@@ -303,9 +309,11 @@
               </ul>
             </div>
             <figure class="shot-card">
-              <button type="button" class="media-trigger" data-caption-key="f3.cap" data-caption="Fixed-height segmented settings drawer showing Serial lines (DTR/RTS/Break), Reconnect, File transfer, and Recording tabs.">
-                <img src="assets/feature-settings-dark.png" width="1966" height="1233" loading="lazy"
-                     alt="tio-gui fixed-height segmented settings panel on the Serial lines tab" />
+              <button type="button" class="media-trigger" data-caption-key="f3.cap" data-caption="Fixed-height segmented settings drawer showing Connection, Session, Serial lines (DTR/RTS/Break), Reconnect, File transfer, and Recording tabs.">
+                <img class="shot-dark" src="assets/feature-settings-dark.png" width="1180" height="720" loading="lazy"
+                     alt="tio-gui dark mode fixed-height segmented settings panel" />
+                <img class="shot-light" src="assets/feature-settings-light.png" width="1180" height="720" loading="lazy"
+                     alt="tio-gui light mode fixed-height segmented settings panel" />
               </button>
               <figcaption data-i18n="f3.cap">Fixed-height segmented session panel &amp; hardware line controls</figcaption>
             </figure>
@@ -324,7 +332,7 @@
             </div>
             <figure class="shot-card">
               <button type="button" class="media-trigger" data-caption-key="f4.cap" data-caption="Pure serial Modbus RTU dialog showing CRC-16 frame preview (01 03 00 00 00 02 C4 0B) and decoded holding registers.">
-                <img src="assets/feature-modbus-dark.png" width="1966" height="1201" loading="lazy"
+                <img src="assets/feature-modbus-dark.png" width="720" height="500" loading="lazy"
                      alt="tio-gui Modbus RTU window showing a live holding register read request and decoded register results" />
               </button>
               <figcaption data-i18n="f4.cap">Pure serial Modbus RTU with live CRC-16 preview &amp; decoding</figcaption>

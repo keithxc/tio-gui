@@ -96,7 +96,7 @@ typedef struct {
     GtkWindow *quick_window;
     GtkButton *send_button;
     GtkWidget *bottom_button;
-    GtkWidget *page, *controls, *advanced, *search_row;
+    GtkWidget *page, *controls, *advanced, *search_row, *status_led;
     GtkLabel *title, *status, *counts;
     GtkEntry *device, *baud, *send, *log_path, *profile;
     GtkDropDown *ports, *bits, *stops, *parity, *flow, *ending;
@@ -205,23 +205,21 @@ static void native_theme(App *app)
     GtkSettings *settings = gtk_settings_get_default();
     if (!g_strcmp0(app->settings.theme, "system")) {
 #ifdef G_OS_WIN32
-        /* GTK's Win32 backend does not consistently expose the Windows app
-         * color preference through GtkSettings. Read the user preference. */
         DWORD light = 1, size = sizeof light;
         if (RegGetValueW(HKEY_CURRENT_USER,
                 L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
                 L"AppsUseLightTheme", RRF_RT_REG_DWORD, NULL, &light, &size) == ERROR_SUCCESS) {
             gboolean current = FALSE;
             g_object_get(settings, "gtk-application-prefer-dark-theme", &current, NULL);
-            if (current != (light == 0))
-                g_object_set(settings, "gtk-application-prefer-dark-theme", light == 0, NULL);
-            return;
+            if (current != (light == 0)) g_object_set(settings, "gtk-application-prefer-dark-theme", light == 0, NULL);
+            tio_retro_apply_palette(light == 0); return;
         }
 #endif
-        gtk_settings_reset_property(settings, "gtk-application-prefer-dark-theme");
+        gtk_settings_reset_property(settings, "gtk-application-prefer-dark-theme"); tio_retro_sync_palette("system");
+    } else {
+        gboolean dark = !g_strcmp0(app->settings.theme, "dark");
+        g_object_set(settings, "gtk-application-prefer-dark-theme", dark, NULL); tio_retro_apply_palette(dark);
     }
-    else g_object_set(settings, "gtk-application-prefer-dark-theme",
-                      !g_strcmp0(app->settings.theme, "dark"), NULL);
 }
 #ifdef G_OS_WIN32
 static gboolean poll_system_theme(gpointer data)
@@ -347,6 +345,7 @@ static gboolean tick(gpointer data)
         if (event->kind == TIO_NATIVE_DONE) { ended = TRUE; tio_native_event_free(event); continue; }
         if (event->kind == TIO_NATIVE_STATUS) {
             tab->connected = event->connected;
+            tio_ui_set_connected_visual(tab->connect, tab->status_led, tab->connected);
             if (!event->connected && !tab->config.reconnect) ended = TRUE;
             g_autofree gchar *message = g_strdup_printf("%s — %s", entry(tab->device), !g_strcmp0(event->message, "Connected") ? _("Connected") : !g_strcmp0(event->message, "Disconnected") ? _("Disconnected") : event->message);
             set_status(tab, message);
@@ -387,6 +386,7 @@ static void stop_tab(Tab *tab)
     }
     if (tab->log) { if (fclose(tab->log)) set_status(tab, _("Could not finish writing the log")); tab->log = NULL; }
     tab->connected = FALSE;
+    tio_ui_set_connected_visual(tab->connect, tab->status_led, FALSE);
     connection_sensitive(tab, TRUE);
     gtk_button_set_label(tab->connect, _("Connect"));
     tab->stopping = FALSE;
@@ -417,6 +417,7 @@ static void connect_clicked(GtkButton *button_, gpointer data)
     tab->serial = tio_native_start(&config, &error);
     if (!tab->serial) { if (tab->log) fclose(tab->log); tab->log = NULL; set_status(tab, error->message); return; }
     connection_sensitive(tab, FALSE); gtk_button_set_label(tab->connect, _("Disconnect"));
+    tio_ui_set_connected_visual(tab->connect, tab->status_led, TRUE);
     gtk_label_set_text(tab->title, entry(tab->device)); set_status(tab, _("Connecting…"));
     if (!save(tab->app, &error)) set_status(tab, error->message);
 }
@@ -797,6 +798,7 @@ static void new_tab(App *app, const TioSessionConfig *config)
     for (guint i = 0; i < 5; i++) { GtkWidget *b = button(line_box, lines[i], G_CALLBACK(line_clicked), tab); g_object_set_data(G_OBJECT(b), "line", GUINT_TO_POINTER(i)); }
     tab->reconnect = check(tab->advanced, _("Auto reconnect"), config->reconnect);
     gtk_widget_set_tooltip_text(GTK_WIDGET(tab->reconnect), _("Retry the same port once per second; pending sends are discarded after disconnect"));
+    tab->status_led = tio_ui_status_led_new(options);
     tab->status = GTK_LABEL(gtk_label_new(_("Ready"))); gtk_label_set_xalign(tab->status, 0);
     gtk_label_set_ellipsize(tab->status, PANGO_ELLIPSIZE_END); gtk_widget_set_hexpand(GTK_WIDGET(tab->status), TRUE);
     tab->counts = GTK_LABEL(gtk_label_new("")); gtk_label_set_xalign(tab->counts, 1);
@@ -947,14 +949,11 @@ static void activate(GtkApplication *application, gpointer data)
 #endif
     native_language(app->settings.language);
     native_theme(app);
-    gtk_widget_add_css_class(GTK_WIDGET(app->window), "tio-workspace");
     GtkWidget *root = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0); gtk_window_set_child(app->window, root);
-    gtk_widget_add_css_class(root, "workspace-content"); gtk_widget_set_overflow(root, GTK_OVERFLOW_HIDDEN);
-    GtkWidget *header = gtk_header_bar_new(); gtk_window_set_titlebar(app->window, header);
-    gtk_header_bar_set_title_widget(GTK_HEADER_BAR(header), gtk_label_new("tio-gui"));
     app->notebook = GTK_NOTEBOOK(gtk_notebook_new()); gtk_notebook_set_scrollable(app->notebook, TRUE);
-    gtk_notebook_set_show_border(app->notebook, FALSE); gtk_widget_set_vexpand(GTK_WIDGET(app->notebook), TRUE); append(root, GTK_WIDGET(app->notebook));
+    gtk_notebook_set_show_border(app->notebook, FALSE); gtk_widget_set_vexpand(GTK_WIDGET(app->notebook), TRUE);
     GtkWidget *actions = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 2);
+    tio_ui_attach_unified_chrome(app->window, root, GTK_WIDGET(app->notebook), actions);
     GtkWidget *settings = gtk_menu_button_new(); gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(settings), "emblem-system-symbolic");
     gtk_widget_set_tooltip_text(settings, _("Application settings"));
     GtkWidget *popover = gtk_popover_new(); gtk_widget_set_halign(popover, GTK_ALIGN_START); gtk_popover_set_offset(GTK_POPOVER(popover), 12, 0); gtk_popover_set_child(GTK_POPOVER(popover), preferences(app));
@@ -963,6 +962,7 @@ static void activate(GtkApplication *application, gpointer data)
     gtk_widget_set_tooltip_text(add, _("New session")); append(actions, add); g_signal_connect(add, "clicked", G_CALLBACK(add_clicked), app);
     gtk_notebook_set_action_widget(app->notebook, actions, GTK_PACK_START);
     tio_workspace_install_css();
+    native_theme(app);
     for (guint i = 0; i < app->settings.tab_configs->len; i++) new_tab(app, g_ptr_array_index(app->settings.tab_configs, i));
     if (!app->tabs->len) new_tab(app, &app->settings.defaults);
 #ifdef G_OS_WIN32

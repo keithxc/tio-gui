@@ -60,11 +60,8 @@ with log.open("w") as output:
             ImageGrab.grab().save(Path(paths['evidence']) / "windows-serial.png")
         except ImportError:
             pass
-        # Click the GTK titlebar close control: XDestroyWindow bypasses Win32's
-        # normal close message and cannot exercise application shutdown.
-        geometry = subprocess.check_output(["xdotool", "getwindowgeometry", "--shell", windows[-1]], text=True)
-        width = int(dict(line.split("=", 1) for line in geometry.splitlines() if "=" in line)["WIDTH"])
-        subprocess.run(["xdotool", "mousemove", "--window", windows[-1], str(width - 20), "22", "click", "1"], check=True)
+        # Click the top-left red traffic-light close button in the unified bar.
+        subprocess.run(["xdotool", "mousemove", "--window", windows[-1], "18", "18", "click", "1"], check=True)
         process.wait(timeout=20)
     finally:
         if process.poll() is None:

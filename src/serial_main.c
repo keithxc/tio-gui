@@ -98,7 +98,7 @@ typedef struct {
     GtkWindow *quick_window;
     GtkButton *send_button;
     GtkWidget *bottom_button;
-    GtkWidget *page, *controls, *advanced, *search_row, *settings_actions;
+    GtkWidget *page, *controls, *advanced, *search_row, *settings_actions, *status_led;
     GtkStack *settings_stack;
     GtkLabel *title, *status, *counts;
     GtkEntry *device, *baud, *send, *log_path, *profile;
@@ -291,11 +291,10 @@ static void native_theme(App *app)
         gboolean dark = macos_system_dark(), current = FALSE;
         g_object_get(settings, "gtk-application-prefer-dark-theme", &current, NULL);
         if (current != dark) g_object_set(settings, "gtk-application-prefer-dark-theme", dark, NULL);
+        tio_retro_apply_palette(dark);
         return;
 #endif
 #ifdef G_OS_WIN32
-        /* GTK's Win32 backend does not consistently expose the Windows app
-         * color preference through GtkSettings. Read the user preference. */
         DWORD light = 1, size = sizeof light;
         if (RegGetValueW(HKEY_CURRENT_USER,
                 L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
@@ -304,13 +303,17 @@ static void native_theme(App *app)
             g_object_get(settings, "gtk-application-prefer-dark-theme", &current, NULL);
             if (current != (light == 0))
                 g_object_set(settings, "gtk-application-prefer-dark-theme", light == 0, NULL);
+            tio_retro_apply_palette(light == 0);
             return;
         }
 #endif
         gtk_settings_reset_property(settings, "gtk-application-prefer-dark-theme");
+        tio_retro_sync_palette("system");
+    } else {
+        gboolean dark = !g_strcmp0(app->settings.theme, "dark");
+        g_object_set(settings, "gtk-application-prefer-dark-theme", dark, NULL);
+        tio_retro_apply_palette(dark);
     }
-    else g_object_set(settings, "gtk-application-prefer-dark-theme",
-                      !g_strcmp0(app->settings.theme, "dark"), NULL);
 }
 #if defined(G_OS_WIN32) || defined(__APPLE__)
 static gboolean poll_system_theme(gpointer data)
@@ -454,6 +457,7 @@ static gboolean tick(gpointer data)
         if (event->kind == TIO_NATIVE_STATUS) {
             gboolean was_connected = tab->connected;
             tab->connected = event->connected;
+            tio_ui_set_connected_visual(tab->connect, tab->status_led, tab->connected);
             if (event->connected && !was_connected) {
                 if (tab->rx || tab->tx) ++tab->reconnect_count;
                 text(tab->device, event->device); refresh_clicked(NULL, tab);
@@ -529,6 +533,7 @@ static void stop_tab(Tab *tab)
     if (tab->log) { if (fclose(tab->log)) set_status(tab, _("Could not finish writing the log")); tab->log = NULL; }
     if (tab->capture) tio_capture_stop(tab->capture);
     tab->connected = FALSE;
+    tio_ui_set_connected_visual(tab->connect, tab->status_led, FALSE);
     connection_sensitive(tab, TRUE);
     gtk_button_set_label(tab->connect, _("Connect"));
     tab->stopping = FALSE;
@@ -564,6 +569,7 @@ static void connect_clicked(GtkButton *button_, gpointer data)
     tab->serial = tio_native_start(&config, &error);
     if (!tab->serial) { if (tab->log) fclose(tab->log); tab->log = NULL; set_status(tab, error->message); return; }
     connection_sensitive(tab, FALSE); gtk_button_set_label(tab->connect, _("Disconnect"));
+    tio_ui_set_connected_visual(tab->connect, tab->status_led, TRUE);
     gtk_label_set_text(tab->title, *tab->config.tab_name ? tab->config.tab_name : entry(tab->device)); set_status(tab, _("Connecting…"));
     if (!save(tab->app, &error)) set_status(tab, error->message);
 }
@@ -1052,6 +1058,7 @@ static void new_tab(App *app, const TioSessionConfig *config)
     gtk_check_button_set_active(tab->reconnect, config->reconnect);
     gtk_widget_set_tooltip_text(GTK_WIDGET(tab->reconnect), _("Retry the same port once per second; pending sends are discarded after disconnect"));
     tools_controls(tab); append(tab->settings_actions, profiles_menu);
+    tab->status_led = tio_ui_status_led_new(options);
     tab->status = GTK_LABEL(gtk_label_new(_("Ready"))); gtk_label_set_xalign(tab->status, 0);
     gtk_label_set_ellipsize(tab->status, PANGO_ELLIPSIZE_END); gtk_widget_set_hexpand(GTK_WIDGET(tab->status), TRUE);
     tab->counts = GTK_LABEL(gtk_label_new("")); gtk_label_set_xalign(tab->counts, 1);
@@ -1196,35 +1203,6 @@ static void new_tab(App *app, const TioSessionConfig *config)
     g_signal_connect(tab->search_bar, "notify::search-mode-enabled", G_CALLBACK(search_mode_changed), tab);
     tab->timer = g_timeout_add(30, tick, tab); refresh_clicked(NULL, tab);
 }
-#ifdef __APPLE__
-/* macOS chrome: a 32pt tab strip doubling as the title bar, so the traffic
- * lights sit vertically centred, plus tighter rows and rounded cards. */
-static void install_macos_css(void)
-{
-    GtkCssProvider *provider = gtk_css_provider_new();
-    gtk_css_provider_load_from_string(provider,
-        "window.macos-unified notebook > header.top { min-height: 32px; padding: 0 6px 0 0; border-bottom: 1px solid alpha(@theme_fg_color, 0.10); box-shadow: none; background: alpha(@theme_fg_color, 0.035); }"
-        "window.macos-unified notebook > header.top > tabs { margin: 0; }"
-        "window.macos-unified notebook > header.top > tabs > tab { min-height: 24px; margin: 4px 2px; padding: 0 4px 0 10px; border-radius: 7px; box-shadow: none; opacity: 0.72; }"
-        "window.macos-unified notebook > header.top > tabs > tab:hover { background: alpha(@theme_fg_color, 0.06); opacity: 1; }"
-        "window.macos-unified notebook > header.top > tabs > tab:checked { background: alpha(@theme_fg_color, 0.11); box-shadow: none; opacity: 1; }"
-        "window.macos-unified notebook > header.top > tabs > tab button { min-width: 18px; min-height: 18px; padding: 0; border-radius: 5px; }"
-        "window.macos-unified notebook > header.top button, window.macos-unified notebook > header.top menubutton > button { min-height: 24px; min-width: 24px; padding: 0 7px; margin: 0; border-radius: 6px; background: none; box-shadow: none; border: none; }"
-        "window.macos-unified notebook > header.top button:hover, window.macos-unified notebook > header.top menubutton > button:hover { background: alpha(@theme_fg_color, 0.08); }"
-        "window.macos-unified notebook > header.top menubutton > button:checked { background: alpha(@theme_fg_color, 0.12); }"
-        "window.macos-unified .compact-controls button, window.macos-unified .compact-controls entry, window.macos-unified .compact-controls dropdown > button, window.macos-unified .compact-controls spinbutton { min-height: 24px; border-radius: 6px; }"
-        "window.macos-unified .compact-controls { font-size: 0.95em; }"
-        "window.macos-unified .terminal-frame { border-radius: 8px; border-color: alpha(@theme_fg_color, 0.14); }"
-        "window.macos-unified .session-settings { padding: 2px 0 6px 0; }"
-        "window.macos-unified .settings-switcher button { min-width: 0; padding: 0 12px; }"
-        "window.macos-unified stackswitcher.settings-switcher > button:checked, window.macos-unified stackswitcher.settings-switcher > button:checked:hover { background-color: @theme_selected_bg_color; background-image: none; color: @theme_selected_fg_color; }"
-        "window.macos-unified .settings-card { border-radius: 9px; padding: 10px 12px; }"
-        "popover .menu-item { padding: 4px 12px; min-height: 26px; border-radius: 6px; font-weight: normal; }"
-        "popover .settings-card { border-radius: 9px; }");
-    gtk_style_context_add_provider_for_display(gdk_display_get_default(), GTK_STYLE_PROVIDER(provider), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
-    g_object_unref(provider);
-}
-#endif
 static void add_clicked(GtkButton *b, gpointer data) { (void)b; App *app = data; new_tab(app, &app->settings.defaults); }
 static gboolean finish_quit(gpointer data)
 {
@@ -1293,26 +1271,12 @@ static void activate(GtkApplication *application, gpointer data)
 #endif
     native_language(app->settings.language);
     native_theme(app);
-    gtk_widget_add_css_class(GTK_WIDGET(app->window), "tio-workspace");
     GtkWidget *root = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0); gtk_window_set_child(app->window, root);
-    gtk_widget_add_css_class(root, "workspace-content"); gtk_widget_set_overflow(root, GTK_OVERFLOW_HIDDEN);
-#ifndef __APPLE__
-    GtkWidget *header = gtk_header_bar_new(); gtk_window_set_titlebar(app->window, header);
-    gtk_header_bar_set_title_widget(GTK_HEADER_BAR(header), gtk_label_new("tio-gui"));
-#endif
     app->notebook = GTK_NOTEBOOK(gtk_notebook_new()); gtk_notebook_set_scrollable(app->notebook, TRUE);
     g_signal_connect(app->notebook, "page-reordered", G_CALLBACK(tabs_reordered), app);
     gtk_notebook_set_show_border(app->notebook, FALSE); gtk_widget_set_vexpand(GTK_WIDGET(app->notebook), TRUE);
     GtkWidget *actions = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 2);
-    if (tio_macos_unified_titlebar(app->window)) {
-        /* The tab strip is the title bar: leave room for the traffic lights and
-         * let its empty area move the window. Pages claim their own clicks. */
-        GtkWidget *handle = gtk_window_handle_new(); gtk_window_handle_set_child(GTK_WINDOW_HANDLE(handle), GTK_WIDGET(app->notebook));
-        gtk_widget_set_vexpand(handle, TRUE); append(root, handle);
-        GtkWidget *lights = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0); gtk_widget_set_size_request(lights, 72, -1); append(actions, lights);
-        g_object_bind_property(app->window, "fullscreened", lights, "visible", G_BINDING_SYNC_CREATE | G_BINDING_INVERT_BOOLEAN);
-        gtk_widget_add_css_class(GTK_WIDGET(app->window), "macos-unified");
-    } else append(root, GTK_WIDGET(app->notebook));
+    tio_ui_attach_unified_chrome(app->window, root, GTK_WIDGET(app->notebook), actions);
     GtkWidget *tools = gtk_menu_button_new(); gtk_menu_button_set_label(GTK_MENU_BUTTON(tools), _("Tools"));
     GtkWidget *tools_popover = gtk_popover_new(); gtk_popover_set_has_arrow(GTK_POPOVER(tools_popover), FALSE);
     gtk_widget_set_halign(tools_popover, GTK_ALIGN_START); gtk_popover_set_child(GTK_POPOVER(tools_popover), tools_menu(app));
@@ -1329,9 +1293,7 @@ static void activate(GtkApplication *application, gpointer data)
     gtk_widget_set_tooltip_text(add, _("New session")); append(actions, add); g_signal_connect(add, "clicked", G_CALLBACK(add_clicked), app);
     gtk_notebook_set_action_widget(app->notebook, actions, GTK_PACK_START);
     tio_workspace_install_css();
-#ifdef __APPLE__
-    install_macos_css();
-#endif
+    native_theme(app);
     if (app->settings.restore_tabs) for (guint i = 0; i < app->settings.tab_configs->len; i++) new_tab(app, g_ptr_array_index(app->settings.tab_configs, i));
     if (!app->tabs->len) new_tab(app, &app->settings.defaults);
 #if defined(G_OS_WIN32) || defined(__APPLE__)
