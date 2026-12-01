@@ -16,7 +16,7 @@ import urllib.request
 import time
 import importlib.util
 
-base = "https://repo.msys2.org/mingw/mingw64/"
+base = "https://repo.msys2.org/mingw/ucrt64/"
 sys.dont_write_bytecode = True
 spec = importlib.util.spec_from_file_location('tio_paths', Path(__file__).with_name('build-paths.py'))
 path_api = importlib.util.module_from_spec(spec)
@@ -44,8 +44,8 @@ def download(url, path):
                 time.sleep(1)
 
 
-db = root / "mingw64.db"
-download(base + "mingw64.db", db)
+db = root / "ucrt64.db"
+download(base + "ucrt64.db", db)
 packages = {}
 raw_db = subprocess.check_output(["zstd", "-dc", str(db)])
 with tarfile.open(fileobj=io.BytesIO(raw_db)) as archive:
@@ -59,7 +59,7 @@ with tarfile.open(fileobj=io.BytesIO(raw_db)) as archive:
             fields[lines[0].strip("%")] = lines[1:]
         packages[fields["NAME"][0]] = fields
 
-pending = ["mingw-w64-x86_64-gtk4"]
+pending = ["mingw-w64-ucrt-x86_64-gtk4"]
 providers = {}
 for name, package in packages.items():
     for provided in package.get("PROVIDES", []):
@@ -92,4 +92,4 @@ for name, package in sorted(selected.items()):
         marker.touch()
     manifest.append({"name": name, "version": package["VERSION"][0], "sha256": digest, "url": base + filename})
 (root / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
-print(root / "mingw64")
+print(root / "ucrt64")

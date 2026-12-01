@@ -28,7 +28,7 @@ output = path_api.validate(Path(sys.argv[3]))
 path_api.environment()
 build.mkdir(parents=True, exist_ok=True)
 output.mkdir(parents=True, exist_ok=True)
-prefix = sysroot / "mingw64"
+prefix = sysroot / ("ucrt64" if (sysroot / "ucrt64").exists() else "mingw64")
 icon_images = [(size, (repo / f"data/icons/hicolor/{size}x{size}/apps/io.github.keithxc.tio_gui.png").read_bytes()) for size in (16, 32, 48, 64, 128, 256)]
 offset = 6 + 16 * len(icon_images)
 icon = struct.pack("<HHH", 0, 1, len(icon_images))
@@ -70,7 +70,7 @@ if os.environ.get("TIO_WINDOWS_EXTRA_DLL_DIR"):
     available.update({p.name.lower(): p for p in Path(os.environ["TIO_WINDOWS_EXTRA_DLL_DIR"]).glob("*.dll")})
 # Windows system imports; everything else must be packaged, including recursive imports.
 system = set("kernel32.dll user32.dll gdi32.dll advapi32.dll shell32.dll ole32.dll oleaut32.dll "
-             "ws2_32.dll msvcrt.dll ntdll.dll comdlg32.dll comctl32.dll shlwapi.dll winmm.dll "
+             "ws2_32.dll msvcrt.dll ucrtbase.dll ntdll.dll comdlg32.dll comctl32.dll shlwapi.dll winmm.dll "
              "imm32.dll setupapi.dll cfgmgr32.dll version.dll winspool.drv secur32.dll crypt32.dll "
              "bcrypt.dll dnsapi.dll iphlpapi.dll dwmapi.dll dwrite.dll d2d1.dll d3d11.dll dxgi.dll "
              "opengl32.dll usp10.dll uxtheme.dll normaliz.dll winhttp.dll wtsapi32.dll hid.dll "
