@@ -34,7 +34,7 @@ command=tio-gui
 ''')
 subprocess.run(['flatpak', 'build-finish', '--command=tio-gui', '--share=ipc', '--share=network',
                 '--socket=wayland', '--socket=fallback-x11', '--device=all',
-                '--system-talk-name=org.bluez', '--filesystem=xdg-documents', str(stage)], check=True)
+                '--filesystem=xdg-documents', str(stage)], check=True)
 repo = output / 'flatpak-repo'
 subprocess.run(['flatpak', 'build-export', '--arch=x86_64', str(repo), str(stage), 'stable'], check=True)
 subprocess.run(['flatpak', 'build-bundle', '--arch=x86_64',

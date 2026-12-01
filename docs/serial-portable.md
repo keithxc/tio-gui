@@ -1,9 +1,9 @@
 # Native serial editions
 
-## macOS 0.4.3
+## macOS 1.0.0
 
-Download `tio-gui-0.4.3-macos-arm64.dmg`, open it and drag **tio-gui.app** into
-Applications. The ZIP contains the same application. Requires Apple Silicon and
+Download `tio-gui-1.0.0-macos-arm64.dmg`, open it and drag **tio-gui.app** into
+Applications. The ZIP (`tio-gui-1.0.0-macos-arm64.zip`) contains the same application. Requires Apple Silicon and
 macOS 26 or newer. Intel is not included. GTK, libvterm, lrzsz, Lua and QuickJS
 are bundled; the destination Mac needs no Homebrew, Nix or development tools.
 
@@ -87,7 +87,7 @@ with mynix's locked nixpkgs. Apple Clang/SDK, codesign, notarytool and hdiutil
 remain system tools. `TIO_MACOS_RUNTIME` supplies the packager with exact Nix
 runtime paths and source/license metadata. The resulting app contains relocated
 libraries, with no Nix or Homebrew runtime requirement. The packager retains a
-Homebrew fallback for other builders; the 0.4.3 release uses the project's pinned
+Homebrew fallback for other builders; the 1.0.0 release uses the project's pinned
 Nix development shell, also exposed by mynix.
 
 ```sh
@@ -107,11 +107,13 @@ Signing credentials stay in the local keychain. Without the signing arguments,
 the packager creates an ad-hoc development package. Release publishing requires
 Developer ID verification, accepted notarization, stapled tickets, Gatekeeper
 checks, clean-environment bundle checks and uploaded checksum verification.
-See the [0.4.3 release notes](releases/v0.4.3.md) for the current validation scope.
+See the [1.0.0 release notes](releases/v1.0.0.md) for the current validation scope.
 
-## Windows 0.4.3 preview
+## Windows 1.0.0
 
-The per-user NSIS installer is named `tio-gui-0.4.3-windows-x86_64-setup.exe`.
+The per-user NSIS installer is named `tio-gui-1.0.0-windows-x86_64-setup.exe`,
+and a self-contained portable archive is also provided as
+`tio-gui-1.0.0-windows-x86_64-portable.zip`.
 Its native frontend is retained separately and does not yet include the full
 macOS workspace. It includes serial framing, direct
 input, text/HEX sends, four basic quick buttons, raw receive logs, profiles,

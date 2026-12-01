@@ -31,6 +31,15 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.0.0" date="2026-12-01">
+      <url>https://github.com/keithxc/tio-gui/releases/tag/v1.0.0</url>
+      <description>
+        <p>First 1.0.0 stable release focused strictly on embedded serial debugging
+        (Embedded Linux, RTOS, MCU). Removes non-serial TCP/UDP, MQTT, CAN/DBC,
+        and BLE tools; streamlines Modbus to pure serial RTU; eliminates UI
+        layout bounce and scroll jitter across Linux, macOS, and Windows.</p>
+      </description>
+    </release>
     <release version="0.4.3" date="2026-10-09">
       <url>https://github.com/keithxc/tio-gui/releases/tag/v0.4.3</url>
       <description>

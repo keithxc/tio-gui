@@ -17,7 +17,7 @@ support for every Linux release.
 | AppImage | x86-64 static type-2 runtime, bundled private loader/libraries and fonts | Physical USB, Wayland and hardware-specific checks remain separate |
 | DEB/RPM/Arch binary | Same relocatable runtime under `/opt/tio-gui`, package-managed launcher and desktop metadata | Not native distribution source packages or repository acceptance |
 | Portable tarball | Extract `AppDir` and run `AppDir/AppRun` | No automatic desktop or serial permissions changes |
-| Flatpak bundle | Sideloadable x86-64 Freedesktop 25.08 package | Physical tty access, BLE and nested plugin sandbox need dedicated acceptance |
+| Flatpak bundle | Sideloadable x86-64 Freedesktop 25.08 package | Physical tty access and nested plugin sandbox need dedicated acceptance |
 | Nixpkgs | Upstream source and packaging information | Prepare a Nixpkgs-native expression with a fixed source hash and run its review checks |
 | AUR | Source installation instructions | Prepare and test a `PKGBUILD` and `.SRCINFO` in an Arch clean chroot |
 | Flathub | Stable application ID and validated upstream MetaInfo | Prove device access and plugin sandbox behavior, then create and validate a manifest |
@@ -29,24 +29,24 @@ metadata is CC0-1.0 so software catalogs can redistribute it.
 
 ## Install release packages
 
-Download files and `SHA256SUMS.txt` from the [0.4.3 release](https://github.com/keithxc/tio-gui/releases/tag/v0.4.3).
+Download files and `SHA256SUMS.txt` from the [1.0.0 release](https://github.com/keithxc/tio-gui/releases/tag/v1.0.0).
 Linux desktop binaries are **x86-64 only**; source CI also covers ARM64, which
 does not make these binary packages ARM64 builds.
 
 ```sh
 # Ubuntu/Debian; Fedora; Arch respectively (choose one):
-sudo apt install ./tio-gui-0.4.3-linux-x86_64.deb
-sudo dnf install ./tio-gui-0.4.3-linux-x86_64.rpm
-sudo pacman -U ./tio-gui-0.4.3-linux-x86_64.pkg.tar.zst
+sudo apt install ./tio-gui-1.0.0-linux-x86_64.deb
+sudo dnf install ./tio-gui-1.0.0-linux-x86_64.rpm
+sudo pacman -U ./tio-gui-1.0.0-linux-x86_64.pkg.tar.zst
 
 # AppImage or portable tarball; no root needed:
-chmod +x tio-gui-0.4.3-linux-x86_64.AppImage
-./tio-gui-0.4.3-linux-x86_64.AppImage --appimage-extract-and-run
-tar -xf tio-gui-0.4.3-linux-x86_64.tar.xz
+chmod +x tio-gui-1.0.0-linux-x86_64.AppImage
+./tio-gui-1.0.0-linux-x86_64.AppImage --appimage-extract-and-run
+tar -xf tio-gui-1.0.0-linux-x86_64.tar.xz
 ./AppDir/AppRun
 
 # Sideloaded Flatpak, not a Flathub submission:
-flatpak install --user ./tio-gui-0.4.3-linux-x86_64.flatpak
+flatpak install --user ./tio-gui-1.0.0-linux-x86_64.flatpak
 flatpak run io.github.keithxc.tio_gui
 ```
 
@@ -56,11 +56,11 @@ change serial groups, ACLs, user configuration or security policy. Upgrades and
 removal use the package manager; removal preserves user settings.
 
 The sideloaded Flatpak uses Freedesktop Platform 25.08 and grants X11/Wayland,
-IPC, network, device access, BlueZ system-bus access and the Documents directory.
+IPC, network, device access and the Documents directory.
 Device access is needed by this application's existing tty implementation and
 is broader than a USB portal. No host filesystem or host-spawn escape is granted.
 The nested analysis sandbox may be denied by Flatpak or host policy; failure
-does not run the plugin unsandboxed. Real USB/BLE and portal behavior are not
+does not run the plugin unsandboxed. Real USB and portal behavior are not
 established by a startup test.
 
 Release packaging starts in a pinned Ubuntu 24.04 container. `tools.json` locks
@@ -104,7 +104,7 @@ The full Linux runtime was validated with `tio` 3.9. Treat that as the baseline
 for package acceptance; compiling the frontend does not verify an older `tio`
 version. Include or depend on `tio`, and make optional tools discoverable on
 `PATH`: `lrzsz` for transfers, and `bubblewrap`, QuickJS and Lua 5.4 for analysis
-plugins. BLE additionally needs the host BlueZ service. Missing optional tools
+plugins. Missing optional tools
 must not prevent the serial workspace from opening.
 
 On Ubuntu 24.04, the build and metadata dependencies used by CI are:
@@ -177,7 +177,7 @@ runner labels are listed in the [GitHub runner reference](https://docs.github.co
 
 Adding this workflow does not mean that either job has already passed. CI does
 not currently exercise a real USB adapter, `tio` transport, AppImage startup,
-Bluetooth, CAN, file transfers, or a Flatpak sandbox. Use the existing
+file transfers, or a Flatpak sandbox. Use the existing
 [acceptance procedures](acceptance.md) for those checks. Record distribution,
 architecture, desktop/session type, dependency versions and the exact package
 checksum with each result. Include serial open/close, reconnect after unplug,
@@ -212,7 +212,7 @@ separately from upstream release publication.
    AUR is a separate submission channel rather than a GitHub package PR. Follow
    the [Arch submission guidelines](https://wiki.archlinux.org/title/AUR_submission_guidelines).
 3. **Flathub:** first test serial enumeration, opening `/dev/ttyUSB*` and
-   `/dev/ttyACM*`, unplug/reconnect, BlueZ access if offered, user-selected log
+   `/dev/ttyACM*`, unplug/reconnect, user-selected log
    files, and the nested bubblewrap plugin path inside the proposed sandbox.
    Flatpak USB access does not by itself demonstrate that this application's
    existing tty-device code works. Review the actual requested permissions

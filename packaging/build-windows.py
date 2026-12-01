@@ -161,4 +161,6 @@ for path in sorted((p for p in stage.rglob("*") if p.is_dir()), key=lambda p: le
 lines.extend(['Delete "$INSTDIR\\Uninstall.exe"', 'RMDir "$INSTDIR"', 'SectionEnd'])
 script.write_text("\n".join(lines) + "\n")
 subprocess.run(["makensis", "-V2", str(script)], check=True)
+portable_zip = Path(shutil.make_archive(str(output / f"tio-gui-{version}-windows-x86_64-portable"), "zip", root_dir=stage))
 print(installer)
+print(portable_zip)
