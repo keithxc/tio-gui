@@ -2,6 +2,7 @@
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive TMPDIR=/work/tmp
 apt-get update
+apt-get upgrade -y --no-install-recommends
 apt-get install -y --no-install-recommends \
   build-essential cmake ninja-build meson pkg-config gettext curl ca-certificates \
   libgtk-4-dev libvte-2.91-gtk4-dev libjson-glib-dev libsoup-3.0-dev \
