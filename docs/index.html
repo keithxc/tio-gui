@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="color-scheme" content="light dark" />
+  <script>try{var t=localStorage.getItem("tiogui_color_scheme");if(t==="light"||t==="dark")document.querySelector('meta[name="color-scheme"]').content=t;}catch(e){}</script>
+  <title>tio-gui — Pure Serial Console for Embedded Software Engineers</title>
+  <meta name="description" content="Pure C17 &amp; GTK4 serial workspace built for embedded Linux, RTOS, and MCU engineers. Semantic log highlighting, VT100/ANSI terminal, live telemetry plots, DTR/RTS/Break, X/Y/ZMODEM, and Modbus RTU — zero Electron, zero network bloat." />
+  <meta property="og:title" content="tio-gui — Pure Serial Console for Embedded Software Engineers" />
+  <meta property="og:description" content="Built for Embedded Linux, RTOS, and MCU boards. Rock-solid scrolling, semantic log highlighting, live telemetry plotting, X/Y/ZMODEM, and pure serial Modbus RTU on Linux, macOS, and Windows." />
+  <meta property="og:image" content="https://keithxc.github.io/tio-gui/assets/hero-console-dark.png" />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://keithxc.github.io/tio-gui/" />
+  <link rel="icon" type="image/svg+xml" href="assets/tio-gui.svg" />
+  <link rel="apple-touch-icon" href="assets/tio-gui-icon.png" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body id="top">
+  <a class="skip-link visually-hidden" href="#main-heading" data-i18n="nav.skip">Skip to main content</a>
+
+  <header class="nav">
+    <div class="wrap nav-inner">
+      <a class="brand" href="#top">
+        <img src="assets/tio-gui.svg" width="28" height="28" alt="" />
+        <span>tio-gui</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#targets" data-i18n="nav.targets">Embedded Targets</a>
+        <a href="#features" data-i18n="nav.features">Features</a>
+        <a href="#playground" data-i18n="nav.playground">Live Highlight</a>
+        <a href="#focus" data-i18n="nav.focus">Pure Serial</a>
+        <a href="#download" data-i18n="nav.download">Download</a>
+      </nav>
+
+      <div class="nav-actions">
+        <button type="button" id="themeToggle" class="icon-btn theme-toggle">
+          <span class="theme-opt-light">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"/>
+              <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/>
+            </svg>
+            <span class="visually-hidden" data-i18n="nav.toLight">Switch to light theme</span>
+          </span>
+          <span class="theme-opt-dark">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+            </svg>
+            <span class="visually-hidden" data-i18n="nav.toDark">Switch to dark theme</span>
+          </span>
+        </button>
+
+        <select id="langPicker" class="lang-select" aria-label="Language" data-i18n-aria="nav.lang">
+          <option value="en">English</option>
+          <option value="zh-TW">繁體中文（台灣）</option>
+          <option value="ja">日本語</option>
+          <option value="ko">한국어</option>
+          <option value="de">Deutsch</option>
+        </select>
+
+        <a class="nav-cta" href="#download" data-i18n="nav.get">Get tio-gui</a>
+
+        <button type="button" id="menuToggle" class="icon-btn menu-toggle" aria-label="Open menu" data-i18n-aria="nav.menu" aria-controls="navDrawer">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="4" y1="7" x2="20" y2="7"/>
+            <line x1="4" y1="12" x2="20" y2="12"/>
+            <line x1="4" y1="17" x2="20" y2="17"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- ==================== HERO ==================== -->
+    <section class="hero">
+      <div class="wrap">
+        <div class="hero-badge">
+          <span class="led-dot" aria-hidden="true"></span>
+          <span data-i18n="hero.badge">Pure C17 &amp; GTK4 · Zero Electron · 100% Serial Focus · GPL-3.0</span>
+        </div>
+
+        <h1 id="main-heading" tabindex="-1" data-i18n="hero.title">The Serial Console Built for Embedded Engineers.</h1>
+
+        <p class="lead" data-i18n="hero.lead">
+          Connect directly to Embedded Linux boards, RTOS targets, and bare-metal MCUs over UART, USB-CDC, and RS-485. Semantic log highlighting, VT100/ANSI console, live telemetry plots, DTR/RTS pulse reset, X/Y/ZMODEM, and Modbus RTU — without a single byte of network or Electron bloat.
+        </p>
+
+        <div class="cta-row">
+          <a class="btn primary" href="#download">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="7 10 12 15 17 10"/>
+              <line x1="12" y1="15" x2="12" y2="3"/>
+            </svg>
+            <span data-i18n="hero.ctaDownload">Download Latest Release</span>
+          </a>
+          <a class="btn" href="#playground" data-i18n="hero.ctaTry">Try Live Highlighter</a>
+          <a class="btn" href="https://github.com/keithxc/tio-gui" data-i18n="hero.ctaGithub">GitHub</a>
+        </div>
+
+        <ul class="platform-pills" aria-label="Supported platforms" role="list">
+          <li data-i18n="hero.pLinux">Linux (GTK4 + VTE + tio)</li>
+          <li data-i18n="hero.pMac">macOS (Apple Silicon · Native)</li>
+          <li data-i18n="hero.pWin">Windows (x64 · Native)</li>
+          <li data-i18n="hero.pRemote">Multi-Board Remote Serial Agent</li>
+        </ul>
+
+        <!-- Interactive Hero Mode Switcher + Theme-Aware Screenshot Frame -->
+        <div class="hero-stage" data-tabs="hero">
+          <div class="hero-tabs" role="tablist" aria-label="Application views" data-i18n-aria="hero.viewsAria">
+            <button type="button" role="tab" id="htab-console" aria-controls="hpanel-console" aria-selected="true" class="hero-tab" data-i18n="hero.tabConsole">Semantic Console</button>
+            <button type="button" role="tab" id="htab-analyzer" aria-controls="hpanel-analyzer" aria-selected="false" tabindex="-1" class="hero-tab" data-i18n="hero.tabAnalyzer">Telemetry &amp; Analyzer</button>
+            <button type="button" role="tab" id="htab-terminal" aria-controls="hpanel-terminal" aria-selected="false" tabindex="-1" class="hero-tab" data-i18n="hero.tabTerminal">VT100 / ANSI Terminal</button>
+            <button type="button" role="tab" id="htab-settings" aria-controls="hpanel-settings" aria-selected="false" tabindex="-1" class="hero-tab" data-i18n="hero.tabSettings">Serial Lines &amp; Settings</button>
+          </div>
+
+          <div class="hero-frame">
+            <div role="tabpanel" id="hpanel-console" aria-labelledby="htab-console" class="hero-panel">
+              <button type="button" class="media-trigger" data-caption-key="hero.capConsole" data-caption="Multi-tab serial console highlighting U-Boot SPL, Linux 6.12 RT kernel logs, FreeRTOS coprocessor telemetry, and custom embedded quick commands.">
+                <img class="shot-dark" src="assets/hero-console-dark.png" width="1966" height="1233" fetchpriority="high"
+                     alt="tio-gui dark mode workspace showing three serial tabs (imx8mp-uart0, stm32h7-rtos, rs485-modbus) with semantic syntax highlighting of Linux 6.12 RT kernel boot logs and telemetry" />
+                <img class="shot-light" src="assets/hero-console-light.png" width="1966" height="1233" fetchpriority="high"
+                     alt="tio-gui light mode workspace showing three serial tabs with semantic syntax highlighting of Linux 6.12 RT kernel boot logs and telemetry" />
+              </button>
+            </div>
+
+            <div role="tabpanel" id="hpanel-analyzer" aria-labelledby="htab-analyzer" class="hero-panel" hidden>
+              <button type="button" class="media-trigger" data-caption-key="hero.capAnalyzer" data-caption="Structured log analyzer plotting live soc_temp, pmic_temp, and board_temp curves alongside parsed key-value fields and level counters.">
+                <img src="assets/feature-analyzer-dark.png" width="1966" height="1201" fetchpriority="low" loading="lazy"
+                     alt="tio-gui Serial Log Analyzer showing 48 telemetry lines, parsed key-value fields panel on the right, and three smooth live temperature curves plotted at the bottom" />
+              </button>
+            </div>
+
+            <div role="tabpanel" id="hpanel-terminal" aria-labelledby="htab-terminal" class="hero-panel" hidden>
+              <button type="button" class="media-trigger" data-caption-key="hero.capTerminal" data-caption="Interactive VT100/ANSI console powered by VTE on Linux and libvterm on macOS for BusyBox, U-Boot, and embedded Linux shells.">
+                <img src="assets/feature-terminal-dark.png" width="1966" height="1233" fetchpriority="low" loading="lazy"
+                     alt="tio-gui interactive VT100 terminal showing an i.MX8M Plus Embedded Linux shell with ANSI color status tables and dmesg output" />
+              </button>
+            </div>
+
+            <div role="tabpanel" id="hpanel-settings" aria-labelledby="htab-settings" class="hero-panel" hidden>
+              <button type="button" class="media-trigger" data-caption-key="hero.capSettings" data-caption="Fixed-height segmented settings panel for framing, timestamps, DTR/RTS pulses, USB-identity reconnect, X/Y/ZMODEM transfer, and safe log rotation.">
+                <img src="assets/feature-settings-dark.png" width="1966" height="1233" fetchpriority="low" loading="lazy"
+                     alt="tio-gui expanded segmented settings panel showing Serial lines controls for DTR/RTS defaults, Break and pulse triggers, and Modbus RTU access" />
+              </button>
+            </div>
+          </div>
+
+          <p id="heroCaption" class="hero-caption" data-i18n="hero.capConsole">
+            Multi-tab serial console highlighting U-Boot SPL, Linux 6.12 RT kernel logs, FreeRTOS coprocessor telemetry, and custom embedded quick commands.
+          </p>
+        </div>
+
+        <div class="metrics-strip">
+          <div class="metric-card">
+            <div class="metric-val accent">0 px</div>
+            <div class="metric-label" data-i18n="m1.label">Scroll &amp; Layout Drift</div>
+            <div class="metric-sub" data-i18n="m1.sub">Verified across fragmented high-rate PTY streams</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-val amber">C17 + GTK4</div>
+            <div class="metric-label" data-i18n="m2.label">Pure Native Engine</div>
+            <div class="metric-sub" data-i18n="m2.sub">No Electron, no Chromium, instant cold launch</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-val emerald">1–12 Mbps</div>
+            <div class="metric-label" data-i18n="m3.label">Arbitrary Baud Rates</div>
+            <div class="metric-sub" data-i18n="m3.sub">USB serial-number identity auto-reconnect</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-val">100% Serial</div>
+            <div class="metric-label" data-i18n="m4.label">Zero Protocol Bloat</div>
+            <div class="metric-sub" data-i18n="m4.sub">UART, RS-485, X/Y/ZMODEM, Modbus RTU only</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== EMBEDDED TARGETS ==================== -->
+    <section id="targets" class="band">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="kicker" data-i18n="targets.kicker">Built From the Workbench Up</span>
+          <h2 data-i18n="targets.title">Engineered for Linux, RTOS, and MCU Serial Consoles.</h2>
+          <p data-i18n="targets.lead">Whether you are bringing up an ARM64 SoC, chasing an RTOS stack overflow, or probing an RS-485 field bus, every control maps straight to real hardware workflows.</p>
+        </div>
+
+        <div class="target-grid">
+          <article class="target-card">
+            <div class="target-icon accent" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="4 17 10 11 4 5"/>
+                <line x1="12" y1="19" x2="20" y2="19"/>
+              </svg>
+            </div>
+            <div class="target-tag">U-Boot · Kernel · systemd · BusyBox</div>
+            <h3 data-i18n="t1.title">Embedded Linux</h3>
+            <p data-i18n="t1.desc">Full VT100/ANSI terminal powered by VTE + tio on Linux and libvterm on macOS. Edit commands naturally with Bash/Readline keys, search 10,000+ scrollback lines with PCRE2 regex, and reconnect automatically across board reboots.</p>
+            <ul class="check-list">
+              <li data-i18n="t1.b1">One-click switch between Highlight View and full VT100/ANSI console</li>
+              <li data-i18n="t1.b2">Preserves cursor, backspaces, Ctrl-U/Ctrl-K, and alternate screens</li>
+              <li data-i18n="t1.b3">Optional remote serial agent for multi-board lab racks</li>
+            </ul>
+          </article>
+
+          <article class="target-card">
+            <div class="target-icon emerald" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+              </svg>
+            </div>
+            <div class="target-tag">FreeRTOS · Zephyr · RT-Thread · NuttX</div>
+            <h3 data-i18n="t2.title">RTOS Telemetry &amp; Logs</h3>
+            <p data-i18n="t2.desc">Read fast diagnostic streams without eye fatigue or scroll fighting. Semantic highlighting calls out WARN/ERROR faults, hex registers, and key=value metrics while live curves plot up to 3 numeric fields in real time.</p>
+            <ul class="check-list">
+              <li data-i18n="t2.b1">Scroll up or drag scrollbar to freeze view — never snaps back mid-read</li>
+              <li data-i18n="t2.b2">Parse JSON / key=value / regex named captures and export filtered CSV</li>
+              <li data-i18n="t2.b3">Side-by-side Compare Sessions window to correlate two boards</li>
+            </ul>
+          </article>
+
+          <article class="target-card">
+            <div class="target-icon amber" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="6" y="6" width="12" height="12" rx="2"/>
+                <path d="M9 2v4m6-4v4M9 18v4m6-4v4M2 9h4M2 15h4M18 9h4M18 15h4"/>
+              </svg>
+            </div>
+            <div class="target-tag">STM32 · ESP32 · RP2040 · nRF52 · RS-485</div>
+            <h3 data-i18n="t3.title">MCU &amp; Field Bus</h3>
+            <p data-i18n="t3.desc">Drive bootloaders and binary firmware protocols directly from the serial tab. Build binary payloads with live hex preview, append CRC-8 / CRC-16-MODBUS / CRC-32, pulse DTR/RTS/Break lines, and flash over X/Y/ZMODEM.</p>
+            <ul class="check-list">
+              <li data-i18n="t3.b1">16-byte HEX RX display, binary HEX send, and timed Sequences</li>
+              <li data-i18n="t3.b2">Hardware DTR/RTS defaults, timed pulses, and RS-485 direction control</li>
+              <li data-i18n="t3.b3">Native serial Modbus RTU register inspector over your active port</li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== FEATURE DEEP DIVES ==================== -->
+    <section id="features" class="band band-alt">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="kicker" data-i18n="feat.kicker">Precision Serial Tooling</span>
+          <h2 data-i18n="feat.title">Everything You Need at the Bench. Nothing You Don’t.</h2>
+          <p data-i18n="feat.lead">Every view is tuned for long lab sessions — tabular numeric counters, fixed-height drawers, bounded regex matching, and raw binary capture with offline replay.</p>
+        </div>
+
+        <div class="feature-rows">
+          <article class="feature-row">
+            <div class="feature-copy">
+              <span class="pill emerald" data-i18n="f1.tag">Log Analyzer &amp; Replay</span>
+              <h3 data-i18n="f1.title">Structured Fields, Multi-Curve Plots &amp; Binary Replay</h3>
+              <p data-i18n="f1.desc">Click any serial line to inspect parsed JSON or key=value pairs. Plot up to three telemetry signals (temperature, voltage, current, PWM duty) with bounded-regex extraction, export filtered CSVs, or record rotated <code>.tiocap</code> files and replay them offline at 0.1×–32× speed without touching live hardware.</p>
+              <ul class="check-list">
+                <li data-i18n="f1.b1">7 severity filters (CRITICAL through DATA) with tabular live counts</li>
+                <li data-i18n="f1.b2">Shareable declarative <code>.tiorules</code> parser presets — zero executable scripts</li>
+                <li data-i18n="f1.b3">Safe size- and time-rotated recordings with strict disk-budget caps</li>
+              </ul>
+            </div>
+            <figure class="shot-card">
+              <button type="button" class="media-trigger" data-caption-key="f1.cap" data-caption="Log Analyzer plotting three thermal curves (soc_temp, pmic_temp, board_temp) with structured key-value field inspection.">
+                <img src="assets/feature-analyzer-dark.png" width="1966" height="1201" loading="lazy"
+                     alt="tio-gui Serial Log Analyzer displaying structured telemetry fields and three live plotted curves" />
+              </button>
+              <figcaption data-i18n="f1.cap">Live multi-curve telemetry &amp; structured field inspector</figcaption>
+            </figure>
+          </article>
+
+          <article class="feature-row is-reverse">
+            <div class="feature-copy">
+              <span class="pill accent" data-i18n="f2.tag">Zero-Jitter Console</span>
+              <h3 data-i18n="f2.title">Rock-Solid Streaming &amp; Full VT100 / ANSI Terminal</h3>
+              <p data-i18n="f2.desc">High-rate UART bursts won’t bounce your scrollbar or shift toolbar buttons. Smooth wheel or trackpad scrolling pauses auto-follow immediately and holds your exact line while bytes keep logging in the background. Flip off Highlight View whenever you need an interactive VT100/ANSI shell.</p>
+              <ul class="check-list">
+                <li data-i18n="f2.b1">Smooth critically damped follow on Linux; direct vadjustment lock on macOS/Windows</li>
+                <li data-i18n="f2.b2">Zero horizontal scrollbar flicker and zero toolbar shift on Connect/Disconnect</li>
+                <li data-i18n="f2.b3">Custom user regex highlight rules saved per workspace and portable exports</li>
+              </ul>
+            </div>
+            <figure class="shot-card">
+              <button type="button" class="media-trigger" data-caption-key="f2.cap" data-caption="Interactive VT100/ANSI terminal mode running Embedded Linux diagnostics over UART0.">
+                <img src="assets/feature-terminal-dark.png" width="1966" height="1233" loading="lazy"
+                     alt="tio-gui interactive VT100 terminal showing an embedded Linux console with ANSI colors" />
+              </button>
+              <figcaption data-i18n="f2.cap">Interactive VT100 / ANSI console with zero resize oscillation</figcaption>
+            </figure>
+          </article>
+
+          <article class="feature-row">
+            <div class="feature-copy">
+              <span class="pill amber" data-i18n="f3.tag">Hardware Control &amp; Transfers</span>
+              <h3 data-i18n="f3.title">DTR/RTS Pulses, X/Y/ZMODEM &amp; USB-Identity Reconnect</h3>
+              <p data-i18n="f3.desc">One calm, fixed-height segmented panel houses framing (5–8 bits, odd/even parity, RTS/CTS, XON/XOFF), character/line pacing delays for slow MCU bootloaders, DTR/RTS/Break line controls, XMODEM-CRC / YMODEM / ZMODEM transfers, and automatic reconnect by USB serial number.</p>
+              <ul class="check-list">
+                <li data-i18n="f3.b1">Fixed-height segmented tabs — switching settings never bounces the terminal</li>
+                <li data-i18n="f3.b2">Configurable 1–10,000 ms DTR/RTS pulses and Break signals for MCU reset</li>
+                <li data-i18n="f3.b3">Portable <code>.ini</code> export shares profiles, sequences, and quick buttons across OSes</li>
+              </ul>
+            </div>
+            <figure class="shot-card">
+              <button type="button" class="media-trigger" data-caption-key="f3.cap" data-caption="Fixed-height segmented settings drawer showing Serial lines (DTR/RTS/Break), Reconnect, File transfer, and Recording tabs.">
+                <img src="assets/feature-settings-dark.png" width="1966" height="1233" loading="lazy"
+                     alt="tio-gui fixed-height segmented settings panel on the Serial lines tab" />
+              </button>
+              <figcaption data-i18n="f3.cap">Fixed-height segmented session panel &amp; hardware line controls</figcaption>
+            </figure>
+          </article>
+
+          <article class="feature-row is-reverse">
+            <div class="feature-copy">
+              <span class="pill accent" data-i18n="f4.tag">RS-485 &amp; Serial Modbus RTU</span>
+              <h3 data-i18n="f4.title">Native Modbus RTU Over Your Active Serial Port</h3>
+              <p data-i18n="f4.desc">Verify industrial sensors, motor drives, and PLC slaves directly over UART or RS-485 without disconnecting your console. Inspect the exact CRC-16-MODBUS frame before transmission, read coils and registers (FC 01–06), and view unsigned, signed, and hex values immediately.</p>
+              <ul class="check-list">
+                <li data-i18n="f4.b1">Strict RTU validation: checks unit ID, function echo, length, and CRC-16</li>
+                <li data-i18n="f4.b2">Live hex frame preview before sending; explicit single-shot, zero surprise retries</li>
+                <li data-i18n="f4.b3">Pairs seamlessly with Linux RS-485 kernel direction control and hardware auto-direction</li>
+              </ul>
+            </div>
+            <figure class="shot-card">
+              <button type="button" class="media-trigger" data-caption-key="f4.cap" data-caption="Pure serial Modbus RTU dialog showing CRC-16 frame preview (01 03 00 00 00 02 C4 0B) and decoded holding registers.">
+                <img src="assets/feature-modbus-dark.png" width="1966" height="1201" loading="lazy"
+                     alt="tio-gui Modbus RTU window showing a live holding register read request and decoded register results" />
+              </button>
+              <figcaption data-i18n="f4.cap">Pure serial Modbus RTU with live CRC-16 preview &amp; decoding</figcaption>
+            </figure>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== INTERACTIVE PLAYGROUND ==================== -->
+    <section id="playground" class="band">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="kicker" data-i18n="play.kicker">Interactive Preview</span>
+          <h2 data-i18n="play.title">See Semantic Serial Highlighting in Action.</h2>
+          <p data-i18n="play.lead">Pick an embedded firmware log preset or type your own UART output below to preview how tio-gui colorizes timestamps, severity badges, hex addresses, and key=value metrics.</p>
+        </div>
+
+        <div class="bench-shell">
+          <div class="bench-bar">
+            <div class="bench-dots" aria-hidden="true">
+              <span></span><span></span><span></span>
+            </div>
+            <span class="bench-port">/dev/ttyUSB0 · 115200 8N1 · Highlight View</span>
+            <div class="bench-presets" role="group" aria-label="Log presets" data-i18n-aria="play.presetsAria">
+              <button type="button" class="preset-btn is-active" data-preset="linux" data-i18n="play.pLinux">Embedded Linux</button>
+              <button type="button" class="preset-btn" data-preset="rtos" data-i18n="play.pRtos">FreeRTOS</button>
+              <button type="button" class="preset-btn" data-preset="mcu" data-i18n="play.pMcu">STM32 / I2C</button>
+              <button type="button" class="preset-btn" data-preset="modbus" data-i18n="play.pModbus">RS-485 / RTU</button>
+            </div>
+          </div>
+
+          <pre id="playgroundOutput" class="bench-screen" role="region" aria-label="Highlighted serial log output" tabindex="0"><code></code></pre>
+
+          <form id="playgroundForm" class="bench-input-row">
+            <label for="playgroundInput" class="visually-hidden" data-i18n="play.inputLabel">Append a custom serial log line</label>
+            <input id="playgroundInput" type="text" placeholder="[0.842] WARN adc: rail=3.241V addr=0x40012000 retry=1" autocomplete="off" />
+            <button type="submit" class="btn primary small" data-i18n="play.append">Append Line</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PURE SERIAL PHILOSOPHY ==================== -->
+    <section id="focus" class="band band-alt">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="kicker" data-i18n="focus.kicker">Focused by Design</span>
+          <h2 data-i18n="focus.title">Why We Cut Every Non-Serial Distraction.</h2>
+          <p data-i18n="focus.lead">General-purpose “all-in-one” debuggers pile on half-baked network sockets, MQTT clients, and bloated web runtimes. tio-gui stays ruthlessly dedicated to serial hardware engineering.</p>
+        </div>
+
+        <div class="focus-grid">
+          <article class="focus-card is-included">
+            <h3 data-i18n="focus.yesTitle">100% Dedicated to Serial</h3>
+            <ul class="focus-list">
+              <li data-i18n="focus.y1">Direct UART, USB-CDC, FTDI/CP210x/CH340, RS-485 &amp; PTY support</li>
+              <li data-i18n="focus.y2">Real <code>tio</code> + VTE on Linux; native POSIX termios + <code>libvterm</code> on macOS; native Win32 COM on Windows</li>
+              <li data-i18n="focus.y3">Semantic highlighting, PCRE2 search, multi-curve telemetry plots &amp; <code>.tiocap</code> replay</li>
+              <li data-i18n="focus.y4">Binary HEX TX/RX, quick-button CRC-8/16/32, Sequences, DTR/RTS/Break, X/Y/ZMODEM &amp; Modbus RTU</li>
+              <li data-i18n="focus.y5">Multi-board remote serial gateway (<code>tio-serial-agent</code>) for shared embedded lab benches</li>
+            </ul>
+          </article>
+
+          <article class="focus-card is-excluded">
+            <h3 data-i18n="focus.noTitle">Deliberately Left Out</h3>
+            <ul class="focus-list">
+              <li data-i18n="focus.n1">No TCP/UDP socket tester or HTTP/WebSocket client bloat</li>
+              <li data-i18n="focus.n2">No MQTT broker/topic debugger or cloud IoT dashboards</li>
+              <li data-i18n="focus.n3">No SocketCAN, DBC, or BLE GATT cluttering your serial toolbar</li>
+              <li data-i18n="focus.n4">No Electron, no bundled Chromium, no 400 MB RAM tax</li>
+              <li data-i18n="focus.n5">No telemetry, no accounts, no ads — GPL-3.0 open source forever</li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== DOWNLOAD ==================== -->
+    <section id="download" class="band">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="kicker" data-i18n="dl.kicker">Cross-Platform Native Releases</span>
+          <h2 data-i18n="dl.title">Install tio-gui on Your Workbench.</h2>
+          <p data-i18n="dl.lead">Prebuilt self-contained packages for Linux, signed and notarized macOS bundles, and native Windows installers — all verifiable with SHA-256 checksums on GitHub Releases.</p>
+        </div>
+
+        <div class="download-grid">
+          <article class="dl-card">
+            <div class="dl-head">
+              <h3>Linux</h3>
+              <span class="dl-meta">x86_64 · Wayland &amp; X11</span>
+            </div>
+            <p data-i18n="dl.linuxDesc">Full GTK4 + VTE + tio experience with hardware RS-485 ioctl direction control, systemd/udev USB-ID discovery, and AppImage / DEB / RPM / Arch / Flatpak / Nix packages.</p>
+            <div class="code-box">
+              <pre role="region" aria-label="Nix run command" tabindex="0"><code>nix run github:keithxc/tio-gui</code></pre>
+              <button type="button" class="copy-btn" data-copy="nix run github:keithxc/tio-gui" data-i18n="dl.copy">Copy</button>
+            </div>
+            <a class="btn primary full" href="https://github.com/keithxc/tio-gui/releases/latest" data-i18n="dl.linuxBtn">Download Linux Packages</a>
+          </article>
+
+          <article class="dl-card">
+            <div class="dl-head">
+              <h3>macOS</h3>
+              <span class="dl-meta">Apple Silicon (arm64)</span>
+            </div>
+            <p data-i18n="dl.macDesc">Developer ID signed and Apple notarized <code>.dmg</code> and <code>.zip</code> bundles. Unified macOS titlebar tab strip, native POSIX serial, libvterm VT100 console, and bundled lrzsz for X/Y/ZMODEM.</p>
+            <div class="code-box">
+              <pre role="region" aria-label="macOS quarantine verify note" tabindex="0"><code>spctl -a -vv /Applications/tio-gui.app</code></pre>
+              <button type="button" class="copy-btn" data-copy="spctl -a -vv /Applications/tio-gui.app" data-i18n="dl.copy">Copy</button>
+            </div>
+            <a class="btn primary full" href="https://github.com/keithxc/tio-gui/releases/latest" data-i18n="dl.macBtn">Download macOS DMG / ZIP</a>
+          </article>
+
+          <article class="dl-card">
+            <div class="dl-head">
+              <h3>Windows</h3>
+              <span class="dl-meta">Windows 10 / 11 (x64)</span>
+            </div>
+            <p data-i18n="dl.winDesc">Native Win32 COM port engine with GTK4 hardware-accelerated UI, setup installer and zero-install portable ZIP archive, automatic system theme detection, and portable <code>.ini</code> settings.</p>
+            <div class="code-box">
+              <pre role="region" aria-label="Windows SHA-256 verification" tabindex="0"><code>certutil -hashfile tio-gui-setup.exe SHA256</code></pre>
+              <button type="button" class="copy-btn" data-copy="certutil -hashfile tio-gui-setup.exe SHA256" data-i18n="dl.copy">Copy</button>
+            </div>
+            <a class="btn primary full" href="https://github.com/keithxc/tio-gui/releases/latest" data-i18n="dl.winBtn">Download Windows Installer / ZIP</a>
+          </article>
+        </div>
+
+        <p id="copyLive" class="visually-hidden" aria-live="polite" aria-atomic="true"></p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap footer-inner">
+      <div class="footer-brand">
+        <img src="assets/tio-gui.svg" width="22" height="22" alt="" />
+        <span>tio-gui</span>
+        <span class="footer-sep" aria-hidden="true">·</span>
+        <span data-i18n="footer.license">GPL-3.0-only Open Source</span>
+      </div>
+      <nav class="footer-links" aria-label="Footer">
+        <a href="https://github.com/keithxc/tio-gui" data-i18n="footer.repo">Repository</a>
+        <a href="https://github.com/keithxc/tio-gui/releases" data-i18n="footer.releases">Releases</a>
+        <a href="https://github.com/keithxc/tio-gui/blob/main/docs/serial-portable.md" data-i18n="footer.portable">Portable Config</a>
+        <a href="https://github.com/keithxc/tio-gui/issues" data-i18n="footer.issues">Issues</a>
+        <a href="https://keithxc.github.io/" data-i18n="footer.portfolio">More Projects</a>
+      </nav>
+    </div>
+  </footer>
+
+  <!-- Mobile Navigation Drawer (native modal <dialog>) -->
+  <dialog id="navDrawer" class="nav-drawer" closedby="any" aria-labelledby="drawerTitle">
+    <div class="drawer-head">
+      <h2 id="drawerTitle">tio-gui</h2>
+      <form method="dialog">
+        <button type="submit" class="icon-btn" aria-label="Close menu" data-i18n-aria="nav.close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </form>
+    </div>
+    <nav class="drawer-links" aria-label="Mobile">
+      <a href="#targets" data-i18n="nav.targets">Embedded Targets</a>
+      <a href="#features" data-i18n="nav.features">Features</a>
+      <a href="#playground" data-i18n="nav.playground">Live Highlight</a>
+      <a href="#focus" data-i18n="nav.focus">Pure Serial</a>
+      <a href="#download" data-i18n="nav.download">Download</a>
+      <a href="https://github.com/keithxc/tio-gui" data-i18n="hero.ctaGithub">GitHub</a>
+    </nav>
+  </dialog>
+
+  <!-- Native Screenshot Lightbox <dialog> -->
+  <dialog id="lightbox" class="lightbox" closedby="any" aria-labelledby="lightboxCaption">
+    <div class="lightbox-frame">
+      <div class="lightbox-bar">
+        <h2 id="lightboxCaption" class="lightbox-caption"></h2>
+        <form method="dialog">
+          <button type="submit" class="icon-btn lightbox-close" autofocus aria-label="Close preview" data-i18n-aria="lightbox.close">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+          </button>
+        </form>
+      </div>
+      <div class="lightbox-media">
+        <img id="lightboxImg" src="" alt="" />
+      </div>
+    </div>
+  </dialog>
+
+  <script src="i18n/en.js"></script>
+  <script src="i18n/zh-TW.js"></script>
+  <script src="i18n/ja.js"></script>
+  <script src="i18n/ko.js"></script>
+  <script src="i18n/de.js"></script>
+  <script src="i18n.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
