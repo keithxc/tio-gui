@@ -33,8 +33,8 @@ def main():
     serial, slave = pty.openpty()
     control, terminal = pty.openpty()
     tty.setraw(slave)
-    with tempfile.TemporaryDirectory(prefix="tio-gui-test-") as root:
-        path = root + "/serial.sock"
+    with tempfile.TemporaryDirectory(prefix="s-") as root:
+        path = root + "/s"
         process = subprocess.Popen(
             ["tio", "--no-reconnect", "--socket", "unix:" + path, os.ttyname(slave)],
             stdin=terminal, stdout=terminal, stderr=terminal,

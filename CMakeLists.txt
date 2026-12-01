@@ -60,16 +60,8 @@ add_executable(tio-gui
   src/transfer.c
   src/plugin.c
   src/plugin_ui.c
-  src/network.c
-  src/network_ui.c
   src/modbus.c
   src/modbus_ui.c
-  src/mqtt.c
-  src/mqtt_ui.c
-  src/can.c
-  src/dbc.c
-  src/can_ui.c
-  src/ble.c
   src/main.c
   src/settings.c
 )
@@ -83,25 +75,6 @@ if(BUILD_TESTING)
     $<$<C_COMPILER_ID:GNU,Clang,AppleClang>:-Wall;-Wextra;-Wpedantic;-Wconversion>)
   add_test(NAME settings-store COMMAND settings-store-test)
   set_tests_properties(settings-store PROPERTIES TIMEOUT 60)
-  add_executable(ble-test tests/ble_test.c src/payload.c src/log_model.c src/analyzer.c src/capture.c src/plugin.c src/plugin_ui.c)
-  target_include_directories(ble-test PRIVATE src)
-  target_link_libraries(ble-test PRIVATE PkgConfig::GTK4 PkgConfig::PCRE2 PkgConfig::JSON_GLIB)
-  add_executable(can-ui-test tests/can_ui_test.c src/can.c src/dbc.c src/payload.c src/log_model.c src/analyzer.c src/capture.c src/plugin.c src/plugin_ui.c)
-  target_include_directories(can-ui-test PRIVATE src)
-  target_link_libraries(can-ui-test PRIVATE PkgConfig::GTK4 PkgConfig::PCRE2 PkgConfig::JSON_GLIB)
-  add_executable(can-test tests/can_test.c src/can.c)
-  target_include_directories(can-test PRIVATE src)
-  target_link_libraries(can-test PRIVATE PkgConfig::GTK4)
-  add_executable(dbc-test tests/dbc_test.c src/dbc.c)
-  target_include_directories(dbc-test PRIVATE src)
-  target_link_libraries(dbc-test PRIVATE PkgConfig::GTK4 PkgConfig::JSON_GLIB)
-  add_test(NAME dbc COMMAND dbc-test)
-  add_executable(mqtt-ui-test tests/mqtt_ui_test.c src/mqtt.c src/network.c src/payload.c src/log_model.c src/analyzer.c src/capture.c src/plugin.c src/plugin_ui.c)
-  target_include_directories(mqtt-ui-test PRIVATE src)
-  target_link_libraries(mqtt-ui-test PRIVATE PkgConfig::GTK4 PkgConfig::PCRE2 PkgConfig::JSON_GLIB)
-  add_executable(mqtt-test tests/mqtt_test.c src/network.c)
-  target_include_directories(mqtt-test PRIVATE src)
-  target_link_libraries(mqtt-test PRIVATE PkgConfig::GTK4)
   add_executable(modbus-test tests/modbus_test.c src/modbus.c)
   target_include_directories(modbus-test PRIVATE src)
   target_link_libraries(modbus-test PRIVATE PkgConfig::GTK4)
@@ -109,12 +82,6 @@ if(BUILD_TESTING)
   add_executable(modbus-ui-test tests/modbus_ui_test.c src/modbus.c src/payload.c)
   target_include_directories(modbus-ui-test PRIVATE src)
   target_link_libraries(modbus-ui-test PRIVATE PkgConfig::GTK4)
-  add_executable(network-ui-test tests/network_ui_test.c src/network.c src/payload.c src/log_model.c src/analyzer.c src/capture.c src/plugin.c src/plugin_ui.c)
-  target_include_directories(network-ui-test PRIVATE src)
-  target_link_libraries(network-ui-test PRIVATE PkgConfig::GTK4 PkgConfig::PCRE2 PkgConfig::JSON_GLIB)
-  add_executable(network-test tests/network_test.c src/network.c)
-  target_include_directories(network-test PRIVATE src)
-  target_link_libraries(network-test PRIVATE PkgConfig::GTK4)
   add_executable(plugin-ui-test tests/plugin_ui_test.c src/plugin.c)
   target_include_directories(plugin-ui-test PRIVATE src)
   target_link_libraries(plugin-ui-test PRIVATE PkgConfig::GTK4)
@@ -185,7 +152,7 @@ target_compile_options(tio-gui PRIVATE
 )
 
 if(BUILD_TESTING)
-  add_executable(scroll-test tests/scroll_test.c src/settings.c src/highlighter.c src/payload.c src/quick_presets.c src/sequence.c src/serial_options.c src/connection_state.c src/log_model.c src/analyzer.c src/capture.c src/transfer.c src/plugin.c src/plugin_ui.c src/network.c src/network_ui.c src/modbus.c src/modbus_ui.c src/mqtt.c src/mqtt_ui.c src/can.c src/dbc.c src/can_ui.c src/ble.c)
+  add_executable(scroll-test tests/scroll_test.c src/settings.c src/highlighter.c src/payload.c src/quick_presets.c src/sequence.c src/serial_options.c src/connection_state.c src/log_model.c src/analyzer.c src/capture.c src/transfer.c src/plugin.c src/plugin_ui.c src/modbus.c src/modbus_ui.c)
   target_link_libraries(scroll-test PRIVATE m PkgConfig::GTK4 PkgConfig::VTE
     PkgConfig::PCRE2 PkgConfig::SOUP PkgConfig::JSON_GLIB)
   target_compile_definitions(scroll-test PRIVATE
@@ -193,14 +160,14 @@ if(BUILD_TESTING)
     TIO_GUI_LOCALE_DIR="${CMAKE_INSTALL_FULL_LOCALEDIR}"
     TIO_GUI_BUILD_LOCALE_DIR="${CMAKE_CURRENT_BINARY_DIR}/locale")
   # Requires a display: run manually in a desktop session or under Xvfb.
-  add_executable(keyboard-test tests/keyboard_test.c src/settings.c src/highlighter.c src/payload.c src/quick_presets.c src/sequence.c src/serial_options.c src/connection_state.c src/log_model.c src/analyzer.c src/capture.c src/transfer.c src/plugin.c src/plugin_ui.c src/network.c src/network_ui.c src/modbus.c src/modbus_ui.c src/mqtt.c src/mqtt_ui.c src/can.c src/dbc.c src/can_ui.c src/ble.c)
+  add_executable(keyboard-test tests/keyboard_test.c src/settings.c src/highlighter.c src/payload.c src/quick_presets.c src/sequence.c src/serial_options.c src/connection_state.c src/log_model.c src/analyzer.c src/capture.c src/transfer.c src/plugin.c src/plugin_ui.c src/modbus.c src/modbus_ui.c)
   target_link_libraries(keyboard-test PRIVATE m PkgConfig::GTK4 PkgConfig::VTE
     PkgConfig::PCRE2 PkgConfig::SOUP PkgConfig::JSON_GLIB)
   target_compile_definitions(keyboard-test PRIVATE
     TIO_GUI_VERSION="${PROJECT_VERSION}"
     TIO_GUI_LOCALE_DIR="${CMAKE_INSTALL_FULL_LOCALEDIR}"
     TIO_GUI_BUILD_LOCALE_DIR="${CMAKE_CURRENT_BINARY_DIR}/locale")
-  add_executable(quick-editor-test tests/quick_editor_test.c src/settings.c src/highlighter.c src/payload.c src/quick_presets.c src/sequence.c src/serial_options.c src/connection_state.c src/log_model.c src/analyzer.c src/capture.c src/transfer.c src/plugin.c src/plugin_ui.c src/network.c src/network_ui.c src/modbus.c src/modbus_ui.c src/mqtt.c src/mqtt_ui.c src/can.c src/dbc.c src/can_ui.c src/ble.c)
+  add_executable(quick-editor-test tests/quick_editor_test.c src/settings.c src/highlighter.c src/payload.c src/quick_presets.c src/sequence.c src/serial_options.c src/connection_state.c src/log_model.c src/analyzer.c src/capture.c src/transfer.c src/plugin.c src/plugin_ui.c src/modbus.c src/modbus_ui.c)
   target_link_libraries(quick-editor-test PRIVATE m PkgConfig::GTK4 PkgConfig::VTE
     PkgConfig::PCRE2 PkgConfig::SOUP PkgConfig::JSON_GLIB)
   target_compile_definitions(quick-editor-test PRIVATE
@@ -270,7 +237,7 @@ if(TIO_GUI_XGETTEXT)
             --no-location
             -o "${CMAKE_CURRENT_SOURCE_DIR}/po/tio-gui.pot"
             src/main.c src/serial_main.c src/console_search.h src/workspace_ui.h src/settings.c src/analyzer.c src/plugin_ui.c
-            src/network_ui.c src/modbus_ui.c src/mqtt_ui.c src/can_ui.c src/ble.c
+            src/modbus_ui.c
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
     COMMENT "Regenerating po/tio-gui.pot"
     VERBATIM

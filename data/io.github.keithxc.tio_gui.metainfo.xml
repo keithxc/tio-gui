@@ -22,7 +22,7 @@
     </p>
   </description>
   <launchable type="desktop-id">io.github.keithxc.tio_gui.desktop</launchable>
-  <url type="homepage">https://github.com/keithxc/tio-gui</url>
+  <url type="homepage">https://keithxc.github.io/tio-gui/</url>
   <url type="bugtracker">https://github.com/keithxc/tio-gui/issues</url>
   <url type="vcs-browser">https://github.com/keithxc/tio-gui</url>
   <url type="help">https://github.com/keithxc/tio-gui/blob/main/README.md</url>

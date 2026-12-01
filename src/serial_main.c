@@ -127,8 +127,8 @@ typedef struct {
     GtkCheckButton *highlight_toggle;
     TioSessionConfig config;
     guint timer, hex_column;
-    guint64 rx, tx;
-    gboolean connected, closing, stopping, refreshing;
+    guint64 rx, tx, shown_rx, shown_tx;
+    gboolean connected, closing, stopping, refreshing, scrolling, pointer_down, shown_counts;
     FILE *log;
     TioSequenceRunner *sequence_runner;
     gboolean sequence_paused;
@@ -155,7 +155,6 @@ typedef struct {
     TioSerialFormat display_format, log_format;
     gboolean display_line_start;
     gint64 started_us, last_line_us;
-
 } Tab;
 typedef Tab TioTab;
 struct _App {
@@ -185,7 +184,7 @@ static void profiles_selected(GObject *object, GParamSpec *spec, gpointer data);
 static void profile_delete(GtkButton *b, gpointer data);
 static void refresh_clicked(GtkButton *b, gpointer data);
 
-static void set_status(Tab *tab, const char *text) { gtk_label_set_text(tab->status, text); }
+static void set_status(Tab *tab, const char *text) { tio_ui_set_label_if_changed(tab->status, text); }
 static const char *entry(GtkEntry *e) { return gtk_editable_get_text(GTK_EDITABLE(e)); }
 static void text(GtkEntry *e, const char *value) { gtk_editable_set_text(GTK_EDITABLE(e), value ? value : ""); }
 static guint choice(GtkDropDown *d) { return gtk_drop_down_get_selected(d); }
@@ -241,7 +240,6 @@ static void snapshot(Tab *tab)
     c->local_echo = checked(tab->echo); c->hex_output = gtk_toggle_button_get_active(tab->hex_rx);
     c->reconnect = checked(tab->reconnect); c->logging = checked(tab->logging);
     tools_snapshot(tab);
-
 }
 static void snapshot_settings(App *app)
 {
@@ -417,14 +415,10 @@ static GtkWidget *preferences(App *app)
 }
 static void follow_bottom(Tab *tab)
 {
-    if (!checked(tab->follow)) return;
-    GtkTextBuffer *buffer = gtk_text_view_get_buffer(tab->view);
-    if (gtk_text_buffer_get_has_selection(buffer)) return;
-    GtkTextIter end; gtk_text_buffer_get_end_iter(buffer, &end);
-    GtkTextMark *mark = gtk_text_buffer_get_mark(buffer, "serial-bottom");
-    if (!mark) mark = gtk_text_buffer_create_mark(buffer, "serial-bottom", &end, FALSE);
-    else gtk_text_buffer_move_mark(buffer, mark, &end);
-    gtk_text_view_scroll_to_mark(tab->view, mark, 0, FALSE, 0, 1);
+    if (!checked(tab->follow) || tab->pointer_down) return;
+    GtkTextView *view = checked(tab->highlight_toggle) ? tab->view : tio_terminal_view(tab->terminal);
+    if (gtk_text_buffer_get_has_selection(gtk_text_view_get_buffer(view))) return;
+    tio_ui_scroll_text_to_bottom(view, &tab->scrolling);
 }
 static void display(Tab *tab, const guint8 *bytes, gsize length, gboolean received)
 {
@@ -442,21 +436,19 @@ static void display(Tab *tab, const guint8 *bytes, gsize length, gboolean receiv
         gsize count; const guint8 *data = g_bytes_get_data(formatted, &count);
         tio_highlighter_feed(tab->highlighter, data, count);
     }
-    follow_bottom(tab);
 }
 static gboolean tick(gpointer data)
 {
     Tab *tab = data;
     transfer_update(tab);
-    tio_terminal_render(tab->terminal, checked(tab->follow));
     gboolean can_send = tab->connected && !tab->bridge && !tab->quick_send_timer && !tio_sequence_runner_active(tab->sequence_runner);
-    gtk_widget_set_sensitive(GTK_WIDGET(tab->send), can_send);
-    gtk_widget_set_sensitive(GTK_WIDGET(tab->send_button), can_send);
-    for (guint i = 0; i < 4; i++) gtk_widget_set_sensitive(GTK_WIDGET(tab->quick.buttons[i]), can_send);
-    if (!tab->serial) return G_SOURCE_CONTINUE;
+    tio_ui_set_sensitive_if_changed(GTK_WIDGET(tab->send), can_send);
+    tio_ui_set_sensitive_if_changed(GTK_WIDGET(tab->send_button), can_send);
+    for (guint i = 0; i < 4; i++) tio_ui_set_sensitive_if_changed(GTK_WIDGET(tab->quick.buttons[i]), can_send);
+    if (!tab->serial) { tio_terminal_render(tab->terminal, checked(tab->follow) && !tab->pointer_down); return G_SOURCE_CONTINUE; }
     TioNativeEvent *event;
     /* Bound work per frame; backend has an explicit queue-overflow disconnect. */
-    gsize budget = 0; gboolean log_failed = FALSE, ended = FALSE;
+    gsize budget = 0; gboolean log_failed = FALSE, ended = FALSE, displayed = FALSE;
     while (budget < 256 * 1024 && (event = tio_native_poll(tab->serial))) {
         if (event->kind == TIO_NATIVE_DONE) { ended = TRUE; tio_native_event_free(event); continue; }
         if (event->kind == TIO_NATIVE_STATUS) {
@@ -465,7 +457,7 @@ static gboolean tick(gpointer data)
             if (event->connected && !was_connected) {
                 if (tab->rx || tab->tx) ++tab->reconnect_count;
                 text(tab->device, event->device); refresh_clicked(NULL, tab);
-                gtk_label_set_text(tab->title, *tab->config.tab_name ? tab->config.tab_name : event->device);
+                tio_ui_set_label_if_changed(tab->title, *tab->config.tab_name ? tab->config.tab_name : event->device);
                 if (tab->config.connection_sound) gtk_widget_error_bell(tab->page);
             }
             if (was_connected != event->connected && tab->config.connection_notify &&
@@ -499,16 +491,20 @@ static gboolean tick(gpointer data)
                     if (!tio_native_bridge_receive(tab->bridge, bytes, length, &error)) {
                         tio_transfer_cancel(tab->transfer); set_status(tab, error->message);
                     }
-                } else display(tab, bytes, length, TRUE);
-            } else { tab->tx += length; if (checked(tab->echo)) display(tab, bytes, length, FALSE); }
+                } else { display(tab, bytes, length, TRUE); displayed = TRUE; }
+            } else { tab->tx += length; if (checked(tab->echo)) { display(tab, bytes, length, FALSE); displayed = TRUE; } }
         }
         tio_native_event_free(event);
     }
+    tio_terminal_render(tab->terminal, checked(tab->follow) && !tab->pointer_down);
+    if (displayed && checked(tab->highlight_toggle)) follow_bottom(tab);
     if (tab->log && fflush(tab->log) != 0) log_failed = TRUE;
-    g_autofree gchar *rx = g_strdup_printf("%" G_GUINT64_FORMAT, tab->rx);
-    g_autofree gchar *tx = g_strdup_printf("%" G_GUINT64_FORMAT, tab->tx);
-    g_autofree gchar *counts = g_strdup_printf(_("RX %s bytes   TX %s bytes"), rx, tx);
-    gtk_label_set_text(tab->counts, counts);
+    if (!tab->shown_counts || tab->rx != tab->shown_rx || tab->tx != tab->shown_tx) {
+        tab->shown_counts = TRUE; tab->shown_rx = tab->rx; tab->shown_tx = tab->tx;
+        g_autofree gchar *rx = g_strdup_printf("%" G_GUINT64_FORMAT, tab->rx), *tx = g_strdup_printf("%" G_GUINT64_FORMAT, tab->tx);
+        g_autofree gchar *counts = g_strdup_printf(_("RX %s bytes   TX %s bytes"), rx, tx);
+        tio_ui_set_label_if_changed(tab->counts, counts);
+    }
     if (log_failed && !tab->stopping) { stop_tab(tab); set_status(tab, _("Log write failed; session stopped. Check free space and permissions.")); }
     else if (ended && !tab->stopping) {
         g_autofree gchar *message = g_strdup(gtk_label_get_text(tab->status));
@@ -617,14 +613,14 @@ static void refresh_clicked(GtkButton *b, gpointer data)
 {
     (void)b; Tab *tab = data; g_auto(GStrv) devices = tio_native_devices();
     GtkStringList *list = gtk_string_list_new((const char *const *)devices);
-    gboolean found = FALSE;
-    for (guint i = 0; devices[i]; i++) if (!g_strcmp0(devices[i], entry(tab->device))) found = TRUE;
-    if (!found && *entry(tab->device)) gtk_string_list_append(list, entry(tab->device));
+    guint target = GTK_INVALID_LIST_POSITION;
+    for (guint i = 0; devices[i]; i++) if (!g_strcmp0(devices[i], entry(tab->device))) target = i;
+    if (target == GTK_INVALID_LIST_POSITION && *entry(tab->device)) {
+        gtk_string_list_append(list, entry(tab->device));
+        target = g_list_model_get_n_items(G_LIST_MODEL(list)) - 1;
+    }
     tab->refreshing = TRUE;
-    gtk_drop_down_set_model(tab->ports, G_LIST_MODEL(list));
-    gtk_drop_down_set_selected(tab->ports, GTK_INVALID_LIST_POSITION);
-    for (guint i = 0; devices[i]; i++) if (g_str_equal(entry(tab->device), devices[i])) gtk_drop_down_set_selected(tab->ports, i);
-    if (!found && *entry(tab->device)) gtk_drop_down_set_selected(tab->ports, g_list_model_get_n_items(G_LIST_MODEL(list)) - 1);
+    tio_ui_sync_string_dropdown(tab->ports, list, target);
     tab->refreshing = FALSE; g_object_unref(list);
     if (!devices[0] && !*entry(tab->device)) set_status(tab, _("No serial devices found"));
     if (!*entry(tab->device) && devices[0]) {
@@ -761,7 +757,7 @@ static void committed(GtkIMContext *context, const char *value, gpointer data) {
 static gboolean scroll_console(GtkEventControllerScroll *controller, double dx, double dy, gpointer data)
 {
     (void)dx; Tab *tab = data;
-    if (gtk_event_controller_get_current_event_state(GTK_EVENT_CONTROLLER(controller)) & GDK_CONTROL_MASK) {
+    if (controller && (gtk_event_controller_get_current_event_state(GTK_EVENT_CONTROLLER(controller)) & GDK_CONTROL_MASK)) {
         if (dy == 0) return TRUE;
         tab->app->settings.font_size = (guint)CLAMP((gint)tab->app->settings.font_size + (dy < 0 ? 1 : -1), 6, 40);
         for (guint i = 0; i < tab->app->tabs->len; i++) {
@@ -992,13 +988,13 @@ static void new_tab(App *app, const TioSessionConfig *config)
     g_signal_connect(tab->highlight_toggle, "toggled", G_CALLBACK(highlight_changed), tab);
     GtkWidget *exp = gtk_expander_new(_("Connection and logging")); append(options, exp);
     gtk_widget_set_valign(exp, GTK_ALIGN_CENTER);
-    g_object_bind_property(exp, "expanded", tab->workspace.advanced, "visible", G_BINDING_SYNC_CREATE);
+    g_object_bind_property(exp, "expanded", tab->workspace.advanced, "visible", G_BINDING_BIDIRECTIONAL | G_BINDING_SYNC_CREATE);
     tab->advanced = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6); gtk_widget_add_css_class(tab->advanced, "session-settings");
     append(tab->workspace.advanced, tio_ui_advanced_scroll(tab->advanced));
     /* One segmented panel: a page per group keeps the height fixed, like a
      * macOS preferences pane, instead of a scrolling stack of expanders. */
     GtkWidget *heading = row(); append(tab->advanced, heading);
-    tab->settings_stack = GTK_STACK(gtk_stack_new()); gtk_stack_set_vhomogeneous(tab->settings_stack, FALSE);
+    tab->settings_stack = GTK_STACK(gtk_stack_new()); gtk_stack_set_vhomogeneous(tab->settings_stack, TRUE);
     gtk_stack_set_transition_type(tab->settings_stack, GTK_STACK_TRANSITION_TYPE_CROSSFADE);
     GtkWidget *switcher = gtk_stack_switcher_new(); gtk_stack_switcher_set_stack(GTK_STACK_SWITCHER(switcher), tab->settings_stack);
     gtk_widget_add_css_class(switcher, "settings-switcher"); gtk_widget_set_hexpand(switcher, TRUE); gtk_widget_set_halign(switcher, GTK_ALIGN_START);
@@ -1059,7 +1055,7 @@ static void new_tab(App *app, const TioSessionConfig *config)
     tab->status = GTK_LABEL(gtk_label_new(_("Ready"))); gtk_label_set_xalign(tab->status, 0);
     gtk_label_set_ellipsize(tab->status, PANGO_ELLIPSIZE_END); gtk_widget_set_hexpand(GTK_WIDGET(tab->status), TRUE);
     tab->counts = GTK_LABEL(gtk_label_new("")); gtk_label_set_xalign(tab->counts, 1);
-    gtk_label_set_ellipsize(tab->counts, PANGO_ELLIPSIZE_END); gtk_widget_set_hexpand(GTK_WIDGET(tab->counts), TRUE);
+    gtk_label_set_ellipsize(tab->counts, PANGO_ELLIPSIZE_NONE); gtk_widget_set_hexpand(GTK_WIDGET(tab->counts), FALSE);
     GtkWidget *labels[] = {GTK_WIDGET(tab->status), GTK_WIDGET(tab->counts)};
     for (guint i = 0; i < 2; i++) { gtk_widget_add_css_class(labels[i], "dim-label"); gtk_widget_add_css_class(labels[i], "session-status"); append(options, labels[i]); }
     button(options, _("Clear"), G_CALLBACK(clear_clicked), tab);
@@ -1085,23 +1081,26 @@ static void new_tab(App *app, const TioSessionConfig *config)
     g_signal_connect(gtk_text_view_get_buffer(tab->view), "changed", G_CALLBACK(serial_search_buffer_changed), tab);
     tab->scroll = GTK_SCROLLED_WINDOW(gtk_scrolled_window_new()); gtk_widget_set_vexpand(GTK_WIDGET(tab->scroll), TRUE);
     gtk_scrolled_window_set_child(tab->scroll, GTK_WIDGET(tab->view));
-    GtkWidget *overlay = gtk_overlay_new(); gtk_overlay_set_child(GTK_OVERLAY(overlay), GTK_WIDGET(tab->scroll));
     tab->bottom_button = gtk_button_new_with_label(_("Back to bottom ↓"));
     gtk_widget_add_css_class(tab->bottom_button, "scroll-bottom");
     gtk_widget_set_halign(tab->bottom_button, GTK_ALIGN_END); gtk_widget_set_valign(tab->bottom_button, GTK_ALIGN_END);
-    gtk_overlay_add_overlay(GTK_OVERLAY(overlay), tab->bottom_button); gtk_widget_set_visible(tab->bottom_button, FALSE);
+    gtk_widget_set_visible(tab->bottom_button, FALSE);
     g_signal_connect(tab->bottom_button, "clicked", G_CALLBACK(back_to_bottom), tab);
     tab->follow = GTK_CHECK_BUTTON(g_object_ref_sink(gtk_check_button_new())); gtk_check_button_set_active(tab->follow, TRUE);
     g_signal_connect(tab->follow, "toggled", G_CALLBACK(follow_changed), tab);
+    tio_ui_bind_console_scroll(tab->scroll, tab->follow, &tab->scrolling, &tab->pointer_down);
     tab->console_stack = GTK_STACK(gtk_stack_new()); gtk_stack_set_vhomogeneous(tab->console_stack, FALSE);
-    gtk_stack_add_named(tab->console_stack, overlay, "highlight");
+    gtk_stack_add_named(tab->console_stack, GTK_WIDGET(tab->scroll), "highlight");
     tab->terminal = tio_terminal_new(terminal_output, tab);
     GtkTextView *terminal_view = tio_terminal_view(tab->terminal); tio_console_font(GTK_WIDGET(terminal_view), app->settings.font_size);
     GtkWidget *terminal_scroll = gtk_scrolled_window_new(); gtk_widget_set_vexpand(terminal_scroll, TRUE);
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(terminal_scroll), GTK_WIDGET(terminal_view));
+    tio_ui_bind_console_scroll(GTK_SCROLLED_WINDOW(terminal_scroll), tab->follow, &tab->scrolling, &tab->pointer_down);
     gtk_stack_add_named(tab->console_stack, terminal_scroll, "terminal");
     gtk_stack_set_visible_child_name(tab->console_stack, "highlight");
-    append(tab->workspace.console, tio_ui_console_frame(GTK_WIDGET(tab->console_stack)));
+    GtkWidget *overlay = gtk_overlay_new(); gtk_overlay_set_child(GTK_OVERLAY(overlay), GTK_WIDGET(tab->console_stack));
+    gtk_overlay_add_overlay(GTK_OVERLAY(overlay), tab->bottom_button);
+    append(tab->workspace.console, tio_ui_console_frame(overlay));
     setup_terminal_input(tab, terminal_view);
     GtkEventController *keys = gtk_event_controller_key_new(); gtk_event_controller_set_propagation_phase(keys, GTK_PHASE_CAPTURE);
     GtkIMContext *im = gtk_im_multicontext_new(); gtk_im_context_set_client_widget(im, GTK_WIDGET(tab->view));
@@ -1114,9 +1113,9 @@ static void new_tab(App *app, const TioSessionConfig *config)
     gtk_widget_add_controller(GTK_WIDGET(tab->view), focus);
     g_object_unref(im);
     g_signal_connect(keys, "key-pressed", G_CALLBACK(key_pressed), tab); gtk_widget_add_controller(GTK_WIDGET(tab->view), keys);
-    GtkEventController *scroll = gtk_event_controller_scroll_new(GTK_EVENT_CONTROLLER_SCROLL_VERTICAL | GTK_EVENT_CONTROLLER_SCROLL_DISCRETE);
+    GtkEventController *scroll = gtk_event_controller_scroll_new(GTK_EVENT_CONTROLLER_SCROLL_VERTICAL);
     gtk_event_controller_set_propagation_phase(scroll, GTK_PHASE_CAPTURE);
-    g_signal_connect(scroll, "scroll", G_CALLBACK(scroll_console), tab); gtk_widget_add_controller(GTK_WIDGET(tab->view), scroll);
+    g_signal_connect(scroll, "scroll", G_CALLBACK(scroll_console), tab); gtk_widget_add_controller(GTK_WIDGET(tab->scroll), scroll);
     TioSendUi send = tio_send_ui_new(tab->workspace.send, TRUE);
     setup_history(tab, send.history);
     tab->send = send.entry; tab->ending = send.ending; tab->send_button = send.send;
@@ -1218,7 +1217,7 @@ static void install_macos_css(void)
         "window.macos-unified .terminal-frame { border-radius: 8px; border-color: alpha(@theme_fg_color, 0.14); }"
         "window.macos-unified .session-settings { padding: 2px 0 6px 0; }"
         "window.macos-unified .settings-switcher button { min-width: 0; padding: 0 12px; }"
-        "window.macos-unified stackswitcher.settings-switcher > button:checked, window.macos-unified stackswitcher.settings-switcher > button:checked:hover { background-color: @accent_bg_color; background-image: none; color: @accent_fg_color; }"
+        "window.macos-unified stackswitcher.settings-switcher > button:checked, window.macos-unified stackswitcher.settings-switcher > button:checked:hover { background-color: @theme_selected_bg_color; background-image: none; color: @theme_selected_fg_color; }"
         "window.macos-unified .settings-card { border-radius: 9px; padding: 10px 12px; }"
         "popover .menu-item { padding: 4px 12px; min-height: 26px; border-radius: 6px; font-weight: normal; }"
         "popover .settings-card { border-radius: 9px; }");

@@ -1381,3 +1381,6 @@ msgstr "検索対象のテキストが大きすぎます"
 
 msgid "Search limit reached; refine the pattern"
 msgstr "検索上限に達しました。パターンを絞り込んでください"
+
+msgid "Open recording / replay…"
+msgstr "記録を開く／再生…"

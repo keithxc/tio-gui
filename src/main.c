@@ -32,11 +32,7 @@
 #include "analyzer.h"
 #include "capture.h"
 #include "transfer.h"
-#include "network_ui.h"
 #include "modbus_ui.h"
-#include "mqtt_ui.h"
-#include "can_ui.h"
-#include "ble.h"
 #include "highlighter.h"
 
 #include "console_search.h"
@@ -643,7 +639,7 @@ static void on_theme_changed(GtkDropDown *dropdown, GParamSpec *pspec, gpointer 
 
 static void set_status(TioTab *tab, const char *message)
 {
-    gtk_label_set_text(tab->status_label, message);
+    tio_ui_set_label_if_changed(tab->status_label, message);
 }
 
 static guint device_priority(const char *path)
@@ -809,21 +805,17 @@ static void refresh_devices(TioTab *tab)
     g_ptr_array_sort(devices, compare_devices);
 
     GtkStringList *model = gtk_string_list_new(NULL);
+    guint selected = GTK_INVALID_LIST_POSITION;
     for (guint index = 0; index < devices->len; ++index) {
-        gtk_string_list_append(model, g_ptr_array_index(devices, index));
+        const char *item = g_ptr_array_index(devices, index);
+        gtk_string_list_append(model, item);
+        if (g_strcmp0(item, wanted) == 0) selected = index;
     }
-    gtk_drop_down_set_model(tab->device_dropdown, G_LIST_MODEL(model));
+    if (devices->len > 0 && selected == GTK_INVALID_LIST_POSITION) selected = 0;
+    tio_ui_sync_string_dropdown(tab->device_dropdown, model, selected);
     g_object_unref(model);
 
     if (devices->len > 0) {
-        guint selected = 0;
-        for (guint index = 0; index < devices->len; ++index) {
-            if (g_strcmp0(g_ptr_array_index(devices, index), wanted) == 0) {
-                selected = index;
-                break;
-            }
-        }
-        gtk_drop_down_set_selected(tab->device_dropdown, selected);
         const char *format = ngettext("Found %u serial device",
                                      "Found %u serial devices",
                                      devices->len);
@@ -1425,16 +1417,13 @@ static void update_session_label(TioTab *tab)
     if (tab->reconnect_count)
         g_string_append_printf(text, _(" · reconnects: %u"), tab->reconnect_count);
     if (tab->disconnect_reason)
-        gtk_widget_set_tooltip_text(GTK_WIDGET(tab->status_label), tab->disconnect_reason);
+        tio_ui_set_tooltip_if_changed(GTK_WIDGET(tab->status_label), tab->disconnect_reason);
 
     if (tab->child_pid > 0 && tab->raw != NULL) {
         g_autofree gchar *received = g_format_size(tab->rx_bytes);
-        g_string_append_printf(text, " · %s %s", _("rx"), received);
-        g_string_append_printf(text, " · %" G_GUINT64_FORMAT " %s", tab->rx_lines, _("lines"));
-        if (tab->rx_rate > 0) {
-            g_autofree gchar *rate = g_format_size(tab->rx_rate);
-            g_string_append_printf(text, " · %s/s", rate);
-        }
+        g_autofree gchar *rate = g_format_size(tab->rx_rate);
+        g_string_append_printf(text, " · %s %s · %" G_GUINT64_FORMAT " %s · %s/s",
+                               _("rx"), received, tab->rx_lines, _("lines"), rate);
     }
 
     if (tab->log_path != NULL) {
@@ -1449,12 +1438,12 @@ static void update_session_label(TioTab *tab)
         g_string_append_printf(text, " · %s", _("log ready"));
     }
 
-    gtk_label_set_text(tab->session_label, text->str);
+    tio_ui_set_label_if_changed(tab->session_label, text->str);
     update_tab_label(tab);
     g_autofree gchar *tooltip = tab->log_path != NULL
         ? g_strdup_printf("%s\n%s", text->str, tab->log_path)
         : g_strdup(text->str);
-    gtk_widget_set_tooltip_text(GTK_WIDGET(tab->session_label), tooltip);
+    tio_ui_set_tooltip_if_changed(GTK_WIDGET(tab->session_label), tooltip);
     g_string_free(text, TRUE);
 }
 
@@ -2516,9 +2505,10 @@ static void update_scroll_button(TioTab *tab)
     gboolean highlight = gtk_check_button_get_active(tab->highlight_toggle);
     gboolean pending = highlight ? tab->highlight_pending : tab->pending_output;
     gboolean follow = highlight ? tab->highlight_follow : tab->follow_output;
-    gtk_button_set_label(tab->scroll_bottom_button,
-                         pending ? _("New output ↓") : _("Back to bottom ↓"));
-    gtk_widget_set_visible(GTK_WIDGET(tab->scroll_bottom_button), !follow);
+    tio_ui_set_button_label_if_changed(tab->scroll_bottom_button,
+                                       pending ? _("New output ↓") : _("Back to bottom ↓"));
+    if (gtk_widget_get_visible(GTK_WIDGET(tab->scroll_bottom_button)) != !follow)
+        gtk_widget_set_visible(GTK_WIDGET(tab->scroll_bottom_button), !follow);
 }
 
 static void on_terminal_scrolled(GtkAdjustment *adjustment, gpointer user_data)
@@ -2593,12 +2583,18 @@ static void on_highlight_scrolled(GtkAdjustment *adjustment, gpointer user_data)
     TioTab *tab = user_data;
     /* GtkTextView also changes the adjustment while validating/reflowing
        text. Only an input event is allowed to turn following off. */
-    if (tab->highlight_adjusting || tab->highlight_follow || tab->highlight_pointer_down) {
+    if (tab->highlight_adjusting) return;
+    gboolean at_bottom = gtk_adjustment_get_value(adjustment) >=
+        gtk_adjustment_get_upper(adjustment) - gtk_adjustment_get_page_size(adjustment) - 0.5;
+    if (tab->highlight_pointer_down) {
+        if (tab->highlight_follow && !at_bottom) {
+            tab->highlight_follow = FALSE;
+            update_scroll_button(tab);
+        }
         return;
     }
-    tab->highlight_follow =
-        gtk_adjustment_get_value(adjustment) >=
-            gtk_adjustment_get_upper(adjustment) - gtk_adjustment_get_page_size(adjustment) - 0.5;
+    if (tab->highlight_follow) return;
+    tab->highlight_follow = at_bottom;
     if (tab->highlight_follow) {
         GtkTextBuffer *buffer = gtk_text_view_get_buffer(tab->highlight_view);
         if (gtk_text_buffer_get_has_selection(buffer)) {
@@ -2635,6 +2631,12 @@ static gboolean animate_highlight_scroll(GtkWidget *widget, GdkFrameClock *clock
     GtkAdjustment *a = gtk_scrollable_get_vadjustment(GTK_SCROLLABLE(tab->highlight_view));
     double target = MAX(0.0, gtk_adjustment_get_upper(a) - gtk_adjustment_get_page_size(a));
     double current = tab->highlight_scroll_position;
+    if (target <= current) {
+        tab->highlight_scroll_position = target;
+        tab->highlight_adjusting = TRUE; gtk_adjustment_set_value(a, target); tab->highlight_adjusting = FALSE;
+        tab->highlight_scroll_tick = 0; tab->highlight_scroll_time = 0; tab->highlight_scroll_velocity = 0;
+        return G_SOURCE_REMOVE;
+    }
     gint64 now = gdk_frame_clock_get_frame_time(clock);
     double dt = tab->highlight_scroll_time ? (now - tab->highlight_scroll_time) / 1000000.0 : 1.0 / 60.0;
     tab->highlight_scroll_time = now;
@@ -2809,8 +2811,6 @@ static void on_highlight_pointer_pressed(GtkGestureClick *gesture, int n_press,
     TioTab *tab = user_data;
     tab->highlight_pointer_down = TRUE;
     stop_highlight_scroll(tab);
-    tab->highlight_follow = FALSE;
-    update_scroll_button(tab);
 }
 
 static void on_highlight_pointer_released(GtkGestureClick *gesture, int n_press,
@@ -2820,7 +2820,9 @@ static void on_highlight_pointer_released(GtkGestureClick *gesture, int n_press,
     TioTab *tab = user_data;
     tab->highlight_pointer_down = FALSE;
     if (!gtk_text_buffer_get_has_selection(gtk_text_view_get_buffer(tab->highlight_view))) {
-        on_highlight_scrolled(gtk_scrollable_get_vadjustment(GTK_SCROLLABLE(tab->highlight_view)), tab);
+        GtkAdjustment *a = gtk_scrollable_get_vadjustment(GTK_SCROLLABLE(tab->highlight_view));
+        if (tab->highlight_follow) scroll_highlight_to_bottom(tab);
+        else on_highlight_scrolled(a, tab);
     }
 }
 
@@ -2836,7 +2838,7 @@ static void on_highlight_content_changed(GtkAdjustment *adjustment, gpointer use
     if (gtk_text_buffer_get_has_selection(gtk_text_view_get_buffer(tab->highlight_view))) {
         tab->highlight_follow = FALSE;
     }
-    if (tab->highlight_follow) {
+    if (tab->highlight_follow && !tab->highlight_pointer_down) {
         scroll_highlight_to_bottom(tab);
     }
     update_scroll_button(tab);
@@ -3326,25 +3328,11 @@ static void highlight_rules_save(GtkButton *button, gpointer data)
     if (!tio_settings_save(&editor->app->settings, &error)) gtk_label_set_text(editor->status, error->message);
     else gtk_label_set_text(editor->status, _("Saved for all sessions; applies to incoming lines"));
 }
-static void on_ble_tools(GtkButton *button, gpointer data)
+static void on_open_replay(GtkButton *button, gpointer data)
 {
-    (void)button; TioApp *app = data; tio_ble_window(GTK_WINDOW(app->window));
+    (void)button; TioApp *app = data; tio_analyzer_open_replay(GTK_WINDOW(app->window));
 }
 
-static void on_can_tools(GtkButton *button, gpointer data)
-{
-    (void)button; TioApp *app = data; tio_can_window(GTK_WINDOW(app->window));
-}
-
-static void on_mqtt_tools(GtkButton *button, gpointer data)
-{
-    (void)button; TioApp *app = data; tio_mqtt_window(GTK_WINDOW(app->window));
-}
-
-static void on_modbus_tcp(GtkButton *button, gpointer data)
-{
-    (void)button; TioApp *app = data; tio_modbus_window(GTK_WINDOW(app->window), NULL);
-}
 static void on_modbus_rtu(GtkButton *button, gpointer data)
 {
     (void)button; TioTab *tab = data;
@@ -3353,11 +3341,6 @@ static void on_modbus_rtu(GtkButton *button, gpointer data)
         set_status(tab, _("Connect and stop pending sends before using Modbus RTU")); return;
     }
     tio_modbus_window(GTK_WINDOW(tab->app->window), tab->socket_path);
-}
-
-static void on_network_tools(GtkButton *button, gpointer data)
-{
-    (void)button; TioApp *app = data; tio_network_window(GTK_WINDOW(app->window));
 }
 
 static void on_highlight_rules(GtkButton *button, gpointer data)
@@ -4598,7 +4581,7 @@ static gchar *timestamp_preview(TioTab *tab)
 static gboolean tick_settings_previews(gpointer user_data)
 {
     TioApp *app = user_data;
-    if (app->active == NULL) {
+    if (app->active == NULL || !gtk_widget_get_visible(app->active->workspace.advanced)) {
         return G_SOURCE_CONTINUE;
     }
     return update_settings_previews(app->active);
@@ -4609,7 +4592,7 @@ static gboolean update_settings_previews(gpointer user_data)
     TioTab *tab = user_data;
     g_autofree gchar *timestamp = timestamp_preview(tab);
     g_autofree gchar *timestamp_text = g_strdup_printf(_("Preview: %s"), timestamp);
-    gtk_label_set_text(tab->timestamp_preview_label, timestamp_text);
+    tio_ui_set_label_if_changed(tab->timestamp_preview_label, timestamp_text);
 
     TioSessionConfig preview;
     tio_session_config_init(&preview);
@@ -4622,7 +4605,7 @@ static gboolean update_settings_previews(gpointer user_data)
     g_autofree gchar *path = build_log_path(&preview);
     g_autofree gchar *basename = g_path_get_basename(path);
     g_autofree gchar *filename_text = g_strdup_printf(_("Preview: %s"), basename);
-    gtk_label_set_text(tab->log_filename_preview_label, filename_text);
+    tio_ui_set_label_if_changed(tab->log_filename_preview_label, filename_text);
     tio_session_config_clear(&preview);
     return G_SOURCE_CONTINUE;
 }
@@ -4742,7 +4725,9 @@ typedef struct {
     GtkTextView *views[2];
     GtkCheckButton *follow;
     GtkEntry *filter;
-    guint timer;
+    guint timer, selected[2];
+    guint64 revisions[2];
+    gchar *last_filter;
 } SessionCompare;
 
 static gboolean compare_refresh(gpointer data)
@@ -4753,6 +4738,8 @@ static gboolean compare_refresh(gpointer data)
     TioApp *app = parent ? g_object_get_data(G_OBJECT(parent), "tio-gui") : NULL;
     if (!app || !gtk_widget_get_visible(GTK_WIDGET(parent))) return G_SOURCE_CONTINUE;
     const char *filter = gtk_editable_get_text(GTK_EDITABLE(compare->filter));
+    gboolean filter_changed = g_strcmp0(compare->last_filter, filter) != 0;
+    if (filter_changed) { g_free(compare->last_filter); compare->last_filter = g_strdup(filter); }
     for (guint side = 0; side < 2; ++side) {
         guint selection = gtk_drop_down_get_selected(compare->sessions[side]);
         TioTab *tab = NULL;
@@ -4763,6 +4750,9 @@ static gboolean compare_refresh(gpointer data)
                 if (candidate->id == id) { tab = candidate; break; }
             }
         }
+        guint64 rev = tab ? tio_log_model_revision(tab->log_model) : G_MAXUINT64 - 1;
+        if (!filter_changed && compare->selected[side] == selection && compare->revisions[side] == rev) continue;
+        compare->selected[side] = selection; compare->revisions[side] = rev;
         GString *text = g_string_new(tab ? "" : _("Session closed. Reopen comparison to choose new sessions."));
         if (tab) {
             const GQueue *entries = tio_log_model_entries(tab->log_model);
@@ -4776,15 +4766,8 @@ static gboolean compare_refresh(gpointer data)
                 g_string_append(text, line);
             }
         }
-        GtkTextBuffer *buffer = gtk_text_view_get_buffer(compare->views[side]);
-        GtkTextIter begin, end;
-        gtk_text_buffer_get_bounds(buffer, &begin, &end);
-        g_autofree gchar *old = gtk_text_buffer_get_text(buffer, &begin, &end, FALSE);
-        if (!g_str_equal(old, text->str)) {
-            gtk_text_buffer_set_text(buffer, text->str, (gint)text->len);
-            gtk_text_buffer_get_end_iter(buffer, &end);
-            gtk_text_view_scroll_to_iter(compare->views[side], &end, 0, FALSE, 0, 1);
-        }
+        gtk_text_buffer_set_text(gtk_text_view_get_buffer(compare->views[side]), text->str, (gint)text->len);
+        tio_ui_scroll_text_to_bottom(compare->views[side], NULL);
         g_string_free(text, TRUE);
     }
     return G_SOURCE_CONTINUE;
@@ -4794,16 +4777,15 @@ static void compare_free(gpointer data)
 {
     SessionCompare *compare = data;
     if (compare->timer) g_source_remove(compare->timer);
-    g_weak_ref_clear(&compare->parent);
-    g_array_unref(compare->ids);
-    g_free(compare);
+    g_weak_ref_clear(&compare->parent); g_array_unref(compare->ids); g_free(compare->last_filter); g_free(compare);
 }
 
 static void on_compare_sessions(GtkButton *button, gpointer data)
 {
-    (void)button;
-    TioApp *app = data;
+    (void)button; TioApp *app = data;
     SessionCompare *compare = g_new0(SessionCompare, 1);
+    compare->selected[0] = compare->selected[1] = G_MAXUINT;
+    compare->revisions[0] = compare->revisions[1] = G_MAXUINT64;
     g_weak_ref_init(&compare->parent, app->window);
     compare->ids = g_array_new(FALSE, FALSE, sizeof(guint64));
     GtkStringList *names = gtk_string_list_new(NULL);
@@ -4860,30 +4842,21 @@ static void on_compare_sessions(GtkButton *button, gpointer data)
 
 static GtkWidget *build_tools_popover(TioApp *app)
 {
-    GtkWidget *root = gtk_box_new(GTK_ORIENTATION_VERTICAL, 7);
-    gtk_widget_set_margin_top(root, 12); gtk_widget_set_margin_bottom(root, 12);
-    gtk_widget_set_margin_start(root, 12); gtk_widget_set_margin_end(root, 12);
-    GtkWidget *comparison = gtk_button_new_with_label(_("Compare sessions…"));
-    g_signal_connect(comparison, "clicked", G_CALLBACK(on_compare_sessions), app);
-    gtk_box_append(GTK_BOX(root), comparison);
-    GtkWidget *ble_button = gtk_button_new_with_label(_("BLE GATT debugging…"));
-    g_signal_connect(ble_button, "clicked", G_CALLBACK(on_ble_tools), app);
-    gtk_box_append(GTK_BOX(root), ble_button);
-    GtkWidget *can_button = gtk_button_new_with_label(_("CAN / DBC debugging…"));
-    g_signal_connect(can_button, "clicked", G_CALLBACK(on_can_tools), app);
-    gtk_box_append(GTK_BOX(root), can_button);
-    GtkWidget *mqtt_button = gtk_button_new_with_label(_("MQTT debugging…"));
-    g_signal_connect(mqtt_button, "clicked", G_CALLBACK(on_mqtt_tools), app);
-    gtk_box_append(GTK_BOX(root), mqtt_button);
-    GtkWidget *modbus_button = gtk_button_new_with_label(_("Modbus TCP…"));
-    g_signal_connect(modbus_button, "clicked", G_CALLBACK(on_modbus_tcp), app);
-    gtk_box_append(GTK_BOX(root), modbus_button);
-    GtkWidget *network_button = gtk_button_new_with_label(_("TCP / UDP debugging…"));
-    g_signal_connect(network_button, "clicked", G_CALLBACK(on_network_tools), app);
-    gtk_box_append(GTK_BOX(root), network_button);
-    GtkWidget *rules_button = gtk_button_new_with_label(_("Custom highlight rules…"));
-    g_signal_connect(rules_button, "clicked", G_CALLBACK(on_highlight_rules), app);
-    gtk_box_append(GTK_BOX(root), rules_button);
+    GtkWidget *root = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
+    gtk_widget_set_margin_top(root, 8); gtk_widget_set_margin_bottom(root, 8);
+    gtk_widget_set_margin_start(root, 8); gtk_widget_set_margin_end(root, 8);
+    struct { const char *label; GCallback callback; } items[] = {
+        {_("Compare sessions…"), G_CALLBACK(on_compare_sessions)},
+        {_("Open recording / replay…"), G_CALLBACK(on_open_replay)},
+        {_("Custom highlight rules…"), G_CALLBACK(on_highlight_rules)},
+    };
+    for (guint i = 0; i < G_N_ELEMENTS(items); ++i) {
+        GtkWidget *button = gtk_button_new_with_label(items[i].label);
+        gtk_widget_add_css_class(button, "flat");
+        gtk_label_set_xalign(GTK_LABEL(gtk_button_get_child(GTK_BUTTON(button))), 0.0F);
+        g_signal_connect(button, "clicked", items[i].callback, app);
+        gtk_box_append(GTK_BOX(root), button);
+    }
     return root;
 }
 
@@ -5281,7 +5254,8 @@ static TioTab *tio_tab_new(TioApp *app)
     GtkWidget *settings_scroll = tio_ui_advanced_scroll(session_settings);
     /* Keep the disclosure in the compact row, with its full-width panel below. */
     g_object_bind_property(tab->session_settings_expander, "expanded",
-                           tab->workspace.advanced, "visible", G_BINDING_SYNC_CREATE);
+                           tab->workspace.advanced, "visible",
+                           G_BINDING_BIDIRECTIONAL | G_BINDING_SYNC_CREATE);
     gtk_expander_set_expanded(GTK_EXPANDER(tab->session_settings_expander),
                               app->settings.advanced_expanded);
     gtk_widget_set_valign(tab->session_settings_expander, GTK_ALIGN_CENTER);
@@ -5301,7 +5275,7 @@ static TioTab *tio_tab_new(TioApp *app)
     tab->session_label = GTK_LABEL(gtk_label_new(""));
     gtk_label_set_xalign(tab->session_label, 1.0F);
     gtk_label_set_ellipsize(tab->session_label, PANGO_ELLIPSIZE_END);
-    gtk_widget_set_hexpand(GTK_WIDGET(tab->session_label), TRUE);
+    gtk_widget_set_hexpand(GTK_WIDGET(tab->session_label), FALSE);
     gtk_widget_add_css_class(GTK_WIDGET(tab->session_label), "dim-label");
     gtk_widget_add_css_class(GTK_WIDGET(tab->session_label), "session-status");
     gtk_box_append(GTK_BOX(status_bar), GTK_WIDGET(tab->session_label));
@@ -5354,7 +5328,7 @@ static TioTab *tio_tab_new(TioApp *app)
     tio_highlighter_rules(tab->highlighter, app->settings.highlight_rules ? app->settings.highlight_rules : "", NULL);
     GtkWidget *highlight_scroll = gtk_scrolled_window_new();
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(highlight_scroll),
-                                   GTK_POLICY_AUTOMATIC,
+                                   GTK_POLICY_NEVER,
                                    GTK_POLICY_AUTOMATIC);
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(highlight_scroll),
                                   GTK_WIDGET(tab->highlight_view));
@@ -5541,8 +5515,8 @@ static void update_tab_label(TioTab *tab)
         }
         text = g_strdup_printf(_("Session %u"), position);
     }
-    gtk_label_set_text(tab->tab_label, tab->config.tab_name && *tab->config.tab_name ? tab->config.tab_name : text);
-    gtk_widget_set_tooltip_text(GTK_WIDGET(tab->tab_label), text);
+    tio_ui_set_label_if_changed(tab->tab_label, tab->config.tab_name && *tab->config.tab_name ? tab->config.tab_name : text);
+    tio_ui_set_tooltip_if_changed(GTK_WIDGET(tab->tab_label), text);
 }
 
 typedef struct {

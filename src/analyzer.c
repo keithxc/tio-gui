@@ -9,6 +9,7 @@
 #ifdef TIO_NATIVE_I18N
 #include "native_i18n.h"
 #endif
+#include "workspace_ui.h"
 
 typedef struct { double x, y; } Point;
 typedef struct {
@@ -31,14 +32,20 @@ typedef struct {
     GArray *ids, *points[3];
     TioLogFilter *filter, *extractor;
     guint timer;
-    guint64 revision;
+    guint64 revision, level_counts[TIO_LOG_LEVELS];
     gboolean rebuild, updating;
     gchar *field_names[3];
 } Analyzer;
 
+static void plot_text(GtkWidget *widget, cairo_t *cr, double x, double y, const char *text)
+{
+    PangoLayout *layout = gtk_widget_create_pango_layout(widget, text);
+    cairo_move_to(cr, x, y); pango_cairo_show_layout(cr, layout); g_object_unref(layout);
+}
+
 static void draw_plot(GtkDrawingArea *area, cairo_t *cr, int width, int height, gpointer data)
 {
-    (void)area;
+    GtkWidget *widget = GTK_WIDGET(area);
     Analyzer *view = data;
     double minimum = INFINITY, maximum = -INFINITY, first = INFINITY, last = -INFINITY;
     for (guint k = 0; k < 3; ++k) {
@@ -50,21 +57,14 @@ static void draw_plot(GtkDrawingArea *area, cairo_t *cr, int width, int height, 
         }
     }
     cairo_set_source_rgb(cr, .1, .12, .15); cairo_paint(cr);
-    cairo_set_source_rgb(cr, .65, .68, .72);
-    cairo_select_font_face(cr, "sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
-    cairo_set_font_size(cr, 12);
-    if (!isfinite(minimum)) {
-        cairo_move_to(cr, 16, 28); cairo_show_text(cr, _("Select numeric fields to plot")); return;
-    }
+    cairo_set_source_rgb(cr, .72, .76, .82);
+    if (!isfinite(minimum)) { plot_text(widget, cr, 16, 16, _("Select numeric fields to plot")); return; }
     if (maximum == minimum) { maximum += .5; minimum -= .5; }
     if (last == first) last += 1;
     char label[80];
-    g_snprintf(label, sizeof label, "%.5g", maximum);
-    cairo_move_to(cr, 6, 18); cairo_show_text(cr, label);
-    g_snprintf(label, sizeof label, "%.5g", minimum);
-    cairo_move_to(cr, 6, height - 24); cairo_show_text(cr, label);
-    g_snprintf(label, sizeof label, "%.3g s", last - first);
-    cairo_move_to(cr, MAX(80, width - 90), height - 5); cairo_show_text(cr, label);
+    g_snprintf(label, sizeof label, "%.5g", maximum); plot_text(widget, cr, 6, 6, label);
+    g_snprintf(label, sizeof label, "%.5g", minimum); plot_text(widget, cr, 6, height - 38, label);
+    g_snprintf(label, sizeof label, "%.3g s", last - first); plot_text(widget, cr, MAX(80, width - 90), height - 20, label);
     const double colors[3][3] = {{.3,.7,1}, {1,.65,.25}, {.4,.9,.55}};
     for (guint k = 0; k < 3; ++k) {
         if (!gtk_check_button_get_active(view->curves[k])) continue;
@@ -187,10 +187,7 @@ static void rebuild(Analyzer *view)
     GtkTextBuffer *buffer = gtk_text_view_get_buffer(view->list);
     view->updating = TRUE;
     gtk_text_buffer_set_text(buffer, text->str, (gint)text->len);
-    if (gtk_check_button_get_active(view->follow)) {
-        GtkTextIter end; gtk_text_buffer_get_end_iter(buffer, &end);
-        gtk_text_view_scroll_to_iter(view->list, &end, 0, FALSE, 0, 0);
-    }
+    if (gtk_check_button_get_active(view->follow)) tio_ui_scroll_text_to_bottom(view->list, NULL);
     view->updating = FALSE;
     guint limit = (guint)gtk_spin_button_get_value_as_int(view->point_limit);
     for (guint k = 0; k < 3; ++k) {
@@ -210,7 +207,7 @@ static void rebuild(Analyzer *view)
     gtk_widget_queue_draw(GTK_WIDGET(view->plot));
     g_autofree gchar *status = g_strdup_printf(_("%u retained · %u matching · showing latest %u · regex limits: %llu"),
         entries->length, matches->len, view->ids->len, (unsigned long long)tio_log_filter_limited(view->filter));
-    gtk_label_set_text(view->status, status);
+    tio_ui_set_label_if_changed(view->status, status);
     view->revision = tio_log_model_revision(view->model);
     view->rebuild = FALSE;
 }
@@ -222,11 +219,13 @@ static gboolean tick(gpointer data)
         g_autofree gchar *progress = g_strdup_printf(tio_replay_finished(view->replay)
             ? _("Replay complete: %u/%u events") : _("Replay: %u/%u events"),
             tio_replay_position(view->replay), tio_replay_count(view->replay));
-        gtk_label_set_text(view->replay_status, progress);
+        tio_ui_set_label_if_changed(view->replay_status, progress);
     }
     for (guint i = 0; i < TIO_LOG_LEVELS; ++i) {
-        g_autofree gchar *label = g_strdup_printf("%s: %" G_GUINT64_FORMAT,
-            tio_log_level_name((TioLogLevel)i), tio_log_model_count(view->model, (TioLogLevel)i));
+        guint64 count = tio_log_model_count(view->model, (TioLogLevel)i);
+        if (count == view->level_counts[i]) continue;
+        view->level_counts[i] = count;
+        g_autofree gchar *label = g_strdup_printf("%s: %" G_GUINT64_FORMAT, tio_log_level_name((TioLogLevel)i), count);
         gtk_check_button_set_label(view->levels[i], label);
     }
     if (view->rebuild || (gtk_check_button_get_active(view->follow) && view->revision != tio_log_model_revision(view->model))) rebuild(view);
@@ -578,10 +577,10 @@ GtkWidget *tio_analyzer_new(GtkWindow *parent, TioLogModel *model)
     g_signal_connect(export, "clicked", G_CALLBACK(export_csv), view);
     GtkWidget *levels = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     for (guint i = 0; i < TIO_LOG_LEVELS; ++i) {
+        view->level_counts[i] = G_MAXUINT64;
         view->levels[i] = GTK_CHECK_BUTTON(gtk_check_button_new_with_label(tio_log_level_name((TioLogLevel)i)));
-        gtk_check_button_set_active(view->levels[i], TRUE);
-        gtk_box_append(GTK_BOX(levels), GTK_WIDGET(view->levels[i]));
-        g_signal_connect(view->levels[i], "toggled", G_CALLBACK(apply_filter), view);
+        gtk_widget_add_css_class(GTK_WIDGET(view->levels[i]), "tabular-nums"); gtk_check_button_set_active(view->levels[i], TRUE);
+        gtk_box_append(GTK_BOX(levels), GTK_WIDGET(view->levels[i])); g_signal_connect(view->levels[i], "toggled", G_CALLBACK(apply_filter), view);
     }
     GtkWidget *clear = gtk_button_new_with_label(_("Clear analysis"));
     g_signal_connect(clear, "clicked", G_CALLBACK(clear_analysis), view);

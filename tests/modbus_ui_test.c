@@ -4,10 +4,10 @@
 #include <string.h>
 int main(void)
 {
-    gtk_init();const char *endpoint=g_getenv("TIO_TEST_MODBUS_ENDPOINT"),*port=g_getenv("TIO_TEST_MODBUS_PORT");
-    GtkWidget *parent=gtk_window_new(),*window=tio_modbus_window(GTK_WINDOW(parent),port?NULL:endpoint);
+    gtk_init();const char *endpoint=g_getenv("TIO_TEST_MODBUS_ENDPOINT");
+    g_assert_nonnull(endpoint);
+    GtkWidget *parent=gtk_window_new(),*window=tio_modbus_window(GTK_WINDOW(parent),endpoint);
     View *view=g_object_get_data(G_OBJECT(window),"modbus-view");
-    if(port){gtk_editable_set_text(GTK_EDITABLE(view->host),endpoint);gtk_spin_button_set_value(view->port,atoi(port));}
     run(NULL,view);gint64 until=g_get_monotonic_time()+5000000;
     while(view->cancel && g_get_monotonic_time()<until){g_main_context_iteration(NULL,FALSE);g_usleep(1000);}
     g_assert_null(view->cancel);

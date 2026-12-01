@@ -1379,3 +1379,6 @@ msgstr "搜尋文字過大"
 
 msgid "Search limit reached; refine the pattern"
 msgstr "搜尋達到上限，請縮小範圍"
+
+msgid "Open recording / replay…"
+msgstr "開啟錄製／回放…"

@@ -1,6 +1,8 @@
 # tio-gui
 
-> A lightweight, reliable GUI for [`tio`](https://github.com/tio/tio), designed for embedded developers who need effortless serial device discovery, automatic reconnection, terminal I/O, and logging.
+> A lightweight, pure-serial GUI for [`tio`](https://github.com/tio/tio) and native OS serial ports, designed for embedded software engineers working with Embedded Linux, RTOS, and MCU boards.
+>
+> **Website & Showcase:** [https://keithxc.github.io/tio-gui/](https://keithxc.github.io/tio-gui/)
 
 `tio-gui` is a Linux-first session manager and controller for `tio`. The GUI discovers devices, builds validated options, starts and stops sessions, and exposes status and logs; `tio` remains responsible for all serial I/O and reconnection behavior.
 
@@ -30,8 +32,8 @@ and the new build checks. Those checks must run before their targets are called
 validated; adding a workflow does not establish support for every Linux distribution.
 
 The Linux baseline validated in 0.3.7 targets x86-64 Linux with tio 3.9. Software acceptance covers real
-PTY serial transport, protocol peers and GTK controls; electrical and wireless
-hardware limits are recorded in [the acceptance report](docs/acceptance.md).
+PTY serial transport, Modbus RTU peers, and GTK controls; electrical hardware
+limits are recorded in [the acceptance report](docs/acceptance.md).
 
 ## Features
 
@@ -142,8 +144,10 @@ hardware limits are recorded in [the acceptance report](docs/acceptance.md).
 - A second launch opens a session in the running window instead of a competing one
 - Install a Wayland-compatible desktop entry and branded `tio` application icon
 
-SSH/SFTP and network-only tool parity are outside the native serial release.
-See the native edition document for macOS driver and terminal boundaries.
+`tio-gui` stays focused strictly on serial workflows (UART / USB-serial / RS-485).
+Network, wireless and fieldbus protocol debuggers (TCP/UDP, MQTT, Modbus TCP, CAN/DBC, BLE)
+are intentionally excluded. See [the native serial guide](docs/serial-portable.md) for macOS
+and Windows platform boundaries.
 
 ## Build on NixOS
 
@@ -201,7 +205,7 @@ after uploading and verifying all platform packages and their checksums.
 
 Install a C17 compiler, CMake, gettext, pkg-config, GTK4 ≥4.12, VTE for GTK4 ≥0.74,
 PCRE2, libsoup 3, JSON-GLib and `tio` 3.9. File transfer uses lrzsz; analysis plugins
-require bubblewrap, QuickJS and Lua 5.4. BLE requires the system BlueZ service. Then run:
+require bubblewrap, QuickJS and Lua 5.4. Then run:
 
 ```sh
 build="$(python3 packaging/build-paths.py --purpose work)/cmake"
@@ -274,32 +278,28 @@ was cleared. Numeric curves retain at most 5000 points each. Regex matching and
 JSON nesting are bounded. This view is for line-oriented logs, not terminal screen
 emulation or byte-exact archival.
 
-## Recording and protocol tools
+## Recording and serial tools
 
 Use the session's **Recording / safe rotation** controls for timestamped, byte-exact
 `.tiocap` files. Configure part size/time, retained parts and disk budget. Open a
-recording or retained part from Analyze for offline playback at 0.1–32× speed;
-playback never sends data to devices. Recording and analyzer retention are separate.
-Socket attachment has a startup gap; recording cannot recover earlier bytes.
+recording or retained part from Analyze or **Tools → Open recording / replay…** for
+offline playback at 0.1–32× speed; playback never sends data to devices. Recording
+and analyzer retention are separate. Socket attachment has a startup gap; recording
+cannot recover earlier bytes.
 
 The session expander contains DTR/RTS/Break, RS-485, reconnect policy, Modbus RTU
-and XMODEM/YMODEM/ZMODEM transfer. Transfers support cancellation and timeouts;
-receive into an empty directory. XMODEM may retain final-block padding.
+(functions 01–06 over the active serial session, zero-based addresses, validated CRC
+and echo responses, no automatic retry) and XMODEM/YMODEM/ZMODEM file transfers.
+Transfers support cancellation and timeouts; receive into an empty directory.
+XMODEM may retain final-block padding.
 
-The **Tools** menu opens independent protocol windows:
+The **Tools** menu focuses strictly on serial workflows across Linux and macOS:
 
-| Tool | Implemented scope |
+| Tool | Scope |
 | --- | --- |
-| TCP / UDP | TCP client or UDP peer, binary send preview, counters and analysis |
-| Modbus TCP / RTU | Functions 01–06, zero-based addresses, validated responses, no automatic retry |
-| MQTT | MQTT 3.1.1 over plain TCP, QoS 0/1, subscribe/publish/retain, username/password |
-| CAN / DBC | SocketCAN classic/FD, extended ID, BRS/RTR; integer DBC signals and simple multiplexing |
-| BLE GATT | BlueZ scan/connect, characteristic read/write and notifications; pairing in system settings |
 | Compare sessions | Read-only latest 200 raw log entries per side, shared filter and pause/follow |
-
-These are debugging tools with explicit boundaries: MQTT TLS/QoS 2, advanced DBC
-multiplexing and non-Linux backends are outside this release. See
-[acceptance details](docs/acceptance.md) for data limits and hardware coverage.
+| Open recording / replay | Offline `.tiocap` capture playback (0.1–32×) with filtering and curve plots |
+| Custom highlight rules | Up to 32 user-defined bounded regex rules applied across all serial tabs |
 
 Analyze can save declarative parser rules and run manually reviewed Lua/JavaScript
 transformations on one entry snapshot. Plugins have no device API and run in a
@@ -314,10 +314,9 @@ tio-gui --help
 nix develop --command python3 tests/headless.py sh tests/acceptance.sh
 ```
 
-The acceptance runner uses private PTYs, localhost services, a private display,
-a fake BlueZ service and a separate vcan network namespace. It does not connect
-to attached boards. A real BlueZ **read-only** check can additionally be run with
-`TIO_TEST_BLUEZ_SYSTEM=1 "$build/ble-test"` inside the development shell.
+The acceptance runner uses private PTYs and a private display to validate serial
+transport, Modbus RTU, file transfers, recording/replay, log analysis, plugins and
+GTK UI stability. It does not connect to attached boards.
 
 ## Semantic highlighting
 

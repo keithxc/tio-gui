@@ -59,11 +59,152 @@ static inline TioWorkspaceUi tio_workspace_ui_new(void)
     gtk_widget_set_visible(ui.advanced, FALSE); gtk_widget_set_visible(ui.search, FALSE);
     gtk_widget_set_vexpand(ui.console, TRUE); return ui;
 }
+static inline void tio_ui_set_label_if_changed(GtkLabel *label, const char *text)
+{
+    const char *value = text ? text : "";
+    if (g_strcmp0(gtk_label_get_text(label), value) != 0)
+        gtk_label_set_text(label, value);
+}
+static inline void tio_ui_set_tooltip_if_changed(GtkWidget *widget, const char *text)
+{
+    if (g_strcmp0(gtk_widget_get_tooltip_text(widget), text) != 0)
+        gtk_widget_set_tooltip_text(widget, text);
+}
+static inline void tio_ui_set_sensitive_if_changed(GtkWidget *widget, gboolean sensitive)
+{
+    if (gtk_widget_get_sensitive(widget) != sensitive)
+        gtk_widget_set_sensitive(widget, sensitive);
+}
+static inline void tio_ui_set_button_label_if_changed(GtkButton *button, const char *text)
+{
+    const char *value = text ? text : "";
+    if (g_strcmp0(gtk_button_get_label(button), value) != 0)
+        gtk_button_set_label(button, value);
+}
+static inline gboolean tio_ui_at_bottom(GtkAdjustment *a)
+{
+    if (!a) return TRUE;
+    return gtk_adjustment_get_value(a) >=
+        MAX(0.0, gtk_adjustment_get_upper(a) - gtk_adjustment_get_page_size(a)) - 1.5;
+}
+static inline void tio_ui_scroll_text_to_bottom(GtkTextView *view, gboolean *guard)
+{
+    if (!view || (guard && *guard)) return;
+    GtkTextBuffer *buffer = gtk_text_view_get_buffer(view);
+    GtkTextIter end; GdkRectangle rect;
+    gtk_text_buffer_get_end_iter(buffer, &end);
+    gtk_text_view_get_iter_location(view, &end, &rect);
+    GtkAdjustment *a = gtk_scrollable_get_vadjustment(GTK_SCROLLABLE(view));
+    if (!a) return;
+    double target = MAX(0.0, gtk_adjustment_get_upper(a) - gtk_adjustment_get_page_size(a));
+    if (guard) *guard = TRUE;
+    if (gtk_adjustment_get_value(a) != target) gtk_adjustment_set_value(a, target);
+    if (guard) *guard = FALSE;
+}
+static inline void tio_ui_sync_string_dropdown(GtkDropDown *dropdown, GtkStringList *list, guint target)
+{
+    GListModel *current = gtk_drop_down_get_model(dropdown);
+    guint count = g_list_model_get_n_items(G_LIST_MODEL(list));
+    gboolean same = GTK_IS_STRING_LIST(current) && g_list_model_get_n_items(current) == count;
+    for (guint i = 0; same && i < count; i++)
+        same = g_strcmp0(gtk_string_list_get_string(GTK_STRING_LIST(current), i),
+                         gtk_string_list_get_string(list, i)) == 0;
+    if (!same) gtk_drop_down_set_model(dropdown, G_LIST_MODEL(list));
+    if (gtk_drop_down_get_selected(dropdown) != target)
+        gtk_drop_down_set_selected(dropdown, target);
+}
+typedef struct { GtkScrolledWindow *scroll; GtkCheckButton *follow; gboolean *scrolling, *pointer_down; } TioScrollBind;
+static inline void tio_ui_scroll_vadj_changed(GtkAdjustment *a, gpointer data)
+{
+    TioScrollBind *b = g_object_get_data(G_OBJECT(data), "tio-scroll-bind");
+    if (!b || (b->scrolling && *b->scrolling)) return;
+    gboolean at_bottom = tio_ui_at_bottom(a);
+    if (b->pointer_down && *b->pointer_down) {
+        if (gtk_check_button_get_active(b->follow) && !at_bottom) gtk_check_button_set_active(b->follow, FALSE);
+        return;
+    }
+    if (!gtk_check_button_get_active(b->follow) && at_bottom) {
+        GtkWidget *child = gtk_scrolled_window_get_child(b->scroll);
+        if (!GTK_IS_TEXT_VIEW(child) || !gtk_text_buffer_get_has_selection(gtk_text_view_get_buffer(GTK_TEXT_VIEW(child))))
+            gtk_check_button_set_active(b->follow, TRUE);
+    }
+}
+static inline void tio_ui_scroll_vadj_bounds(GtkAdjustment *a, gpointer data)
+{
+    TioScrollBind *b = g_object_get_data(G_OBJECT(data), "tio-scroll-bind");
+    if (!b || (b->scrolling && *b->scrolling) || (b->pointer_down && *b->pointer_down)) return;
+    if (!gtk_check_button_get_active(b->follow)) return;
+    GtkWidget *child = gtk_scrolled_window_get_child(b->scroll);
+    if (GTK_IS_TEXT_VIEW(child) && gtk_text_buffer_get_has_selection(gtk_text_view_get_buffer(GTK_TEXT_VIEW(child)))) return;
+    double target = MAX(0.0, gtk_adjustment_get_upper(a) - gtk_adjustment_get_page_size(a));
+    if (gtk_adjustment_get_value(a) == target) return;
+    if (b->scrolling) *b->scrolling = TRUE;
+    gtk_adjustment_set_value(a, target);
+    if (b->scrolling) *b->scrolling = FALSE;
+}
+static inline void tio_ui_scroll_pressed(GtkGestureClick *g, int n, double x, double y, gpointer data)
+{
+    (void)g; (void)n; (void)x; (void)y;
+    TioScrollBind *b = g_object_get_data(G_OBJECT(data), "tio-scroll-bind");
+    if (b && b->pointer_down) *b->pointer_down = TRUE;
+}
+static inline void tio_ui_scroll_released(GtkGestureClick *g, int n, double x, double y, gpointer data)
+{
+    (void)g; (void)n; (void)x; (void)y;
+    TioScrollBind *b = g_object_get_data(G_OBJECT(data), "tio-scroll-bind");
+    if (!b || !b->pointer_down) return;
+    *b->pointer_down = FALSE;
+    GtkAdjustment *a = gtk_scrolled_window_get_vadjustment(b->scroll);
+    GtkWidget *child = gtk_scrolled_window_get_child(b->scroll);
+    if (gtk_check_button_get_active(b->follow) && GTK_IS_TEXT_VIEW(child) &&
+        !gtk_text_buffer_get_has_selection(gtk_text_view_get_buffer(GTK_TEXT_VIEW(child))))
+        tio_ui_scroll_text_to_bottom(GTK_TEXT_VIEW(child), b->scrolling);
+    else tio_ui_scroll_vadj_changed(a, data);
+}
+static inline void tio_ui_scroll_stopped(GtkGestureClick *g, gpointer data) { tio_ui_scroll_released(g, 0, 0, 0, data); }
+static inline void tio_ui_bind_console_scroll(GtkScrolledWindow *scroll, GtkCheckButton *follow, gboolean *scrolling, gboolean *pointer_down)
+{
+    gtk_scrolled_window_set_policy(scroll, GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    TioScrollBind *b = g_new0(TioScrollBind, 1);
+    b->scroll = scroll; b->follow = follow; b->scrolling = scrolling; b->pointer_down = pointer_down;
+    g_object_set_data_full(G_OBJECT(scroll), "tio-scroll-bind", b, g_free);
+    GtkAdjustment *v = gtk_scrolled_window_get_vadjustment(scroll);
+    g_signal_connect_object(v, "value-changed", G_CALLBACK(tio_ui_scroll_vadj_changed), scroll, 0);
+    g_signal_connect_object(v, "changed", G_CALLBACK(tio_ui_scroll_vadj_bounds), scroll, 0);
+    GtkGesture *press = gtk_gesture_click_new();
+    gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(press), GDK_BUTTON_PRIMARY);
+    gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(press), GTK_PHASE_CAPTURE);
+    g_signal_connect(press, "pressed", G_CALLBACK(tio_ui_scroll_pressed), scroll);
+    g_signal_connect(press, "released", G_CALLBACK(tio_ui_scroll_released), scroll);
+    g_signal_connect(press, "stopped", G_CALLBACK(tio_ui_scroll_stopped), scroll);
+    gtk_widget_add_controller(GTK_WIDGET(scroll), GTK_EVENT_CONTROLLER(press));
+}
+static inline void tio_ui_device_item_setup(GtkSignalListItemFactory *factory, GObject *item, gpointer data)
+{
+    (void)factory; (void)data;
+    GtkWidget *label = gtk_label_new(NULL);
+    gtk_label_set_xalign(GTK_LABEL(label), 0.0F);
+    gtk_label_set_ellipsize(GTK_LABEL(label), PANGO_ELLIPSIZE_MIDDLE);
+    gtk_label_set_width_chars(GTK_LABEL(label), 14);
+    gtk_list_item_set_child(GTK_LIST_ITEM(item), label);
+}
+static inline void tio_ui_device_item_bind(GtkSignalListItemFactory *factory, GObject *item, gpointer data)
+{
+    (void)factory; (void)data;
+    GtkStringObject *entry = gtk_list_item_get_item(GTK_LIST_ITEM(item));
+    GtkWidget *label = gtk_list_item_get_child(GTK_LIST_ITEM(item));
+    if (entry && label) gtk_label_set_text(GTK_LABEL(label), gtk_string_object_get_string(entry));
+}
 static inline TioConnectionUi tio_connection_ui_new(GtkWidget *row)
 {
     TioConnectionUi ui = {0};
     ui.device_label = GTK_LABEL(gtk_label_new(_("Device")));
     ui.device = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(NULL));
+    GtkListItemFactory *button_factory = gtk_signal_list_item_factory_new();
+    g_signal_connect(button_factory, "setup", G_CALLBACK(tio_ui_device_item_setup), NULL);
+    g_signal_connect(button_factory, "bind", G_CALLBACK(tio_ui_device_item_bind), NULL);
+    gtk_drop_down_set_factory(ui.device, button_factory);
+    g_object_unref(button_factory);
     gtk_widget_set_hexpand(GTK_WIDGET(ui.device), TRUE);
     ui.refresh = GTK_BUTTON(gtk_button_new_from_icon_name("view-refresh-symbolic"));
     gtk_widget_set_tooltip_text(GTK_WIDGET(ui.refresh), _("Refresh serial devices"));
@@ -78,6 +219,7 @@ static inline TioConnectionUi tio_connection_ui_new(GtkWidget *row)
     gtk_widget_set_visible(GTK_WIDGET(ui.custom_baud), FALSE);
     ui.connect = GTK_BUTTON(gtk_button_new_with_label(_("Connect")));
     gtk_widget_add_css_class(GTK_WIDGET(ui.connect), "suggested-action");
+    gtk_widget_add_css_class(GTK_WIDGET(ui.connect), "connect-button");
     GtkWidget *widgets[] = {GTK_WIDGET(ui.device_label), GTK_WIDGET(ui.device), GTK_WIDGET(ui.refresh),
         GTK_WIDGET(ui.baud_label), GTK_WIDGET(ui.baud), GTK_WIDGET(ui.custom_baud), GTK_WIDGET(ui.connect)};
     for (guint i = 0; i < G_N_ELEMENTS(widgets); i++) gtk_box_append(GTK_BOX(row), widgets[i]);
@@ -143,6 +285,7 @@ static inline TioSearchUi tio_search_ui_new(void)
 static inline GtkWidget *tio_ui_advanced_scroll(GtkWidget *content)
 {
     GtkWidget *scroll = gtk_scrolled_window_new();
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
     gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(scroll), TRUE);
     gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(scroll), 300);
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll), content); return scroll;
@@ -251,7 +394,9 @@ static inline void tio_workspace_install_css(void)
         "  background-color: #0d1117;"
         "  color: #c9d1d9;"
         "}"
-        ".session-status { font-size: 0.9em; }"
+        ".session-status { font-size: 0.9em; font-variant-numeric: tabular-nums; }"
+        ".tabular-nums { font-variant-numeric: tabular-nums; }"
+        ".connect-button { min-width: 96px; }"
         ".settings-title {"
         "  font-size: 1.15em;"
         "  font-weight: 700;"

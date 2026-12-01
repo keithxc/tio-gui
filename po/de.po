@@ -1384,3 +1384,6 @@ msgstr "Suchtext ist zu groß"
 
 msgid "Search limit reached; refine the pattern"
 msgstr "Suchgrenze erreicht; Muster eingrenzen"
+
+msgid "Open recording / replay…"
+msgstr "Aufzeichnung öffnen / wiedergeben…"

@@ -9,7 +9,7 @@ from pathlib import Path
 helper = str(Path(sys.argv[1]).resolve())
 for protocol, option in enumerate(['--xmodem', '--ymodem', '--zmodem']):
     for receive in (False, True):
-        with tempfile.TemporaryDirectory(prefix='tio-transfer-') as root:
+        with tempfile.TemporaryDirectory(prefix='tr-') as root:
             root = Path(root)
             source = root / 'firmware.bin'
             payload = bytes(range(256)) * 32
@@ -17,7 +17,7 @@ for protocol, option in enumerate(['--xmodem', '--ymodem', '--zmodem']):
             target = root / 'received'; target.mkdir()
             serial, slave = pty.openpty(); tty.setraw(slave)
             control, terminal = pty.openpty()
-            sock = str(root / 'serial.sock')
+            sock = str(root / 's')
             tio = subprocess.Popen(['tio', '--no-reconnect', '--socket', 'unix:'+sock, os.ttyname(slave)],
                 stdin=terminal, stdout=terminal, stderr=terminal, env={**os.environ,'XDG_CONFIG_HOME':str(root)})
             peer = app = None
@@ -86,8 +86,8 @@ with tempfile.TemporaryDirectory(prefix='tio-transfer-protect-') as root:
     print('PASS receive refuses nonempty directory')
 # A peer that never starts cannot leave an orphaned transfer process.
 import socket
-with tempfile.TemporaryDirectory(prefix='tio-transfer-timeout-') as root:
-    path=str(Path(root)/'socket'); server=socket.socket(socket.AF_UNIX);server.bind(path);server.listen()
+with tempfile.TemporaryDirectory(prefix='tt-') as root:
+    path=str(Path(root)/'s'); server=socket.socket(socket.AF_UNIX);server.bind(path);server.listen()
     source=Path(root)/'send.bin';source.write_bytes(b'test')
     app=subprocess.Popen([helper,path,str(source),'2','0','1'],stdout=subprocess.PIPE)
     conn,_=server.accept()

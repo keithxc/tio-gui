@@ -123,7 +123,6 @@
           vte-gtk4
           tio
           lrzsz
-          mosquitto
           python3
           xorg-server
           xdotool

@@ -67,6 +67,9 @@ TioNativeTerminal *tio_terminal_new(TioTerminalOutput callback, gpointer data)
     t->view = GTK_TEXT_VIEW(g_object_ref_sink(gtk_text_view_new()));
     gtk_text_view_set_editable(t->view, FALSE); gtk_text_view_set_monospace(t->view, TRUE);
     gtk_text_view_set_wrap_mode(t->view, GTK_WRAP_NONE); gtk_text_view_set_cursor_visible(t->view, FALSE);
+    gtk_text_view_set_left_margin(t->view, 8); gtk_text_view_set_right_margin(t->view, 8);
+    gtk_text_view_set_top_margin(t->view, 6); gtk_text_view_set_bottom_margin(t->view, 9);
+    gtk_text_buffer_set_enable_undo(gtk_text_view_get_buffer(t->view), FALSE);
     gtk_widget_add_css_class(GTK_WIDGET(t->view), "highlight-view");
     t->tags = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
     return t;
@@ -97,37 +100,64 @@ static GtkTextTag *cell_tag(TioNativeTerminal *t, VTermScreenCell *cell, gboolea
     }
     return tag;
 }
+static void flush_run(GtkTextBuffer *buffer, GtkTextIter *end, GString *run, GtkTextTag *tag)
+{
+    if (!run->len) return;
+    if (tag) gtk_text_buffer_insert_with_tags(buffer, end, run->str, (gint)run->len, tag, NULL);
+    else gtk_text_buffer_insert(buffer, end, run->str, (gint)run->len);
+    g_string_truncate(run, 0);
+}
 void tio_terminal_render(TioNativeTerminal *t, gboolean follow)
 {
     if (!gtk_widget_get_mapped(GTK_WIDGET(t->view))) return;
+    /* Both width and height must come from the scrolled viewport, never from
+     * the text view's own content allocation, to avoid a resize feedback loop. */
+    GtkWidget *parent = gtk_widget_get_parent(GTK_WIDGET(t->view));
+    int width = parent ? gtk_widget_get_width(parent) - 20 : gtk_widget_get_width(GTK_WIDGET(t->view)) - 16;
+    int height = parent ? gtk_widget_get_height(parent) - 20 : 480;
+    if (width <= 0 || height <= 0) return;
     g_autoptr(PangoLayout) layout = gtk_widget_create_pango_layout(GTK_WIDGET(t->view), "M"); int cw, ch;
     pango_layout_get_pixel_size(layout, &cw, &ch);
-    int width = gtk_widget_get_width(GTK_WIDGET(t->view));
-    /* Scrolled text view height includes history; use the viewport allocation. */
-    GtkWidget *parent = gtk_widget_get_parent(GTK_WIDGET(t->view));
-    int height = parent ? gtk_widget_get_height(parent) : 480;
-    int cols = CLAMP(width/MAX(1,cw), 20, 240), rows = CLAMP(height/MAX(1,ch), 5, 150);
-    if (cols != t->cols || rows != t->rows) { t->cols=cols; t->rows=rows; vterm_set_size(t->parser, rows, cols); t->dirty = TRUE; }
+    int cols = CLAMP(width / MAX(1, cw), 20, 240), rows = CLAMP(height / MAX(1, ch), 5, 150);
+    if (cols != t->cols || rows != t->rows) { t->cols = cols; t->rows = rows; vterm_set_size(t->parser, rows, cols); t->dirty = TRUE; }
     if (!t->dirty) return;
     GtkTextBuffer *buffer = gtk_text_view_get_buffer(t->view);
     /* A selection remains stable while inspecting; the parser continues running. */
     if (gtk_text_buffer_get_has_selection(buffer) && !follow) return;
-    t->dirty = FALSE; gtk_text_buffer_set_text(buffer, "", 0); GtkTextIter end;
+    GtkAdjustment *adj = gtk_scrollable_get_vadjustment(GTK_SCROLLABLE(t->view));
+    double saved = adj ? gtk_adjustment_get_value(adj) : 0.0;
+    t->dirty = FALSE;
+    GtkTextIter start, end;
+    gtk_text_buffer_get_bounds(buffer, &start, &end);
+    gtk_text_buffer_delete(buffer, &start, &end);
     gtk_text_buffer_get_end_iter(buffer, &end);
-    if (!t->alternate) for (GList *l = t->history.head; l; l=l->next) gtk_text_buffer_insert(buffer, &end, l->data, -1);
+    if (!t->alternate) {
+        GString *history = g_string_sized_new(t->history_bytes + 1);
+        for (GList *l = t->history.head; l; l = l->next) g_string_append(history, l->data);
+        if (history->len) gtk_text_buffer_insert(buffer, &end, history->str, (gint)history->len);
+        g_string_free(history, TRUE);
+    }
+    GString *run = g_string_sized_new((gsize)t->cols * 2);
     for (int y = 0; y < t->rows; y++) {
+        GtkTextTag *active = NULL;
         for (int x = 0; x < t->cols; x++) {
-            VTermScreenCell cell = {0}; if (!vterm_screen_get_cell(t->screen, (VTermPos){y,x}, &cell)) continue;
+            VTermScreenCell cell = {0}; if (!vterm_screen_get_cell(t->screen, (VTermPos){y, x}, &cell)) continue;
             if (cell.chars[0] == (uint32_t)-1) continue;
-            GString *text = g_string_new(NULL); cell_text(text, &cell);
             GtkTextTag *tag = cell_tag(t, &cell, t->cursor_visible && t->cursor.row == y && t->cursor.col == x);
-            if (tag) gtk_text_buffer_insert_with_tags(buffer, &end, text->str, text->len, tag, NULL);
-            else gtk_text_buffer_insert(buffer, &end, text->str, text->len);
-            g_string_free(text, TRUE);
+            if (tag != active) { flush_run(buffer, &end, run, active); active = tag; }
+            cell_text(run, &cell);
         }
+        flush_run(buffer, &end, run, active);
         if (y + 1 < t->rows) gtk_text_buffer_insert(buffer, &end, "\n", 1);
     }
-    if (follow || t->alternate) gtk_text_view_scroll_to_iter(t->view, &end, 0, FALSE, 0, 1);
+    g_string_free(run, TRUE);
+    if (adj) {
+        GdkRectangle rect;
+        gtk_text_buffer_get_end_iter(buffer, &end);
+        gtk_text_view_get_iter_location(t->view, &end, &rect);
+        double max_scroll = MAX(0.0, gtk_adjustment_get_upper(adj) - gtk_adjustment_get_page_size(adj));
+        gtk_adjustment_set_value(adj, (follow || t->alternate) ? max_scroll : CLAMP(saved, 0.0, max_scroll));
+    }
 }
 gboolean tio_terminal_key(TioNativeTerminal *t, guint key, GdkModifierType modifiers)
 {

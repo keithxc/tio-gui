@@ -18,9 +18,8 @@
 - [ ] Windows/macOS 原生串口硬件验收。
   - USB 串口实际拔插、自动重连、非标准波特率、数据位/停止位/校验位、Break、DTR/RTS 与 RTS/CTS。
   - 验证断线前排队命令不重放；记录端口名称变化后的行为。
-- [ ] Linux 扩展工具硬件验收。
-  - RS-485 电气波形、实体 CAN 总线收发、真实 BLE 外设连接/配对/GATT 互操作。
-  - 现有 ioctl 模拟、vcan 和模拟 BlueZ 结果只作为软件验收依据。
+- [ ] Linux 串口硬件验收。
+  - RS-485 电气波形与实体串口收发；现有 ioctl 模拟结果只作为软件验收依据。
 - [ ] Linux AppImage 原生 FUSE 启动验收。
   - 0.3.6 已记录 extract-and-run 验收；FUSE 挂载路径尚未验证，需在具备 FUSE 的环境检查启动、串口收发和退出。
 
@@ -52,7 +51,7 @@
 - [ ] 评估 Windows 原生串口版按 USB 稳定身份重连；macOS 0.4.0 已实现身份匹配，仍待实体适配器拔插验收。
 - [ ] 评估 macOS 更低系统版本/Intel 支持，以及 Windows 发布者签名；macOS 0.4.0 已采用 Developer ID 签名和 Apple 公证，当前包为 Apple Silicon/macOS 26+。
 - [ ] 按实际需求评估 Windows 功能对齐；macOS 已补齐发送序列、CRC/延迟快捷发送、Modbus、插件和文件传输，见 [0.4.0 验收](docs/macos-0.4.0-acceptance.md)。
-- [ ] 如确有使用需求，再评估终端鼠标上报、更长滚屏缓存、Windows VT/宽字符语义及 MQTT TLS/QoS 2；macOS 0.4.0 已接入 libvterm。
+- [ ] 如确有使用需求，再评估终端鼠标上报、更长滚屏缓存及 Windows VT/宽字符语义；macOS 0.4.0 已接入 libvterm。
 
 ## 维护约定
 

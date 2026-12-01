@@ -71,7 +71,7 @@ matching still need a physical adapter test. No adapter was attached for this re
 The terminal is implemented with libvterm, not VTE. Its primary-screen scrollback
 is bounded to 2,000 lines/512 KiB; the highlighted log retains its separate larger
 limit. Terminal mouse reporting and OS clipboard escape commands are not exposed.
-CAN, BLE and network-only tools are outside this **serial** release.
+Non-serial protocol debuggers (TCP/UDP, MQTT, Modbus TCP, CAN/DBC, BLE) are excluded across all platforms so `tio-gui` stays focused on embedded serial workflows (Embedded Linux, RTOS, MCU).
 Chinese IME candidate interaction requires a separate manual check; UTF-8 commit
 and literal-backslash transport are covered by software tests.
 

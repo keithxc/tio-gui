@@ -64,6 +64,98 @@ static gpointer modbus_peer(gpointer data)
     g_assert_cmpint(write(peer->fd, peer->response->data, peer->response->len), ==, peer->response->len);
     return NULL;
 }
+static void check_point_stable(GtkWidget *widget, GtkWindow *window, float expected_x, float expected_y)
+{
+    graphene_point_t origin = GRAPHENE_POINT_INIT(0, 0), point = GRAPHENE_POINT_INIT(0, 0);
+    g_assert_true(gtk_widget_compute_point(widget, GTK_WIDGET(window), &origin, &point));
+    g_assert_cmpfloat_with_epsilon(point.x, expected_x, 1.0f);
+    g_assert_cmpfloat_with_epsilon(point.y, expected_y, 1.0f);
+}
+static void check_simulated_serial_stability(Tab *tab, GtkWindow *window, int master)
+{
+    g_test_message("simulated embedded Linux/RTOS/MCU serial stream stability");
+    /* Verify zero vertical bounce across all 6 segmented settings pages. */
+    gtk_widget_set_visible(tab->workspace.advanced, TRUE); spin(120);
+    graphene_point_t origin = GRAPHENE_POINT_INIT(0, 0), console_pt = GRAPHENE_POINT_INIT(0, 0);
+    g_assert_true(gtk_widget_compute_point(tab->workspace.console, GTK_WIDGET(window), &origin, &console_pt));
+    int base_stack_h = gtk_widget_get_height(GTK_WIDGET(tab->settings_stack));
+    for (GtkWidget *page = gtk_widget_get_first_child(GTK_WIDGET(tab->settings_stack)); page; page = gtk_widget_get_next_sibling(page)) {
+        gtk_stack_set_visible_child(tab->settings_stack, page); spin(60);
+        g_assert_cmpint(gtk_widget_get_height(GTK_WIDGET(tab->settings_stack)), ==, base_stack_h);
+        check_point_stable(tab->workspace.console, window, console_pt.x, console_pt.y);
+    }
+    gtk_stack_set_visible_child_name(tab->settings_stack, "connection");
+    gtk_widget_set_visible(tab->workspace.advanced, FALSE); spin(100);
+    /* Snapshot toolbar and console geometry before high-rate fragmented traffic. */
+    graphene_point_t connect_pt = GRAPHENE_POINT_INIT(0, 0), baud_pt = GRAPHENE_POINT_INIT(0, 0);
+    g_assert_true(gtk_widget_compute_point(GTK_WIDGET(tab->connect), GTK_WIDGET(window), &origin, &connect_pt));
+    g_assert_true(gtk_widget_compute_point(GTK_WIDGET(tab->connection.baud), GTK_WIDGET(window), &origin, &baud_pt));
+    g_assert_true(gtk_widget_compute_point(tab->workspace.console, GTK_WIDGET(window), &origin, &console_pt));
+    GtkAdjustment *vadj = gtk_scrolled_window_get_vadjustment(tab->scroll);
+    double prev_scroll = gtk_adjustment_get_value(vadj);
+    guint backward_jumps = 0;
+    const char *samples[] = {
+        "[    0.412890] INFO kernel: imx8mp-uart 30860000.serial: console ready 115200 8N1\r\n",
+        "[    0.428104] DEBUG freertos: sensor_task stack_hwm=312 temp=41.8 voltage=3.304 current=0.412\r\n",
+        "[    0.443910] WARN mcu_adc: ch2 rail ripple=18mV threshold=25mV\r\n",
+        "[    0.459021] ERROR modbus_rtu: slave=0x04 crc_err=0 timeout_ms=250 retry=1\r\n",
+    };
+    for (guint i = 0; i < 120; i++) {
+        const char *line = samples[i % G_N_ELEMENTS(samples)];
+        gsize len = strlen(line);
+        for (gsize off = 0; off < len; off += 13) {
+            gsize chunk = MIN((gsize)13, len - off);
+            g_assert_cmpint(write(master, line + off, chunk), ==, (gssize)chunk);
+            if ((off / 13) % 2 == 0) spin(4);
+            double cur = gtk_adjustment_get_value(vadj);
+            if (cur < prev_scroll - 0.5) backward_jumps++;
+            prev_scroll = cur;
+        }
+        if (i == 40 || i == 90) {
+            check_point_stable(GTK_WIDGET(tab->connect), window, connect_pt.x, connect_pt.y);
+            check_point_stable(GTK_WIDGET(tab->connection.baud), window, baud_pt.x, baud_pt.y);
+            check_point_stable(tab->workspace.console, window, console_pt.x, console_pt.y);
+        }
+    }
+    spin(200);
+    g_assert_cmpuint(backward_jumps, ==, 0);
+    g_assert_true(checked(tab->follow));
+    g_assert_true(tio_ui_at_bottom(vadj));
+    g_assert_cmpfloat(gtk_adjustment_get_value(vadj), >, 100.0);
+    /* Smooth trackpad scroll up pauses follow and stays pinned during traffic. */
+    g_assert_false(scroll_console(NULL, 0.0, -0.35, tab));
+    g_assert_false(checked(tab->follow));
+    g_assert_true(gtk_widget_get_visible(tab->bottom_button));
+    double paused = MAX(0.0, gtk_adjustment_get_value(vadj) - 180.0);
+    gtk_adjustment_set_value(vadj, paused); spin(60);
+    for (guint i = 0; i < 20; i++) {
+        const char *extra = "[    1.200000] INFO zephyr: heartbeat ok temp=42.1 voltage=3.301\r\n";
+        g_assert_cmpint(write(master, extra, strlen(extra)), ==, (gssize)strlen(extra));
+        spin(10);
+    }
+    spin(120);
+    g_assert_false(checked(tab->follow));
+    g_assert_cmpfloat_with_epsilon(gtk_adjustment_get_value(vadj), paused, 1.0);
+    /* Back-to-bottom resumes follow cleanly. */
+    back_to_bottom(NULL, tab); spin(80);
+    g_assert_true(checked(tab->follow));
+    g_assert_false(gtk_widget_get_visible(tab->bottom_button));
+    g_assert_true(tio_ui_at_bottom(vadj));
+    /* Connect <-> Disconnect keeps toolbar button positions stable. */
+    check_point_stable(GTK_WIDGET(tab->connect), window, connect_pt.x, connect_pt.y);
+    check_point_stable(GTK_WIDGET(tab->connection.baud), window, baud_pt.x, baud_pt.y);
+    /* Switch to libvterm terminal view and confirm stable scroll & no resize oscillation. */
+    gtk_check_button_set_active(tab->highlight_toggle, FALSE); spin(120);
+    int term_w = gtk_widget_get_width(GTK_WIDGET(tio_terminal_view(tab->terminal)));
+    for (guint i = 0; i < 30; i++) {
+        const char *tline = "\033[32mroot@embedded-board:~#\033[0m uptime && free -m\r\n";
+        g_assert_cmpint(write(master, tline, strlen(tline)), ==, (gssize)strlen(tline));
+        spin(10);
+    }
+    spin(120);
+    g_assert_cmpint(gtk_widget_get_width(GTK_WIDGET(tio_terminal_view(tab->terminal))), ==, term_w);
+    gtk_check_button_set_active(tab->highlight_toggle, TRUE); spin(80);
+}
 int main(int argc, char **argv)
 {
     g_test_init(&argc, &argv, NULL); gtk_init();
@@ -148,6 +240,7 @@ int main(int argc, char **argv)
     g_assert_true(gtk_search_bar_get_search_mode(tab->search_bar));
     gtk_search_bar_set_search_mode(tab->search_bar, FALSE);
     g_assert_cmpint(write(master, "\033[?1049l", 8), ==, 8); spin(80); gtk_check_button_set_active(tab->highlight_toggle, TRUE);
+    check_simulated_serial_stability(tab, app.window, master);
     g_test_message("portable settings import refuses live sessions and preserves previous settings backup");
     text(tab->profile, "board"); profile_save(NULL, tab);
     g_autofree gchar *portable = g_build_filename(directory, "portable.ini", NULL);
