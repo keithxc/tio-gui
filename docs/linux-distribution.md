@@ -29,24 +29,24 @@ metadata is CC0-1.0 so software catalogs can redistribute it.
 
 ## Install release packages
 
-Download files and `SHA256SUMS.txt` from the [1.0.0 release](https://github.com/keithxc/tio-gui/releases/tag/v1.0.0).
+Download files and `SHA256SUMS.txt` from the [1.0.1 release](https://github.com/keithxc/tio-gui/releases/tag/v1.0.1).
 Linux desktop binaries are **x86-64 only**; source CI also covers ARM64, which
 does not make these binary packages ARM64 builds.
 
 ```sh
 # Ubuntu/Debian; Fedora; Arch respectively (choose one):
-sudo apt install ./tio-gui-1.0.0-linux-x86_64.deb
-sudo dnf install ./tio-gui-1.0.0-linux-x86_64.rpm
-sudo pacman -U ./tio-gui-1.0.0-linux-x86_64.pkg.tar.zst
+sudo apt install ./tio-gui-1.0.1-linux-x86_64.deb
+sudo dnf install ./tio-gui-1.0.1-linux-x86_64.rpm
+sudo pacman -U ./tio-gui-1.0.1-linux-x86_64.pkg.tar.zst
 
 # AppImage or portable tarball; no root needed:
-chmod +x tio-gui-1.0.0-linux-x86_64.AppImage
-./tio-gui-1.0.0-linux-x86_64.AppImage --appimage-extract-and-run
-tar -xf tio-gui-1.0.0-linux-x86_64.tar.xz
+chmod +x tio-gui-1.0.1-linux-x86_64.AppImage
+./tio-gui-1.0.1-linux-x86_64.AppImage --appimage-extract-and-run
+tar -xf tio-gui-1.0.1-linux-x86_64.tar.xz
 ./AppDir/AppRun
 
 # Sideloaded Flatpak, not a Flathub submission:
-flatpak install --user ./tio-gui-1.0.0-linux-x86_64.flatpak
+flatpak install --user ./tio-gui-1.0.1-linux-x86_64.flatpak
 flatpak run io.github.keithxc.tio_gui
 ```
 

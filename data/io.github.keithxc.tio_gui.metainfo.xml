@@ -31,6 +31,16 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.0.1" date="2026-12-01">
+      <url>https://github.com/keithxc/tio-gui/releases/tag/v1.0.1</url>
+      <description>
+        <p>Introduces a Dieter Rams / Braun retro-skeuomorphic hardware workbench
+        theme (Warm Ceramic Light and Anodized Charcoal Dark) with unified
+        top-left macOS-style traffic-light window controls across macOS, Linux,
+        and Windows, oscilloscope reticle plotting, and refreshed hardware
+        documentation.</p>
+      </description>
+    </release>
     <release version="1.0.0" date="2026-12-01">
       <url>https://github.com/keithxc/tio-gui/releases/tag/v1.0.0</url>
       <description>

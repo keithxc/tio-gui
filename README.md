@@ -10,10 +10,10 @@
 
 A standalone **Windows/macOS serial edition** is available through
 `-DTIO_GUI_SERIAL_ONLY=ON` (the default on those platforms). It uses native serial
-APIs. **macOS 1.0.0** brings the Linux serial tools into the shared workspace,
+APIs. **macOS 1.0.1** brings the Linux serial tools into the shared workspace,
 including sequences, CRC/delays, recording/replay, analysis/plugins, Modbus RTU,
 file transfers and a libvterm terminal. Developer ID signed and notarized DMG/ZIP
-packages are available for Apple Silicon/macOS 26+. **Windows 1.0.0** includes a
+packages are available for Apple Silicon/macOS 26+. **Windows 1.0.1** includes a
 native serial frontend shipped as both a per-user NSIS installer and a portable ZIP. See
 [installation, scope and hardware checks](docs/serial-portable.md).
 The Linux tio/VTE edition described below remains the default Linux build.
@@ -183,7 +183,7 @@ commands. Use the workspace's configured native build host for each platform.
 Translatable strings live in `po/tio-gui.pot`. After adding or changing a string, run
 `cmake --build "$build" --target update-pot` and merge the result into each catalogue in `po/`.
 
-The [1.0.0 release](https://github.com/keithxc/tio-gui/releases/tag/v1.0.0)
+The [1.0.1 release](https://github.com/keithxc/tio-gui/releases/tag/v1.0.1)
 provides x86-64 Linux AppImage, DEB, RPM, Arch `.pkg.tar.zst`, portable tarball
 and sideloadable Flatpak packages. They include tio 3.9, private runtime
 libraries and Latin/CJK fonts. The AppImage uses a static type-2 runtime and
@@ -192,9 +192,9 @@ does not require Nix or user namespaces for startup; without FUSE, add
 
 Nix/NixOS users should use the flake. The older developer-only
 `nix build .#appimage` recipe still requires user namespaces and is not the
-portable AppImage published in 1.0.0. Reproduce release packages on x86-64
+portable AppImage published in 1.0.1. Reproduce release packages on x86-64
 Linux with `packaging/linux/package.sh /absolute/build/root`, then
-`python3 packaging/linux/flatpak.py /absolute/build/root/AppDir /absolute/flatpak/output 1.0.0`.
+`python3 packaging/linux/flatpak.py /absolute/build/root/AppDir /absolute/flatpak/output 1.0.1`.
 See [installation and acceptance boundaries](docs/linux-distribution.md).
 These downloadable files do not imply acceptance into AUR, Nixpkgs or Flathub.
 
