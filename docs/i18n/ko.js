@@ -134,7 +134,7 @@ window.TIOGUI_LOCALES.ko = {
   "dl.lead": "Linux 자체 포함 패키지, Apple 공증 macOS 번들, Windows 네이티브 설치 프로그램을 GitHub Releases의 SHA-256 체크섬과 함께 제공합니다.",
   "dl.linuxDesc": "하드웨어 RS-485 ioctl 방향 제어와 udev USB-ID 탐색을 갖춘 풀 GTK4 + VTE + tio 버전. AppImage / DEB / RPM / Arch / Flatpak / Nix 지원.",
   "dl.linuxBtn": "Linux 패키지 다운로드",
-  "dl.macDesc": "Developer ID 서명 및 Apple 공증 완료 .dmg / .zip. 통합 타이틀바 탭, 네이티브 POSIX 시리얼, libvterm 콘솔, X/Y/ZMODEM용 lrzsz 내장.",
+  "dl.macDesc": "Homebrew Cask 설치 및 Developer ID 서명·Apple 공증 완료 .dmg / .zip(macOS 26+) 제공. 통합 타이틀바 탭, 네이티브 POSIX 시리얼, libvterm 콘솔, X/Y/ZMODEM용 lrzsz 내장.",
   "dl.macBtn": "macOS DMG / ZIP 다운로드",
   "dl.winDesc": "네이티브 Win32 COM 엔진과 GTK4 GPU 가속 UI, 설치 프로그램 및 무설치 포터블 ZIP, 시스템 테마 자동 감지, 포터블 .ini 설정 지원.",
   "dl.winBtn": "Windows 설치 파일 / ZIP 다운로드",

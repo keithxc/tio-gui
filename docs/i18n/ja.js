@@ -134,7 +134,7 @@ window.TIOGUI_LOCALES.ja = {
   "dl.lead": "Linux向け自己完結パッケージ、Apple公証済みmacOSバンドル、WindowsネイティブインストーラをGitHub ReleasesにてSHA-256チェックサム付きで配布。",
   "dl.linuxDesc": "ハードウェアRS-485 ioctl方向制御・udev USB-ID検出を備えたフルGTK4 + VTE + tio版。AppImage / DEB / RPM / Arch / Flatpak / Nixに対応。",
   "dl.linuxBtn": "Linux パッケージをダウンロード",
-  "dl.macDesc": "Developer ID署名＆Apple公証済みの .dmg / .zip。統合タイトルバータブ、ネイティブPOSIXシリアル、libvterm端末、X/Y/ZMODEM用lrzszを同梱。",
+  "dl.macDesc": "Homebrew Cask 導入に対応し、Developer ID 署名＆Apple 公証済みの .dmg / .zip（macOS 26+）も配布。統合タイトルバータブ、ネイティブ POSIX シリアル、libvterm 端末、X/Y/ZMODEM 用 lrzsz を同梱。",
   "dl.macBtn": "macOS DMG / ZIP をダウンロード",
   "dl.winDesc": "ネイティブWin32 COMエンジンとGTK4 GPU描画UI。インストーラ版とポータブルZIP版、システムテーマ自動追従、ポータブル .ini 設定に対応。",
   "dl.winBtn": "Windows インストーラ / ZIP をダウンロード",

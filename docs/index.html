@@ -439,10 +439,10 @@
               <h3>macOS</h3>
               <span class="dl-meta">Apple Silicon (arm64)</span>
             </div>
-            <p data-i18n="dl.macDesc">Developer ID signed and Apple notarized <code>.dmg</code> and <code>.zip</code> bundles. Unified macOS titlebar tab strip, native POSIX serial, libvterm VT100 console, and bundled lrzsz for X/Y/ZMODEM.</p>
+            <p data-i18n="dl.macDesc">Install via Homebrew Cask or Developer ID signed &amp; Apple notarized <code>.dmg</code> / <code>.zip</code> bundles (macOS 26+). Unified titlebar tab strip, native POSIX serial, libvterm console, and bundled lrzsz for X/Y/ZMODEM.</p>
             <div class="code-box">
-              <pre role="region" aria-label="macOS quarantine verify note" tabindex="0"><code>spctl -a -vv /Applications/tio-gui.app</code></pre>
-              <button type="button" class="copy-btn" data-copy="spctl -a -vv /Applications/tio-gui.app" data-i18n="dl.copy">Copy</button>
+              <pre role="region" aria-label="Homebrew Cask install command" tabindex="0"><code>brew install --cask keithxc/tap/tio-gui</code></pre>
+              <button type="button" class="copy-btn" data-copy="brew install --cask keithxc/tap/tio-gui" data-i18n="dl.copy">Copy</button>
             </div>
             <a class="btn primary full" href="https://github.com/keithxc/tio-gui/releases/latest" data-i18n="dl.macBtn">Download macOS DMG / ZIP</a>
           </article>

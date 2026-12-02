@@ -2,7 +2,13 @@
 
 ## macOS 1.0.1
 
-Download `tio-gui-1.0.1-macos-arm64.dmg`, open it and drag **tio-gui.app** into
+Install via Homebrew Cask (installs `tio-gui.app` and the `tio-gui` CLI wrapper):
+
+```sh
+brew install --cask keithxc/tap/tio-gui
+```
+
+Or download `tio-gui-1.0.1-macos-arm64.dmg`, open it and drag **tio-gui.app** into
 Applications. The ZIP (`tio-gui-1.0.1-macos-arm64.zip`) contains the same application. Requires Apple Silicon and
 macOS 26 or newer. Intel is not included. GTK, libvterm, lrzsz, Lua and QuickJS
 are bundled; the destination Mac needs no Homebrew, Nix or development tools.

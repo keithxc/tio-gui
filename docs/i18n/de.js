@@ -134,7 +134,7 @@ window.TIOGUI_LOCALES.de = {
   "dl.lead": "Eigenständige Linux-Pakete, signierte und notarisierte macOS-Bundles sowie native Windows-Installer — alle mit SHA-256-Prüfsummen auf GitHub Releases.",
   "dl.linuxDesc": "Volles GTK4 + VTE + tio mit Hardware-RS-485-ioctl, udev-USB-ID-Erkennung sowie AppImage / DEB / RPM / Arch / Flatpak / Nix.",
   "dl.linuxBtn": "Linux-Pakete herunterladen",
-  "dl.macDesc": "Mit Developer ID signierte und von Apple notarisierte .dmg- und .zip-Pakete. Vereinheitlichte Tableiste, natives POSIX-Serial, libvterm-Konsole und gebündeltes lrzsz.",
+  "dl.macDesc": "Installation per Homebrew Cask oder als Developer-ID-signierte und Apple-notarisierte .dmg-/.zip-Pakete (macOS 26+). Vereinheitlichte Tableiste, natives POSIX-Serial, libvterm-Konsole und gebündeltes lrzsz.",
   "dl.macBtn": "macOS DMG / ZIP herunterladen",
   "dl.winDesc": "Native Win32-COM-Engine mit GPU-beschleunigter GTK4-Oberfläche, Installer und portablem ZIP, automatischer System-Theme-Erkennung und portabler .ini-Konfiguration.",
   "dl.winBtn": "Windows-Installer / ZIP herunterladen",

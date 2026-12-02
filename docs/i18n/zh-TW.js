@@ -134,7 +134,7 @@ window.TIOGUI_LOCALES["zh-TW"] = {
   "dl.lead": "提供 Linux 獨立封裝、經 Apple 公證的 macOS 套件與 Windows 原生安裝檔，所有資產皆附帶 GitHub Releases SHA-256 校驗碼。",
   "dl.linuxDesc": "完整 GTK4 + VTE + tio 體驗，支援硬體 RS-485 ioctl 方向控制、udev USB-ID 裝置發現，提供 AppImage / DEB / RPM / Arch / Flatpak / Nix。",
   "dl.linuxBtn": "下載 Linux 套件",
-  "dl.macDesc": "經 Developer ID 簽章與 Apple 公證的 .dmg 與 .zip 封裝。一體化標題列分頁、原生 POSIX 序列埠、libvterm 終端，並內建 lrzsz 支援 X/Y/ZMODEM。",
+  "dl.macDesc": "支援 Homebrew Cask 一鍵安裝，亦提供 Developer ID 簽章與 Apple 公證的 .dmg / .zip 封裝（macOS 26+）。一體化標題列分頁、原生 POSIX 序列埠、libvterm 終端，並內建 lrzsz 支援 X/Y/ZMODEM。",
   "dl.macBtn": "下載 macOS DMG / ZIP",
   "dl.winDesc": "原生 Win32 COM 引擎搭配 GTK4 硬體加速介面，提供安裝程式與免安裝可攜 ZIP、自動跟隨系統主題與可攜式 .ini 設定檔。",
   "dl.winBtn": "下載 Windows 安裝檔 / ZIP",

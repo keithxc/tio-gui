@@ -12,8 +12,9 @@ A standalone **Windows/macOS serial edition** is available through
 `-DTIO_GUI_SERIAL_ONLY=ON` (the default on those platforms). It uses native serial
 APIs. **macOS 1.0.1** brings the Linux serial tools into the shared workspace,
 including sequences, CRC/delays, recording/replay, analysis/plugins, Modbus RTU,
-file transfers and a libvterm terminal. Developer ID signed and notarized DMG/ZIP
-packages are available for Apple Silicon/macOS 26+. **Windows 1.0.1** includes a
+file transfers and a libvterm terminal. Developer ID signed and notarized DMG/ZIP packages are available for Apple
+Silicon/macOS 26+ (also installable via Homebrew Cask:
+`brew install --cask keithxc/tap/tio-gui`). **Windows 1.0.1** includes a
 native serial frontend shipped as both a per-user NSIS installer and a portable ZIP. See
 [installation, scope and hardware checks](docs/serial-portable.md).
 The Linux tio/VTE edition described below remains the default Linux build.

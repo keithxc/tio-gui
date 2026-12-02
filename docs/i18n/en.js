@@ -134,7 +134,7 @@ window.TIOGUI_LOCALES.en = {
   "dl.lead": "Prebuilt self-contained packages for Linux, signed and notarized macOS bundles, and native Windows installers — all verifiable with SHA-256 checksums on GitHub Releases.",
   "dl.linuxDesc": "Full GTK4 + VTE + tio experience with hardware RS-485 ioctl direction control, systemd/udev USB-ID discovery, and AppImage / DEB / RPM / Arch / Flatpak / Nix packages.",
   "dl.linuxBtn": "Download Linux Packages",
-  "dl.macDesc": "Developer ID signed and Apple notarized .dmg and .zip bundles. Unified macOS titlebar tab strip, native POSIX serial, libvterm VT100 console, and bundled lrzsz for X/Y/ZMODEM.",
+  "dl.macDesc": "Install via Homebrew Cask or Developer ID signed & Apple notarized .dmg / .zip bundles (macOS 26+). Unified titlebar tab strip, native POSIX serial, libvterm console, and bundled lrzsz for X/Y/ZMODEM.",
   "dl.macBtn": "Download macOS DMG / ZIP",
   "dl.winDesc": "Native Win32 COM port engine with GTK4 hardware-accelerated UI, setup installer and zero-install portable ZIP archive, automatic system theme detection, and portable .ini settings.",
   "dl.winBtn": "Download Windows Installer / ZIP",
