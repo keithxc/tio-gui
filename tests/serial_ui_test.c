@@ -38,6 +38,35 @@ int main(int argc, char **argv)
     g_test_message("activate");
     activate(app.application, &app); wait_window_drawn(app.window); Tab *tab = g_ptr_array_index(app.tabs, 0);
     g_assert_cmpstr(gtk_button_get_label(tab->connect), ==, "连接");
+    /* Window dragging must stay strictly inside empty top header space, never
+       wrapping the console/data area where text selection happens. */
+    GtkWidget *header = tio_chrome_find_header(GTK_WIDGET(app.notebook));
+    g_assert_nonnull(header);
+    g_assert_nonnull(g_object_get_data(G_OBJECT(header), "tio-header-drag"));
+    for (GtkWidget *w = GTK_WIDGET(tab->view); w != NULL; w = gtk_widget_get_parent(w))
+        g_assert_false(GTK_IS_WINDOW_HANDLE(w));
+    g_assert_false(gtk_widget_is_ancestor(GTK_WIDGET(tab->view), header));
+    g_assert_false(gtk_widget_is_ancestor(tab->page, header));
+    int header_w = gtk_widget_get_width(header), header_h = gtk_widget_get_height(header);
+    g_assert_cmpint(header_w, >, 100);
+    g_assert_cmpint(header_h, >, 10);
+    g_assert_true(tio_chrome_header_is_empty(header, header_w - 16.0, header_h * 0.5));
+    graphene_point_t pt;
+    g_assert_true(gtk_widget_compute_point(GTK_WIDGET(tab->title), header,
+        &GRAPHENE_POINT_INIT(8.0f, 4.0f), &pt));
+    g_assert_false(tio_chrome_header_is_empty(header, pt.x, pt.y));
+    GtkWidget *action_box = gtk_notebook_get_action_widget(app.notebook, GTK_PACK_START);
+    for (GtkWidget *c = gtk_widget_get_first_child(action_box); c; c = gtk_widget_get_next_sibling(c)) {
+        if (GTK_IS_BUTTON(c) || GTK_IS_MENU_BUTTON(c) || gtk_widget_has_css_class(c, "tio-traffic-lights")) {
+            g_assert_true(gtk_widget_compute_point(c, header,
+                &GRAPHENE_POINT_INIT(gtk_widget_get_width(c) * 0.5f, gtk_widget_get_height(c) * 0.5f), &pt));
+            g_assert_false(tio_chrome_header_is_empty(header, pt.x, pt.y));
+        }
+    }
+    g_assert_true(gtk_widget_compute_point(GTK_WIDGET(tab->view), header,
+        &GRAPHENE_POINT_INIT(20.0f, 20.0f), &pt));
+    g_assert_cmpfloat(pt.y, >=, (float)header_h);
+    g_assert_false(tio_chrome_header_is_empty(header, pt.x, pt.y));
     save_layout(app.window, "native-main.png");
     quick_edit(NULL, tab); wait_window_drawn(tab->quick_window); save_layout(tab->quick_window, "native-quick.png");
     gtk_widget_set_visible(GTK_WIDGET(tab->quick_window), FALSE); spin(300);

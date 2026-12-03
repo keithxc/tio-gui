@@ -104,6 +104,28 @@ int main(void)
     g_assert_cmpuint(app->tabs->len, ==, 1);
     configure_tab(g_ptr_array_index(app->tabs, 0), "Board A", "/dev/tio-test-a", "9600", "first");
     TioTab *first = g_ptr_array_index(app->tabs, 0);
+    /* Window dragging must bind only to empty top header space, never wrapping
+       the terminal or highlight data area. */
+    GtkWidget *header = tio_chrome_find_header(GTK_WIDGET(app->notebook));
+    g_assert_nonnull(header);
+    g_assert_nonnull(g_object_get_data(G_OBJECT(header), "tio-header-drag"));
+    for (GtkWidget *w = GTK_WIDGET(first->highlight_view); w != NULL; w = gtk_widget_get_parent(w))
+        g_assert_false(GTK_IS_WINDOW_HANDLE(w));
+    for (GtkWidget *w = GTK_WIDGET(first->terminal); w != NULL; w = gtk_widget_get_parent(w))
+        g_assert_false(GTK_IS_WINDOW_HANDLE(w));
+    g_assert_false(gtk_widget_is_ancestor(GTK_WIDGET(first->highlight_view), header));
+    g_assert_false(gtk_widget_is_ancestor(GTK_WIDGET(first->terminal), header));
+    int header_w = gtk_widget_get_width(header), header_h = gtk_widget_get_height(header);
+    if (header_w > 100 && header_h > 10) {
+        g_assert_true(tio_chrome_header_is_empty(header, header_w - 16.0, header_h * 0.5));
+        graphene_point_t pt;
+        g_assert_true(gtk_widget_compute_point(GTK_WIDGET(app->new_tab_button), header,
+            &GRAPHENE_POINT_INIT(4.0f, 4.0f), &pt));
+        g_assert_false(tio_chrome_header_is_empty(header, pt.x, pt.y));
+        g_assert_true(gtk_widget_compute_point(GTK_WIDGET(first->highlight_view), header,
+            &GRAPHENE_POINT_INIT(20.0f, 20.0f), &pt));
+        g_assert_false(tio_chrome_header_is_empty(header, pt.x, pt.y));
+    }
     gtk_check_button_set_active(first->log_check, TRUE);
     gtk_check_button_set_active(first->timestamp_check, FALSE);
     configure_tab(tio_app_add_tab(app), "Board B", "/dev/tio-test-b", "250000", "second");

@@ -954,16 +954,6 @@ static void back_to_bottom(GtkButton *button_, gpointer data)
 {
     (void)button_; Tab *tab = data; gtk_check_button_set_active(tab->follow, TRUE); follow_bottom(tab);
 }
-static void claim_page_press(GtkGestureClick *gesture, int presses, double x, double y, gpointer data)
-{
-    /* Claim only presses on bare layout; claiming one aimed at a control
-     * would cancel that control's own gesture (e.g. a drop-down popup). */
-    (void)presses; (void)data;
-    GtkWidget *root = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(gesture));
-    for (GtkWidget *w = gtk_widget_pick(root, x, y, GTK_PICK_DEFAULT); w && w != root; w = gtk_widget_get_parent(w))
-        if (!GTK_IS_BOX(w) && !GTK_IS_GRID(w) && !GTK_IS_LABEL(w) && !GTK_IS_SEPARATOR(w)) return;
-    gtk_gesture_set_state(GTK_GESTURE(gesture), GTK_EVENT_SEQUENCE_CLAIMED);
-}
 static void new_tab(App *app, const TioSessionConfig *config)
 {
     Tab *tab = g_new0(Tab, 1); tab->app = app; tab->id = ++app->next_id;
@@ -972,9 +962,6 @@ static void new_tab(App *app, const TioSessionConfig *config)
     g_ptr_array_add(app->tabs, tab);
     tab->workspace = tio_workspace_ui_new(); GtkWidget *root = tab->workspace.root; tab->page = root;
     g_object_set_data(G_OBJECT(root), "tab", tab);
-    /* Blank page areas must not reach the title-bar window handle. */
-    GtkGesture *page_press = gtk_gesture_click_new(); g_signal_connect(page_press, "pressed", G_CALLBACK(claim_page_press), NULL);
-    gtk_widget_add_controller(root, GTK_EVENT_CONTROLLER(page_press));
     tab->connection = tio_connection_ui_new(tab->workspace.toolbar);
     tab->ports = tab->connection.device; g_object_set_data(G_OBJECT(tab->ports), "user-content", GINT_TO_POINTER(1)); tab->baud = tab->connection.custom_baud;
     tab->controls = GTK_WIDGET(tab->ports); tab->connect = tab->connection.connect;
