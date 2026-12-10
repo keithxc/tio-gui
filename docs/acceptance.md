@@ -1,5 +1,25 @@
 # Backlog implementation and acceptance
 
+## Frontend refactoring and unified acceptance — 2026-12-10
+
+Run `nix develop --command sh tests/acceptance.sh` for the current platform.
+On Linux the runner builds the VTE desktop and the native serial desktop in
+separate CMake directories. The search regression drives Ctrl+wheel through
+X11. The editing regression replays a Bash/Readline PTY through the highlighter.
+On macOS the runner builds the native edition and reports the Linux-only suite
+as skipped. Each suite reports its result, and a failed suite makes the command
+exit with a nonzero status.
+
+| Platform | Sprint verification |
+| --- | --- |
+| Linux x86_64, Xvfb | 32 acceptance steps passed, including all 14 VTE CTests, all 13 native CTests and the three native GUI harnesses. |
+| macOS arm64, Cairo renderer | 9 acceptance steps passed, including all 16 native CTests. The Linux/VTE suite was skipped. The 14 GTK snapshots matched the pre-refactor window dimensions across the main console, settings pages and tool dialogs. |
+| Windows x64, UCRT64 | Cross-compiled and linked the desktop, serial agent and test executables. Windows runtime and physical serial checks remain pending. |
+
+The application and GUI harnesses now link the same compiled frontend modules.
+The Linux and macOS workflows run through `ci.yml` on branch pushes and pull
+requests. Hosted runner results will be available after the branch is pushed.
+
 ## Quick-send editor — 2026-09-08
 
 Implemented text/HEX payloads, CR/LF/Tab/Escape insertion, explicit CRC-8/SMBUS,

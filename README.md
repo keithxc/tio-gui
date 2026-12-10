@@ -317,7 +317,8 @@ nix develop --command sh tests/acceptance.sh
 
 The runner builds the VTE and native editions on Linux and the native edition
 on macOS. It runs CTest and PTY regressions, including Bash/Readline editing,
-and uses Xvfb on Linux for GUI checks such as search and Ctrl+wheel zoom.
+and uses Xvfb when available on Linux for GUI checks such as search and
+Ctrl+wheel zoom.
 Each suite reports PASS, SKIP with a reason, or FAIL. A failure produces a
 nonzero exit status. The serial peers are test fixtures.
 
