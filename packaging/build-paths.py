@@ -82,7 +82,10 @@ def structural(path):
 
 
 def paths(target=None, task=None):
-    task = task or os.environ.get({'tio-gui': 'TIO_BUILD_TASK', 'hh': 'HH_TASK'}.get(PROJECT, PROJECT.upper().replace('-', '_') + '_BUILD_TASK'), 'dev')
+    # A caller may have already selected the checkout/task with the shared
+    # resolver. Keep child tests in that task even without TIO_BUILD_TASK.
+    inherited_task = Path(os.environ.get('MYGIT_TASK_DIR', '')).name
+    task = task or os.environ.get('TIO_BUILD_TASK') or inherited_task or 'dev'
     shared = resolver()
     if shared:
         values = json.loads(subprocess.check_output(command(shared, task, target) + ['--json'], text=True))
@@ -118,22 +121,36 @@ def validate(path, *, app=False):
 
 def socket_tmp(values):
     import hashlib
-    shared_root = values['root'].parent
-    identity = str(REPO) + ':' + str(values['cache']) + ':' + str(os.getuid())
-    key = hashlib.sha256(identity.encode()).hexdigest()[:10]
-    tmp = validate(shared_root / 'tio' / key)
+    task_scoped = os.environ.get('MYGIT_WORK_DIR') == str(values['work'])
+    if task_scoped:
+        tmp = structural(values['work'] / 'tmp')
+    else:
+        identity = str(REPO) + ':' + str(values['cache']) + ':' + str(os.getuid())
+        key = hashlib.sha256(identity.encode()).hexdigest()[:10]
+        tmp = validate(values['root'].parent / 'tio' / key)
     # Leave room for tempfile prefixes and a 24-byte socket basename on Darwin.
-    if len(os.fsencode(tmp)) + 1 + 30 + 1 + 24 >= 104:
-        raise ValueError('Verified external root is too long for Darwin Unix sockets; choose a shorter verified build root')
-    return tmp
+    if len(os.fsencode(tmp)) + 1 + 30 + 1 + 24 < 104:
+        return tmp
+    if task_scoped:
+        # Darwin's volume directory ID names the same task directory without
+        # counting the entire build path against sockaddr_un.
+        tmp.mkdir(parents=True, exist_ok=True)
+        stat = tmp.stat()
+        alias = Path('/.vol') / str(stat.st_dev) / str(stat.st_ino)
+        if alias.is_dir() and alias.samefile(tmp):
+            return alias
+    raise ValueError('Verified external root is too long for Darwin Unix sockets; choose a shorter verified build root')
 
 
-def environment(values=None):
+def environment(values=None, *, unix_sockets=False):
     values = values or paths()
     if not is_mm4():
         return values
     cache = values['cache']
-    tmp = socket_tmp(values)
+    if not unix_sockets and os.environ.get('MYGIT_WORK_DIR') == str(values['work']):
+        tmp = structural(values['work'] / 'tmp')
+    else:
+        tmp = socket_tmp(values)
     defaults = {
         'TMPDIR': tmp, 'TMP': tmp, 'TEMP': tmp,
         'PYTHONPYCACHEPREFIX': cache / 'pycache', 'XDG_CACHE_HOME': cache / 'xdg',
