@@ -26,6 +26,8 @@ if(NOT TIO_GUI_BUILD_DESKTOP)
   return()
 endif()
 
+include(cmake/SettingsSources.cmake)
+
 set(TIO_GUI_SERIAL_DEFAULT OFF)
 if(WIN32 OR APPLE)
   set(TIO_GUI_SERIAL_DEFAULT ON)
@@ -63,12 +65,12 @@ add_executable(tio-gui
   src/modbus.c
   src/modbus_ui.c
   src/main.c
-  src/settings.c
+  ${TIO_SETTINGS_SOURCES}
 )
 
 include(CTest)
 if(BUILD_TESTING)
-  add_executable(settings-store-test tests/settings_store_test.c src/settings.c)
+  add_executable(settings-store-test tests/settings_store_test.c ${TIO_SETTINGS_SOURCES})
   target_include_directories(settings-store-test PRIVATE src)
   target_link_libraries(settings-store-test PRIVATE PkgConfig::GTK4)
   target_compile_options(settings-store-test PRIVATE
@@ -107,7 +109,7 @@ if(BUILD_TESTING)
   target_link_libraries(connection-state-test PRIVATE PkgConfig::GTK4)
   add_test(NAME connection-state COMMAND connection-state-test)
   add_library(serial-ioctl-shim SHARED tests/serial_ioctl_shim.c)
-  add_executable(serial-options-test tests/serial_options_test.c src/serial_options.c src/settings.c)
+  add_executable(serial-options-test tests/serial_options_test.c src/serial_options.c ${TIO_SETTINGS_SOURCES})
   target_include_directories(serial-options-test PRIVATE src)
   target_link_libraries(serial-options-test PRIVATE PkgConfig::GTK4)
   add_test(NAME serial-options COMMAND serial-options-test)
@@ -115,7 +117,7 @@ if(BUILD_TESTING)
   target_include_directories(sequence-test PRIVATE src)
   target_link_libraries(sequence-test PRIVATE PkgConfig::GTK4)
   add_test(NAME sequence COMMAND sequence-test)
-  add_executable(quick-presets-test tests/quick_presets_test.c src/quick_presets.c src/payload.c src/settings.c)
+  add_executable(quick-presets-test tests/quick_presets_test.c src/quick_presets.c src/payload.c ${TIO_SETTINGS_SOURCES})
   target_include_directories(quick-presets-test PRIVATE src)
   target_link_libraries(quick-presets-test PRIVATE PkgConfig::GTK4)
   add_test(NAME quick-presets COMMAND quick-presets-test)
@@ -152,7 +154,7 @@ target_compile_options(tio-gui PRIVATE
 )
 
 if(BUILD_TESTING)
-  add_executable(scroll-test tests/scroll_test.c src/settings.c src/highlighter.c src/payload.c src/quick_presets.c src/sequence.c src/serial_options.c src/connection_state.c src/log_model.c src/analyzer.c src/capture.c src/transfer.c src/plugin.c src/plugin_ui.c src/modbus.c src/modbus_ui.c)
+  add_executable(scroll-test tests/scroll_test.c ${TIO_SETTINGS_SOURCES} src/highlighter.c src/payload.c src/quick_presets.c src/sequence.c src/serial_options.c src/connection_state.c src/log_model.c src/analyzer.c src/capture.c src/transfer.c src/plugin.c src/plugin_ui.c src/modbus.c src/modbus_ui.c)
   target_link_libraries(scroll-test PRIVATE m PkgConfig::GTK4 PkgConfig::VTE
     PkgConfig::PCRE2 PkgConfig::SOUP PkgConfig::JSON_GLIB)
   target_compile_definitions(scroll-test PRIVATE
@@ -160,14 +162,14 @@ if(BUILD_TESTING)
     TIO_GUI_LOCALE_DIR="${CMAKE_INSTALL_FULL_LOCALEDIR}"
     TIO_GUI_BUILD_LOCALE_DIR="${CMAKE_CURRENT_BINARY_DIR}/locale")
   # Requires a display: run manually in a desktop session or under Xvfb.
-  add_executable(keyboard-test tests/keyboard_test.c src/settings.c src/highlighter.c src/payload.c src/quick_presets.c src/sequence.c src/serial_options.c src/connection_state.c src/log_model.c src/analyzer.c src/capture.c src/transfer.c src/plugin.c src/plugin_ui.c src/modbus.c src/modbus_ui.c)
+  add_executable(keyboard-test tests/keyboard_test.c ${TIO_SETTINGS_SOURCES} src/highlighter.c src/payload.c src/quick_presets.c src/sequence.c src/serial_options.c src/connection_state.c src/log_model.c src/analyzer.c src/capture.c src/transfer.c src/plugin.c src/plugin_ui.c src/modbus.c src/modbus_ui.c)
   target_link_libraries(keyboard-test PRIVATE m PkgConfig::GTK4 PkgConfig::VTE
     PkgConfig::PCRE2 PkgConfig::SOUP PkgConfig::JSON_GLIB)
   target_compile_definitions(keyboard-test PRIVATE
     TIO_GUI_VERSION="${PROJECT_VERSION}"
     TIO_GUI_LOCALE_DIR="${CMAKE_INSTALL_FULL_LOCALEDIR}"
     TIO_GUI_BUILD_LOCALE_DIR="${CMAKE_CURRENT_BINARY_DIR}/locale")
-  add_executable(quick-editor-test tests/quick_editor_test.c src/settings.c src/highlighter.c src/payload.c src/quick_presets.c src/sequence.c src/serial_options.c src/connection_state.c src/log_model.c src/analyzer.c src/capture.c src/transfer.c src/plugin.c src/plugin_ui.c src/modbus.c src/modbus_ui.c)
+  add_executable(quick-editor-test tests/quick_editor_test.c ${TIO_SETTINGS_SOURCES} src/highlighter.c src/payload.c src/quick_presets.c src/sequence.c src/serial_options.c src/connection_state.c src/log_model.c src/analyzer.c src/capture.c src/transfer.c src/plugin.c src/plugin_ui.c src/modbus.c src/modbus_ui.c)
   target_link_libraries(quick-editor-test PRIVATE m PkgConfig::GTK4 PkgConfig::VTE
     PkgConfig::PCRE2 PkgConfig::SOUP PkgConfig::JSON_GLIB)
   target_compile_definitions(quick-editor-test PRIVATE
@@ -236,7 +238,7 @@ if(TIO_GUI_XGETTEXT)
             --msgid-bugs-address=https://github.com/keithxc/tio-gui/issues
             --no-location
             -o "${CMAKE_CURRENT_SOURCE_DIR}/po/tio-gui.pot"
-            src/main.c src/serial_main.c src/console_search.h src/workspace_ui.h src/settings.c src/analyzer.c src/plugin_ui.c
+            src/main.c src/serial_main.c src/console_search.h src/workspace_ui.h ${TIO_SETTINGS_SOURCES} src/analyzer.c src/plugin_ui.c
             src/modbus_ui.c
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
     COMMENT "Regenerating po/tio-gui.pot"
