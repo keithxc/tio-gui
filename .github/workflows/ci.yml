@@ -1,0 +1,23 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      diagnose_default_renderer:
+        description: Also diagnose the hosted Mac default OpenGL renderer
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    uses: ./.github/workflows/linux.yml
+  macos:
+    uses: ./.github/workflows/macos.yml
+    with:
+      diagnose_default_renderer: ${{ inputs.diagnose_default_renderer || false }}

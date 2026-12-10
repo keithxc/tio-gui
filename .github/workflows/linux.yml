@@ -1,9 +1,7 @@
 name: Linux
 
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -21,43 +19,90 @@ jobs:
       matrix:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       GTK_A11Y: none
       GDK_BACKEND: x11
       GSK_RENDERER: cairo
       TIO_GUI_NON_UNIQUE: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Install distribution build dependencies
+      - name: Select isolated task paths
+        run: |
+          task_root="$RUNNER_TEMP/tio-gui"
+          mkdir -p "$task_root/work" "$task_root/tests" "$task_root/cache/xdg" "$task_root/logs"
+          printf '%s\n' \
+            "MYGIT_WORK_DIR=$task_root/work" \
+            "MYGIT_TESTS_DIR=$task_root/tests" \
+            "MYGIT_CACHE_DIR=$task_root/cache" \
+            "MYGIT_LOGS_DIR=$task_root/logs" \
+            "XDG_CACHE_HOME=$task_root/cache/xdg" >> "$GITHUB_ENV"
+      - name: Install distribution build and acceptance dependencies
         run: |
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y \
             build-essential cmake ninja-build pkg-config gettext \
-            libgtk-4-dev libvte-2.91-gtk4-dev libpcre2-dev \
+            libgtk-4-dev libvte-2.91-gtk4-dev libpcre2-dev libvterm-dev \
             libsoup-3.0-dev libjson-glib-dev \
-            appstream desktop-file-utils dbus-x11 xvfb xauth python3
+            appstream desktop-file-utils dbus-x11 xvfb xauth python3 \
+            xdotool lrzsz bash lua5.4 bubblewrap openssl meson liblua5.4-dev libyaml-dev
+          # QuickJS is optional: acceptance reports a reasoned SKIP when qjs
+          # is unavailable, and fails if an installed runtime actually fails.
+      - name: Build the same tio runtime used by Linux packages
+        run: |
+          manifest=packaging/linux/tools.json
+          src="$MYGIT_WORK_DIR/tio-source"
+          mkdir -p "$src"
+          archive="$MYGIT_WORK_DIR/tio.tar.xz"
+          curl --fail --location --retry 3 "$(jq -r '."tio.tar.xz".url' "$manifest")" -o "$archive"
+          printf '%s  %s\n' "$(jq -r '."tio.tar.xz".sha256' "$manifest")" "$archive" | sha256sum --check
+          tar -xf "$archive" -C "$src" --strip-components=1
+          meson setup "$MYGIT_WORK_DIR/tio-build" "$src" --prefix="$MYGIT_WORK_DIR/tio"
+          meson install -C "$MYGIT_WORK_DIR/tio-build"
+          echo "$MYGIT_WORK_DIR/tio/bin" >> "$GITHUB_PATH"
       - name: Validate source metadata
         run: sh packaging/linux/validate-metadata.sh
       - name: Configure Linux tio edition
         run: >-
-          cmake -S . -B build -G Ninja
+          cmake -S . -B "$MYGIT_WORK_DIR/linux-vte" -G Ninja
           -DCMAKE_BUILD_TYPE=Release
           -DCMAKE_INSTALL_PREFIX=/usr
           -DTIO_GUI_SERIAL_ONLY=OFF
           -DTIO_GUI_BUILD_AGENT=ON
           -DBUILD_TESTING=ON
       - name: Build
-        run: cmake --build build --parallel 2
-      - name: Unit tests
-        run: dbus-run-session -- xvfb-run -a ctest --test-dir build --output-on-failure
+        id: vte_build
+        run: cmake --build "$MYGIT_WORK_DIR/linux-vte" --parallel 2
+      - name: Configure native Linux edition separately
+        run: >-
+          cmake -S . -B "$MYGIT_WORK_DIR/linux-native" -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DTIO_GUI_SERIAL_ONLY=ON
+          -DTIO_GUI_BUILD_AGENT=ON
+          -DBUILD_TESTING=ON
+      - name: Build native Linux edition
+        run: cmake --build "$MYGIT_WORK_DIR/linux-native" --parallel 2
+      - name: Unified Linux acceptance (CTest, GUI and real PTYs)
+        run: sh tests/acceptance.sh --no-build "$MYGIT_WORK_DIR/linux-vte" "$MYGIT_WORK_DIR/linux-native"
       - name: Stage installation and validate desktop integration
+        if: always() && steps.vte_build.outcome == 'success'
         run: |
-          DESTDIR="$PWD/build/stage" cmake --install build
-          test -x build/stage/usr/bin/tio-gui
-          build/stage/usr/bin/tio-gui --version
-          test -x build/stage/usr/bin/tio-serial-agent
-          build/stage/usr/bin/tio-serial-agent --version
-          sh packaging/linux/validate-metadata.sh build/stage/usr
+          DESTDIR="$MYGIT_WORK_DIR/stage" cmake --install "$MYGIT_WORK_DIR/linux-vte"
+          test -x "$MYGIT_WORK_DIR/stage/usr/bin/tio-gui"
+          "$MYGIT_WORK_DIR/stage/usr/bin/tio-gui" --version
+          test -x "$MYGIT_WORK_DIR/stage/usr/bin/tio-serial-agent"
+          "$MYGIT_WORK_DIR/stage/usr/bin/tio-serial-agent" --version
+          sh packaging/linux/validate-metadata.sh "$MYGIT_WORK_DIR/stage/usr"
+      - name: Keep acceptance diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-test-diagnostics-${{ matrix.runner }}
+          path: |
+            ${{ env.MYGIT_WORK_DIR }}/linux-vte/Testing/Temporary/LastTest.log
+            ${{ env.MYGIT_WORK_DIR }}/linux-native/Testing/Temporary/LastTest.log
+          if-no-files-found: warn
+          retention-days: 14

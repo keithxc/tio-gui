@@ -1,9 +1,12 @@
 name: macOS
 
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_call:
+    inputs:
+      diagnose_default_renderer:
+        description: Also diagnose the hosted runner's default OpenGL renderer
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       diagnose_default_renderer:
@@ -23,47 +26,61 @@ jobs:
     name: Apple Silicon desktop and serial agent
     runs-on: macos-26
     timeout-minutes: 30
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Select isolated task paths
+        run: |
+          task_root="$RUNNER_TEMP/tio-gui"
+          mkdir -p "$task_root/work" "$task_root/tests" "$task_root/cache/xdg" "$task_root/logs"
+          printf '%s\n' \
+            "MYGIT_WORK_DIR=$task_root/work" \
+            "MYGIT_TESTS_DIR=$task_root/tests" \
+            "MYGIT_CACHE_DIR=$task_root/cache" \
+            "MYGIT_LOGS_DIR=$task_root/logs" \
+            "XDG_CACHE_HOME=$task_root/cache/xdg" >> "$GITHUB_ENV"
       - uses: cachix/install-nix-action@v31.11.1
       - name: Configure with the locked Nix development environment
         run: >-
-          nix develop --no-update-lock-file -c cmake -S . -B build -G Ninja
-          -DCMAKE_BUILD_TYPE=Release -DTIO_GUI_BUILD_AGENT=ON -DBUILD_TESTING=ON
+          nix develop --no-update-lock-file -c cmake -S .
+          -B "$MYGIT_WORK_DIR/native.noindex/cmake" -G Ninja
+          -DCMAKE_BUILD_TYPE=Release -DTIO_GUI_SERIAL_ONLY=ON
+          -DTIO_GUI_BUILD_AGENT=ON -DBUILD_TESTING=ON
       - name: Build
         id: native_build
-        run: nix develop --no-update-lock-file -c cmake --build build --parallel 3
-      - name: Test
+        run: nix develop --no-update-lock-file -c cmake --build "$MYGIT_WORK_DIR/native.noindex/cmake" --parallel 3
+      - name: Unified macOS acceptance (native CTest; explicit Linux skips)
         env:
           # The hosted runner stalls at frame 0 with GskGLRenderer. Cairo runs
           # the same native widgets and transport assertions; default-renderer
           # coverage is also exercised during physical Mac package acceptance.
           GSK_RENDERER: cairo
-        run: nix develop --no-update-lock-file -c ctest --test-dir build --output-on-failure
+        run: nix develop --no-update-lock-file -c sh tests/acceptance.sh --no-build "$MYGIT_WORK_DIR/native.noindex/cmake"
       - name: Diagnose the default renderer (manual)
-        if: always() && steps.native_build.outcome == 'success' && github.event_name == 'workflow_dispatch' && inputs.diagnose_default_renderer
+        if: always() && steps.native_build.outcome == 'success' && inputs.diagnose_default_renderer
         env:
           GSK_RENDERER: gl
           GSK_DEBUG: renderer
         # Preserve the functional test log before the optional diagnostic run.
         run: |
-          cp build/Testing/Temporary/LastTest.log build/cairo-functional-last-test.log
-          nix develop --no-update-lock-file -c ctest --test-dir build --output-on-failure \
-            -R '^(serial-ui|native-tools-ui)$' --output-log build/opengl-diagnostics.log
+          mkdir -p "$MYGIT_LOGS_DIR"
+          cp "$MYGIT_WORK_DIR/native.noindex/cmake/Testing/Temporary/LastTest.log" "$MYGIT_LOGS_DIR/cairo-functional-last-test.log"
+          nix develop --no-update-lock-file -c ctest --test-dir "$MYGIT_WORK_DIR/native.noindex/cmake" --output-on-failure \
+            -R '^(serial-ui|native-tools-ui)$' --output-log "$MYGIT_LOGS_DIR/opengl-diagnostics.log"
       - name: Test macOS runtime relocation
-        env:
-          PYTHONDONTWRITEBYTECODE: "1"
-        run: /usr/bin/python3 tests/macos_packaging_test.py "$RUNNER_TEMP/tio-gui-packaging"
+        if: always() && steps.native_build.outcome == 'success'
+        run: /usr/bin/python3 tests/macos_packaging_test.py "$MYGIT_TESTS_DIR/packaging"
       - name: Keep test diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: macos-test-diagnostics
           path: |
-            build/Testing/Temporary/LastTest.log
-            build/cairo-functional-last-test.log
-            build/opengl-diagnostics.log
+            ${{ env.MYGIT_WORK_DIR }}/native.noindex/cmake/Testing/Temporary/LastTest.log
+            ${{ env.MYGIT_LOGS_DIR }}/cairo-functional-last-test.log
+            ${{ env.MYGIT_LOGS_DIR }}/opengl-diagnostics.log
           if-no-files-found: warn
           retention-days: 14
