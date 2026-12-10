@@ -108,6 +108,7 @@
 
       devShells.${system}.default = pkgs.mkShell {
         packages = with pkgs; [
+          bashInteractive
           cmake
           gettext
           ninja
@@ -118,6 +119,7 @@
           glibcLocales
           gtk4
           json-glib
+          libvterm-neovim
           libsoup_3
           pcre2
           vte-gtk4

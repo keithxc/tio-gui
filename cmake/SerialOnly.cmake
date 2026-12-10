@@ -46,7 +46,7 @@ else()
     src/native_serial.c src/highlighter.c src/payload.c ${TIO_SETTINGS_SOURCES})
   target_include_directories(native-console PUBLIC src)
   target_link_libraries(native-console PUBLIC PkgConfig::GTK4 PkgConfig::PCRE2
-    Intl::Intl PkgConfig::VTERM PkgConfig::JSON_GLIB)
+    Intl::Intl PkgConfig::VTERM PkgConfig::JSON_GLIB PRIVATE m)
   target_compile_definitions(native-console PUBLIC TIO_NATIVE_I18N TIO_GUI_VERSION="${PROJECT_VERSION}")
   target_compile_options(native-console PRIVATE
     $<$<C_COMPILER_ID:GNU,Clang,AppleClang>:-Wall;-Wextra;-Wpedantic>)

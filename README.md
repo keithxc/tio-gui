@@ -312,12 +312,14 @@ bounded sandbox. See [plugin API and examples](docs/plugins.md).
 tio-gui /dev/ttyUSB0 --baud 115200         # open a new tab and connect
 tio-gui --device /dev/ttyACM0 -b 250000 --no-connect
 tio-gui --help
-nix develop --command python3 tests/headless.py sh tests/acceptance.sh
+nix develop --command sh tests/acceptance.sh
 ```
 
-The acceptance runner uses private PTYs and a private display to validate serial
-transport, Modbus RTU, file transfers, recording/replay, log analysis, plugins and
-GTK UI stability. It does not connect to attached boards.
+The runner builds the VTE and native editions on Linux and the native edition
+on macOS. It runs CTest and PTY regressions, including Bash/Readline editing,
+and uses Xvfb on Linux for GUI checks such as search and Ctrl+wheel zoom.
+Each suite reports PASS, SKIP with a reason, or FAIL. A failure produces a
+nonzero exit status. The serial peers are test fixtures.
 
 ## Semantic highlighting
 

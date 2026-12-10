@@ -16,9 +16,24 @@ import shutil
 import subprocess
 
 binary = str(Path(sys.argv[1]).resolve())
-shell = sys.argv[2] if len(sys.argv) > 2 else shutil.which('bash')
-if not shell:
-    raise SystemExit('A Readline-enabled Bash is required (optional second argument)')
+# Some Nix toolchains put a non-interactive Bash first in PATH. The bind
+# builtin exists only when Bash was compiled with Readline support.
+override = sys.argv[2] if len(sys.argv) > 2 else os.environ.get('TIO_TEST_BASH')
+if override:
+    candidates = [shutil.which(override)]
+else:
+    candidates = [shutil.which('bash', path=directory) for directory in os.get_exec_path()]
+for shell in dict.fromkeys(candidates):
+    if shell and subprocess.run(
+        [shell, '--noprofile', '--norc', '-c', '[[ $(type -t bind) == builtin ]]'],
+        env={'PATH': os.environ['PATH']}, check=False,
+    ).returncode == 0:
+        break
+else:
+    if override:
+        raise SystemExit(f'Selected Bash lacks the Readline bind builtin: {override}')
+    print('SKIP: no Readline-enabled Bash on PATH')
+    raise SystemExit(77)
 with tempfile.TemporaryDirectory(prefix='tio-shell-edit-') as temporary:
     pid, master = pty.fork()
     if pid == 0:

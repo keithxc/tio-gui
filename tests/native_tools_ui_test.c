@@ -74,17 +74,27 @@ static void check_simulated_serial_stability(Tab *tab, GtkWindow *window, int ma
 {
     g_test_message("simulated embedded Linux/RTOS/MCU serial stream stability");
     /* Verify zero vertical bounce across all 6 segmented settings pages. */
-    gtk_widget_set_visible(tab->workspace.advanced, TRUE); spin(120);
+    gtk_widget_set_visible(tab->workspace.advanced, TRUE);
+    /* A newly shown stack can still have its previous zero allocation while
+       the window is waiting for its first layout with the panel visible. */
+    GtkWidget *stack = GTK_WIDGET(tab->settings_stack);
+    const gint64 deadline = g_get_monotonic_time() + 5 * G_TIME_SPAN_SECOND;
+    do {
+        wait_window_drawn(window);
+    } while ((!gtk_widget_get_mapped(stack) || gtk_widget_get_height(stack) == 0)
+             && g_get_monotonic_time() < deadline);
+    g_assert_true(gtk_widget_get_mapped(stack));
+    int base_stack_h = gtk_widget_get_height(stack);
+    g_assert_cmpint(base_stack_h, >, 0);
     graphene_point_t origin = GRAPHENE_POINT_INIT(0, 0), console_pt = GRAPHENE_POINT_INIT(0, 0);
     g_assert_true(gtk_widget_compute_point(tab->workspace.console, GTK_WIDGET(window), &origin, &console_pt));
-    int base_stack_h = gtk_widget_get_height(GTK_WIDGET(tab->settings_stack));
     for (GtkWidget *page = gtk_widget_get_first_child(GTK_WIDGET(tab->settings_stack)); page; page = gtk_widget_get_next_sibling(page)) {
-        gtk_stack_set_visible_child(tab->settings_stack, page); spin(60);
+        gtk_stack_set_visible_child(tab->settings_stack, page); wait_window_drawn(window);
         g_assert_cmpint(gtk_widget_get_height(GTK_WIDGET(tab->settings_stack)), ==, base_stack_h);
         check_point_stable(tab->workspace.console, window, console_pt.x, console_pt.y);
     }
     gtk_stack_set_visible_child_name(tab->settings_stack, "connection");
-    gtk_widget_set_visible(tab->workspace.advanced, FALSE); spin(100);
+    gtk_widget_set_visible(tab->workspace.advanced, FALSE); wait_window_drawn(window);
     /* Snapshot toolbar and console geometry before high-rate fragmented traffic. */
     graphene_point_t connect_pt = GRAPHENE_POINT_INIT(0, 0), baud_pt = GRAPHENE_POINT_INIT(0, 0);
     g_assert_true(gtk_widget_compute_point(GTK_WIDGET(tab->connect), GTK_WIDGET(window), &origin, &connect_pt));
