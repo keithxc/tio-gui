@@ -1,9 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #define _XOPEN_SOURCE 600
 #define _DEFAULT_SOURCE
-#define main serial_application_main
-#include "../src/serial_main.c"
-#undef main
+#include "native_console_private.h"
+#include "serial_tools.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
@@ -119,12 +118,12 @@ static void check_simulated_serial_stability(Tab *tab, GtkWindow *window, int ma
     }
     spin(200);
     g_assert_cmpuint(backward_jumps, ==, 0);
-    g_assert_true(checked(tab->follow));
+    g_assert_true(tio_native_console_checked(tab->follow));
     g_assert_true(tio_ui_at_bottom(vadj));
     g_assert_cmpfloat(gtk_adjustment_get_value(vadj), >, 100.0);
     /* Smooth trackpad scroll up pauses follow and stays pinned during traffic. */
-    g_assert_false(scroll_console(NULL, 0.0, -0.35, tab));
-    g_assert_false(checked(tab->follow));
+    g_assert_false(tio_native_console_scroll_console(NULL, 0.0, -0.35, tab));
+    g_assert_false(tio_native_console_checked(tab->follow));
     g_assert_true(gtk_widget_get_visible(tab->bottom_button));
     double paused = MAX(0.0, gtk_adjustment_get_value(vadj) - 180.0);
     gtk_adjustment_set_value(vadj, paused); spin(60);
@@ -134,11 +133,11 @@ static void check_simulated_serial_stability(Tab *tab, GtkWindow *window, int ma
         spin(10);
     }
     spin(120);
-    g_assert_false(checked(tab->follow));
+    g_assert_false(tio_native_console_checked(tab->follow));
     g_assert_cmpfloat_with_epsilon(gtk_adjustment_get_value(vadj), paused, 1.0);
     /* Back-to-bottom resumes follow cleanly. */
-    back_to_bottom(NULL, tab); spin(80);
-    g_assert_true(checked(tab->follow));
+    tio_native_console_back_to_bottom(NULL, tab); spin(80);
+    g_assert_true(tio_native_console_checked(tab->follow));
     g_assert_false(gtk_widget_get_visible(tab->bottom_button));
     g_assert_true(tio_ui_at_bottom(vadj));
     /* Connect <-> Disconnect keeps toolbar button positions stable. */
@@ -166,30 +165,30 @@ int main(int argc, char **argv)
     app.settings_path = g_build_filename(directory, "serial.ini", NULL);
     app.application = gtk_application_new("io.github.keithxc.tio_gui.native.tools.test", G_APPLICATION_NON_UNIQUE);
     g_assert_true(g_application_register(G_APPLICATION(app.application), NULL, NULL));
-    activate(app.application, &app); wait_window_drawn(app.window); Tab *tab = g_ptr_array_index(app.tabs, 0);
-    text(tab->device, device); gtk_check_button_set_active(tab->reconnect, FALSE); connect_clicked(NULL, tab);
+    tio_native_console_activate(app.application, &app); wait_window_drawn(app.window); Tab *tab = g_ptr_array_index(app.tabs, 0);
+    tio_native_console_text(tab->device, device); gtk_check_button_set_active(tab->reconnect, FALSE); tio_native_console_connect_clicked(NULL, tab);
     for (guint i = 0; i < 200 && !tab->connected; i++) spin(5); g_assert_true(tab->connected);
     g_test_message("quick CRC, delay, cancel on disconnect");
-    replace(&tab->config.quick_payloads[0], "01 03 00 00 00 01"); tab->config.quick_modes[0] = 1;
+    tio_native_console_replace(&tab->config.quick_payloads[0], "01 03 00 00 00 01"); tab->config.quick_modes[0] = 1;
     tab->config.quick_endings[0] = 0; tab->config.quick_crcs[0] = 2; tab->config.quick_delays[0] = 120;
-    quick_clicked(tab->quick.buttons[0], tab); spin(40); guint8 buffer[32]; g_assert_cmpint(read(master, buffer, sizeof buffer), <=, 0);
+    tio_native_console_quick_clicked(tab->quick.buttons[0], tab); spin(40); guint8 buffer[32]; g_assert_cmpint(read(master, buffer, sizeof buffer), <=, 0);
     const guint8 expected[] = {1,3,0,0,0,1,0x84,0x0a}; expect(master, expected, sizeof expected);
-    quick_clicked(tab->quick.buttons[0], tab); stop_tab(tab); spin(180); g_assert_cmpint(read(master, buffer, sizeof buffer), <=, 0);
-    connect_clicked(NULL, tab); for (guint i = 0; i < 200 && !tab->connected; i++) spin(5); g_assert_true(tab->connected);
+    tio_native_console_quick_clicked(tab->quick.buttons[0], tab); tio_native_console_stop_tab(tab); spin(180); g_assert_cmpint(read(master, buffer, sizeof buffer), <=, 0);
+    tio_native_console_connect_clicked(NULL, tab); for (guint i = 0; i < 200 && !tab->connected; i++) spin(5); g_assert_true(tab->connected);
     g_assert_cmpint(read(master, buffer, sizeof buffer), <=, 0);
-    committed(NULL, "\\", tab); key_pressed(NULL, GDK_KEY_backslash, 0, 0, tab);
+    tio_native_console_committed(NULL, "\\", tab); tio_native_console_key_pressed(NULL, GDK_KEY_backslash, 0, 0, tab);
     expect(master, (const guint8 *)"\\\\", 2);
-    key_pressed(NULL, GDK_KEY_A, 0, GDK_CONTROL_MASK | GDK_LOCK_MASK, tab);
+    tio_native_console_key_pressed(NULL, GDK_KEY_A, 0, GDK_CONTROL_MASK | GDK_LOCK_MASK, tab);
     expect(master, (const guint8 *)"\001", 1);
     g_test_message("sequence pause/resume and exact bytes");
     TioSequence *sequence = tio_sequence_new("two steps"); tio_sequence_add(sequence, "00 FF", 1, 0, 0, 50); tio_sequence_add(sequence, "OK", 0, 1, 0, 20);
-    tab->sequence_runner = tio_sequence_runner_new(sequence, FALSE, sequence_send, tab, NULL);
+    tab->sequence_runner = tio_sequence_runner_new(sequence, FALSE, tio_native_console_sequence_send, tab, NULL);
     tio_sequence_runner_pause(tab->sequence_runner, TRUE); spin(80); g_assert_cmpint(read(master, buffer, sizeof buffer), <=, 0);
     tio_sequence_runner_pause(tab->sequence_runner, FALSE); const guint8 sequenced[] = {0,255,'O','K','\n'}; expect(master, sequenced, sizeof sequenced);
     spin(150); g_assert_false(tio_sequence_runner_active(tab->sequence_runner));
     g_ptr_array_add(app.settings.sequences, tio_sequence_encode(sequence, NULL)); tio_sequence_free(sequence);
     g_test_message("Modbus RTU bridge supports repeated requests");
-    modbus_rtu(NULL, tab); g_assert_nonnull(tab->modbus_window);
+    tio_native_console_modbus_rtu(NULL, tab); g_assert_nonnull(tab->modbus_window);
     wait_window_drawn(GTK_WINDOW(tab->modbus_window));
     screenshot(GTK_WINDOW(tab->modbus_window), "macos-modbus.png");
     for (guint pass = 0; pass < 3; pass++) {
@@ -215,11 +214,11 @@ int main(int argc, char **argv)
     gsize size; const char *text_ = g_bytes_get_data(plain, &size); g_assert_cmpmem(text_, size, "[2.000000] OK\n", 14);
     g_test_message("analyzer, sequence, quick editor and advanced layout");
     g_assert_cmpint(write(master, "INFO temp=23.5\nERROR test fault\n", 32), ==, 32); spin(100);
-    on_analyzer_clicked(NULL, tab); wait_window_drawn(GTK_WINDOW(tab->analyzer_window)); screenshot(GTK_WINDOW(tab->analyzer_window), "macos-analyzer.png");
+    tio_native_console_on_analyzer_clicked(NULL, tab); wait_window_drawn(GTK_WINDOW(tab->analyzer_window)); screenshot(GTK_WINDOW(tab->analyzer_window), "macos-analyzer.png");
     gtk_window_destroy(GTK_WINDOW(tab->analyzer_window)); spin(300);
-    on_sequences_clicked(NULL, tab); wait_window_drawn(GTK_WINDOW(tab->sequence_window)); screenshot(GTK_WINDOW(tab->sequence_window), "macos-sequences.png");
+    tio_native_console_on_sequences_clicked(NULL, tab); wait_window_drawn(GTK_WINDOW(tab->sequence_window)); screenshot(GTK_WINDOW(tab->sequence_window), "macos-sequences.png");
     gtk_window_destroy(GTK_WINDOW(tab->sequence_window)); spin(300);
-    quick_edit(NULL, tab); wait_window_drawn(tab->quick_window); screenshot(tab->quick_window, "macos-quick.png"); gtk_widget_set_visible(GTK_WIDGET(tab->quick_window), FALSE); spin(300);
+    tio_native_console_quick_edit(NULL, tab); wait_window_drawn(tab->quick_window); screenshot(tab->quick_window, "macos-quick.png"); gtk_widget_set_visible(GTK_WIDGET(tab->quick_window), FALSE); spin(300);
     gtk_widget_set_visible(tab->workspace.advanced, TRUE); screenshot(app.window, "macos-advanced.png");
     const char *pages[] = {"session", "lines", "reconnect", "transfer", "recording"}; guint page_index = 0;
     for (GtkWidget *page = gtk_widget_get_next_sibling(gtk_stack_get_visible_child(tab->settings_stack)); page; page = gtk_widget_get_next_sibling(page), page_index++) {
@@ -232,35 +231,35 @@ int main(int argc, char **argv)
     gtk_check_button_set_active(tab->highlight_toggle, FALSE);
     const char *screen = "\033[?1049h\033[2J\033[HEmbedded Linux console\033[3;4H\033[32mCamera pipeline: running\033[0m\033[5;4H1920 x 1080  |  60 fps\033[7;4H中文终端 / UTF-8\033[?1h";
     g_assert_cmpint(write(master, screen, strlen(screen)), ==, strlen(screen)); spin(200); screenshot(app.window, "macos-terminal.png");
-    key_pressed(NULL, GDK_KEY_Up, 0, 0, tab); expect(master, (const guint8 *)"\033OA", 3);
+    tio_native_console_key_pressed(NULL, GDK_KEY_Up, 0, 0, tab); expect(master, (const guint8 *)"\033OA", 3);
     gtk_check_button_set_active(tab->follow, FALSE);
-    key_pressed(NULL, GDK_KEY_Return, 0, 0, tab); expect(master, (const guint8 *)"\r", 1);
-    g_assert_true(checked(tab->follow));
-    show_search(NULL, tab); g_assert_true(checked(tab->highlight_toggle));
+    tio_native_console_key_pressed(NULL, GDK_KEY_Return, 0, 0, tab); expect(master, (const guint8 *)"\r", 1);
+    g_assert_true(tio_native_console_checked(tab->follow));
+    tio_native_console_show_search(NULL, tab); g_assert_true(tio_native_console_checked(tab->highlight_toggle));
     g_assert_true(gtk_search_bar_get_search_mode(tab->search_bar));
     gtk_search_bar_set_search_mode(tab->search_bar, FALSE);
     g_assert_cmpint(write(master, "\033[?1049l", 8), ==, 8); spin(80); gtk_check_button_set_active(tab->highlight_toggle, TRUE);
     check_simulated_serial_stability(tab, app.window, master);
     g_test_message("portable settings import refuses live sessions and preserves previous settings backup");
-    text(tab->profile, "board"); profile_save(NULL, tab);
+    tio_native_console_text(tab->profile, "board"); tio_native_console_profile_save(NULL, tab);
     g_autofree gchar *portable = g_build_filename(directory, "portable.ini", NULL);
     g_assert_true(tio_settings_export_portable(&app.settings, portable, NULL));
-    g_autoptr(GError) busy = NULL; g_assert_false(import_settings(&app, portable, &busy)); g_assert_error(busy, G_IO_ERROR, G_IO_ERROR_BUSY);
-    stop_tab(tab);
+    g_autoptr(GError) busy = NULL; g_assert_false(tio_native_console_import_settings(&app, portable, &busy)); g_assert_error(busy, G_IO_ERROR, G_IO_ERROR_BUSY);
+    tio_native_console_stop_tab(tab);
     /* Deliberately make the primary older than .bk, then leave newer edits
      * only in the widgets. Import must back up the complete current workspace. */
     g_autofree gchar *peer = g_strconcat(app.settings_path, ".bk", NULL);
     g_remove(app.settings_path); g_remove(peer);
-    text(tab->baud, "9600"); g_assert_true(save(&app, NULL));
-    text(tab->baud, "19200"); g_assert_true(save(&app, NULL));
+    tio_native_console_text(tab->baud, "9600"); g_assert_true(tio_native_console_save(&app, NULL));
+    tio_native_console_text(tab->baud, "19200"); g_assert_true(tio_native_console_save(&app, NULL));
     TioSettings primary, latest; tio_settings_init(&primary); tio_settings_init(&latest);
     g_assert_true(tio_settings_load_from_file(&primary, app.settings_path, NULL));
     g_assert_true(tio_settings_load_from_store(&latest, app.settings_path, NULL));
     g_assert_cmpstr(((TioSessionConfig *)g_ptr_array_index(primary.tab_configs, 0))->baud, ==, "9600");
     g_assert_cmpstr(((TioSessionConfig *)g_ptr_array_index(latest.tab_configs, 0))->baud, ==, "19200");
     tio_settings_clear(&primary); tio_settings_clear(&latest);
-    text(tab->baud, "38400");
-    g_assert_true(import_settings(&app, portable, NULL)); tab = g_ptr_array_index(app.tabs, 0);
+    tio_native_console_text(tab->baud, "38400");
+    g_assert_true(tio_native_console_import_settings(&app, portable, NULL)); tab = g_ptr_array_index(app.tabs, 0);
     g_assert_cmpuint(app.settings.profiles->len, ==, 1); g_assert_cmpuint(app.settings.sequences->len, ==, 1);
     g_autofree gchar *backup = g_strconcat(app.settings_path, ".before-import", NULL); g_assert_true(g_file_test(backup, G_FILE_TEST_EXISTS));
     TioSettings previous; tio_settings_init(&previous);
@@ -278,13 +277,13 @@ int main(int argc, char **argv)
     const char damaged[] = "[storage]\nversion=1\nsequence=";
     g_assert_true(g_file_set_contents(app.settings_path, damaged, -1, NULL));
     g_assert_true(g_file_set_contents(peer, damaged, -1, NULL));
-    text(tab->device, "/unpersisted-import-device"); text(tab->baud, "57600");
+    tio_native_console_text(tab->device, "/unpersisted-import-device"); tio_native_console_text(tab->baud, "57600");
     g_autoptr(GError) damaged_error = NULL;
-    g_assert_false(import_settings(&app, portable, &damaged_error));
+    g_assert_false(tio_native_console_import_settings(&app, portable, &damaged_error));
     g_assert_error(damaged_error, G_KEY_FILE_ERROR, G_KEY_FILE_ERROR_INVALID_VALUE);
     g_assert_cmpuint(app.tabs->len, ==, 1); g_assert_true(g_ptr_array_index(app.tabs, 0) == tab);
-    g_assert_cmpstr(entry(tab->device), ==, "/unpersisted-import-device");
-    g_assert_cmpstr(entry(tab->baud), ==, "57600");
+    g_assert_cmpstr(tio_native_console_entry(tab->device), ==, "/unpersisted-import-device");
+    g_assert_cmpstr(tio_native_console_entry(tab->baud), ==, "57600");
     g_assert_cmpuint(app.settings.profiles->len, ==, 1); g_assert_cmpuint(app.settings.sequences->len, ==, 1);
     g_autofree gchar *damaged_primary = NULL, *damaged_peer = NULL;
     g_assert_true(g_file_get_contents(app.settings_path, &damaged_primary, NULL, NULL));
@@ -294,13 +293,13 @@ int main(int argc, char **argv)
     g_assert_true(g_file_set_contents(app.settings_path, primary_contents, primary_length, NULL));
     g_assert_true(g_file_set_contents(peer, peer_contents, peer_length, NULL));
     g_test_message("quit drains asynchronous recording before freeing tabs");
-    text(tab->device, device); gtk_check_button_set_active(tab->reconnect, FALSE); connect_clicked(NULL, tab);
+    tio_native_console_text(tab->device, device); gtk_check_button_set_active(tab->reconnect, FALSE); tio_native_console_connect_clicked(NULL, tab);
     for (guint i = 0; i < 200 && !tab->connected; i++) spin(5); g_assert_true(tab->connected);
-    g_autofree gchar *capture = g_build_filename(directory, "capture.tiocap", NULL); g_assert_true(start_capture(tab, capture, NULL));
+    g_autofree gchar *capture = g_build_filename(directory, "capture.tiocap", NULL); g_assert_true(tio_native_console_start_capture(tab, capture, NULL));
     const guint8 binary[] = {0,1,17,19,128,255,'\n'}; guint64 before = tab->rx;
     g_assert_cmpint(write(master, binary, sizeof binary), ==, sizeof binary);
     for (guint i = 0; i < 200 && tab->rx == before; i++) spin(5); g_assert_cmpuint(tab->rx - before, ==, sizeof binary);
-    quit(&app); for (guint i = 0; i < 400 && app.tabs->len; i++) spin(5); g_assert_cmpuint(app.tabs->len, ==, 0);
+    tio_native_console_quit(&app); for (guint i = 0; i < 400 && app.tabs->len; i++) spin(5); g_assert_cmpuint(app.tabs->len, ==, 0);
     g_autoptr(GByteArray) replayed = g_byte_array_new(); TioReplay *replay = tio_replay_new(capture, replay_event, replayed, NULL); g_assert_nonnull(replay);
     for (guint i = 0; i < 400 && !tio_replay_finished(replay); i++) spin(5); g_assert_true(tio_replay_finished(replay));
     g_assert_cmpmem(replayed->data, replayed->len, binary, sizeof binary); tio_replay_free(replay);

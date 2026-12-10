@@ -1,9 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #define _XOPEN_SOURCE 600
 #define _DEFAULT_SOURCE
-#define main serial_application_main
-#include "../src/serial_main.c"
-#undef main
+#include "native_console_private.h"
+#include "serial_tools.h"
 #include <fcntl.h>
 #include <unistd.h>
 #include "native_ui_wait.h"
@@ -31,12 +30,12 @@ int main(int argc, char **argv)
     g_autofree gchar *name = g_strdup(ptsname(master));
     g_autofree gchar *directory = g_dir_make_tmp("tio-ui-XXXXXX", NULL);
     App app = {0}; app.tabs = g_ptr_array_new(); tio_settings_init(&app.settings);
-    replace(&app.settings.language, "zh_CN");
+    tio_native_console_replace(&app.settings.language, "zh_CN");
     app.settings_path = g_build_filename(directory, "serial.ini", NULL);
     app.application = gtk_application_new("io.github.keithxc.tio_gui.serial.test", G_APPLICATION_NON_UNIQUE);
     g_assert_true(g_application_register(G_APPLICATION(app.application), NULL, NULL));
     g_test_message("activate");
-    activate(app.application, &app); wait_window_drawn(app.window); Tab *tab = g_ptr_array_index(app.tabs, 0);
+    tio_native_console_activate(app.application, &app); wait_window_drawn(app.window); Tab *tab = g_ptr_array_index(app.tabs, 0);
     g_assert_cmpstr(gtk_button_get_label(tab->connect), ==, "连接");
     /* Window dragging must stay strictly inside empty top header space, never
        wrapping the console/data area where text selection happens. */
@@ -68,11 +67,11 @@ int main(int argc, char **argv)
     g_assert_cmpfloat(pt.y, >=, (float)header_h);
     g_assert_false(tio_chrome_header_is_empty(header, pt.x, pt.y));
     save_layout(app.window, "native-main.png");
-    quick_edit(NULL, tab); wait_window_drawn(tab->quick_window); save_layout(tab->quick_window, "native-quick.png");
+    tio_native_console_quick_edit(NULL, tab); wait_window_drawn(tab->quick_window); save_layout(tab->quick_window, "native-quick.png");
     gtk_widget_set_visible(GTK_WIDGET(tab->quick_window), FALSE); spin(300);
     g_assert_false(gtk_widget_get_visible(tab->search_row));
-    show_search(NULL, tab); g_assert_true(gtk_widget_get_visible(tab->search_row));
-    search_key(NULL, GDK_KEY_Escape, 0, 0, tab);
+    tio_native_console_show_search(NULL, tab); g_assert_true(gtk_widget_get_visible(tab->search_row));
+    tio_native_console_search_key(NULL, GDK_KEY_Escape, 0, 0, tab);
     g_assert_false(gtk_widget_get_visible(tab->search_row));
     /* Appearance changes are global and must preserve live controls and config. */
     gtk_drop_down_set_selected(app.theme, 2);
@@ -85,7 +84,7 @@ int main(int argc, char **argv)
     gtk_drop_down_set_selected(app.theme, 0);
 #ifdef __APPLE__
     /* Exercise the actual macOS preference without changing the user's theme. */
-    gboolean system_dark = macos_system_dark();
+    gboolean system_dark = tio_native_console_macos_system_dark();
     g_test_message("macOS system dark preference: %s", system_dark ? "yes" : "no");
     g_object_get(gtk_settings_get_default(), "gtk-application-prefer-dark-theme", &dark, NULL);
     g_assert_cmpint(dark, ==, system_dark);
@@ -94,7 +93,7 @@ int main(int argc, char **argv)
     g_object_get(gtk_settings_get_default(), "gtk-application-prefer-dark-theme", &dark, NULL);
     g_assert_cmpint(dark, ==, system_dark);
     gtk_drop_down_set_selected(app.theme, system_dark ? 1 : 2);
-    poll_system_theme(&app);
+    tio_native_console_poll_system_theme(&app);
     g_object_get(gtk_settings_get_default(), "gtk-application-prefer-dark-theme", &dark, NULL);
     g_assert_cmpint(dark, ==, !system_dark); /* An explicit choice stays explicit. */
     gtk_drop_down_set_selected(app.theme, 0);
@@ -109,27 +108,27 @@ int main(int argc, char **argv)
     gtk_drop_down_set_selected(app.language, 0);
     g_assert_cmpstr(gtk_button_get_label(tab->connect), ==, "连接");
     g_test_message("connect");
-    text(tab->device, name); gtk_check_button_set_active(tab->reconnect, FALSE);
+    tio_native_console_text(tab->device, name); gtk_check_button_set_active(tab->reconnect, FALSE);
     g_autofree gchar *log = g_build_filename(directory, "bytes.log", NULL);
-    text(tab->log_path, log); gtk_check_button_set_active(tab->logging, TRUE);
+    tio_native_console_text(tab->log_path, log); gtk_check_button_set_active(tab->logging, TRUE);
     g_signal_emit_by_name(tab->connect, "clicked");
     for (guint i = 0; i < 100 && !tab->connected; i++) spin(10);
     g_assert_true(tab->connected);
     /* Translate an active workspace without replacing its transport or user data. */
     TioNativeSerial *active = tab->serial;
-    text(tab->send, "语言 / input stays");
+    tio_native_console_text(tab->send, "语言 / input stays");
     gtk_drop_down_set_selected(app.language, 1);
-    g_assert_true(tab->serial == active); g_assert_cmpstr(entry(tab->send), ==, "语言 / input stays");
-    g_assert_cmpstr(entry(tab->device), ==, name); g_assert_cmpstr(entry(tab->baud), ==, "115200");
+    g_assert_true(tab->serial == active); g_assert_cmpstr(tio_native_console_entry(tab->send), ==, "语言 / input stays");
+    g_assert_cmpstr(tio_native_console_entry(tab->device), ==, name); g_assert_cmpstr(tio_native_console_entry(tab->baud), ==, "115200");
     g_assert_cmpstr(gtk_button_get_label(tab->connect), ==, "Disconnect");
     gtk_drop_down_set_selected(app.language, 0);
     /* Closing the quick editor discards drafts, even if preferences are saved. */
     g_autofree gchar *original_quick = g_strdup(tab->config.quick_payloads[0]);
     g_test_message("quick editor draft lifecycle");
-    quick_edit(NULL, tab); wait_window_drawn(tab->quick_window); text(tab->quick_text[0], "discard this draft");
-    gtk_widget_set_visible(GTK_WIDGET(tab->quick_window), FALSE); spin(300); g_assert_true(save(&app, NULL));
+    tio_native_console_quick_edit(NULL, tab); wait_window_drawn(tab->quick_window); tio_native_console_text(tab->quick_text[0], "discard this draft");
+    gtk_widget_set_visible(GTK_WIDGET(tab->quick_window), FALSE); spin(300); g_assert_true(tio_native_console_save(&app, NULL));
     g_assert_cmpstr(tab->config.quick_payloads[0], ==, original_quick);
-    quick_edit(NULL, tab); wait_window_drawn(tab->quick_window); g_assert_cmpstr(entry(tab->quick_text[0]), ==, original_quick);
+    tio_native_console_quick_edit(NULL, tab); wait_window_drawn(tab->quick_window); g_assert_cmpstr(tio_native_console_entry(tab->quick_text[0]), ==, original_quick);
     gtk_widget_set_visible(GTK_WIDGET(tab->quick_window), FALSE); spin(300);
     g_assert_false(gtk_widget_get_sensitive(GTK_WIDGET(tab->device)));
     g_assert_true(gtk_widget_get_sensitive(tab->advanced));
@@ -139,16 +138,16 @@ int main(int argc, char **argv)
     for (guint i = 0; i < 100 && tab->rx < sizeof incoming; i++) spin(10);
     g_assert_cmpuint(tab->rx, ==, sizeof incoming);
     gtk_check_button_set_active(tab->hex_tx, TRUE); gtk_drop_down_set_selected(tab->ending, 3);
-    text(tab->send, "00 11 13 14 FF"); g_signal_emit_by_name(tab->send, "activate");
+    tio_native_console_text(tab->send, "00 11 13 14 FF"); g_signal_emit_by_name(tab->send, "activate");
     for (guint i = 0; i < 100 && tab->tx < 7; i++) spin(10);
     guint8 output[32]; ssize_t length = read(master, output, sizeof output);
     const guint8 expected[] = {0, 0x11, 0x13, 0x14, 0xff, '\r', '\n'};
     g_assert_cmpmem(output, length, expected, sizeof expected); g_assert_cmpuint(tab->tx, ==, 7);
     /* Unhandled printable keys and IM commits must reach the serial peer. */
-    g_assert_true(key_pressed(NULL, GDK_KEY_a, 0, 0, tab));
-    g_assert_true(key_pressed(NULL, GDK_KEY_C, 0, GDK_SHIFT_MASK, tab));
-    g_assert_true(key_pressed(NULL, GDK_KEY_c, 0, GDK_CONTROL_MASK, tab));
-    committed(NULL, "中", tab);
+    g_assert_true(tio_native_console_key_pressed(NULL, GDK_KEY_a, 0, 0, tab));
+    g_assert_true(tio_native_console_key_pressed(NULL, GDK_KEY_C, 0, GDK_SHIFT_MASK, tab));
+    g_assert_true(tio_native_console_key_pressed(NULL, GDK_KEY_c, 0, GDK_CONTROL_MASK, tab));
+    tio_native_console_committed(NULL, "中", tab);
     const guint8 typed[] = {'a', 'C', 3, 0xe4, 0xb8, 0xad};
     for (guint i = 0; i < 100 && tab->tx < 7 + sizeof typed; i++) spin(10);
     length = read(master, output, sizeof output);
@@ -166,14 +165,14 @@ int main(int argc, char **argv)
     g_assert_cmpuint(log_length, ==, sizeof incoming + 4);
     g_assert_cmpmem(logged, sizeof incoming, incoming, sizeof incoming);
     g_assert_cmpmem(logged + sizeof incoming, 4, "tail", 4);
-    text(tab->profile, "test"); profile_save(NULL, tab);
+    tio_native_console_text(tab->profile, "test"); tio_native_console_profile_save(NULL, tab);
     g_assert_nonnull(tio_settings_find_profile(&app.settings, "test"));
-    profile_load(NULL, tab); g_assert_cmpuint(app.tabs->len, ==, 2);
-    Tab *second = g_ptr_array_index(app.tabs, 1); g_assert_cmpstr(entry(second->device), ==, name);
-    g_assert_null(second->serial); remove_tab(second);
+    tio_native_console_profile_load(NULL, tab); g_assert_cmpuint(app.tabs->len, ==, 2);
+    Tab *second = g_ptr_array_index(app.tabs, 1); g_assert_cmpstr(tio_native_console_entry(second->device), ==, name);
+    g_assert_null(second->serial); tio_native_console_remove_tab(second);
     g_test_message("failed-open");
     /* Failed opens must unlock controls without an extra Disconnect click. */
-    text(tab->device, "/nonexistent-tio-ui-port");
+    tio_native_console_text(tab->device, "/nonexistent-tio-ui-port");
     g_signal_emit_by_name(tab->connect, "clicked");
     for (guint i = 0; i < 100 && tab->serial; i++) spin(10);
     g_assert_null(tab->serial); g_assert_false(tab->connected);
@@ -186,24 +185,24 @@ int main(int argc, char **argv)
     gtk_text_buffer_set_text(search_buffer, "中文 ERROR\nerror\nERROR\n", -1);
     gtk_editable_set_text(GTK_EDITABLE(tab->search), "error"); spin(200);
     g_assert_cmpstr(gtk_label_get_text(tab->search_feedback), ==, "1 / 3");
-    search_next(NULL, tab);
+    tio_native_console_search_next(NULL, tab);
     g_assert_cmpstr(gtk_label_get_text(tab->search_feedback), ==, "2 / 3");
-    search_key(NULL, GDK_KEY_Return, 0, GDK_SHIFT_MASK, tab);
+    tio_native_console_search_key(NULL, GDK_KEY_Return, 0, GDK_SHIFT_MASK, tab);
     g_assert_cmpstr(gtk_label_get_text(tab->search_feedback), ==, "1 / 3");
     gtk_toggle_button_set_active(tab->search_case, TRUE);
     g_assert_cmpstr(gtk_label_get_text(tab->search_feedback), ==, "1 / 1");
-    g_assert_false(checked(tab->follow));
+    g_assert_false(tio_native_console_checked(tab->follow));
     gtk_editable_set_text(GTK_EDITABLE(tab->search), "pending");
-    search_key(NULL, GDK_KEY_Escape, 0, 0, tab); spin(300);
+    tio_native_console_search_key(NULL, GDK_KEY_Escape, 0, 0, tab); spin(300);
     g_assert_false(tab->searching);
     g_assert_cmpstr(gtk_label_get_text(tab->search_feedback), ==, "");
-    app.settings.font_size = 18; tio_console_font(GTK_WIDGET(tab->view), 18);
-    g_assert_true(save(&app, NULL));
+    app.settings.font_size = 18; tio_native_console_font(GTK_WIDGET(tab->view), 18);
+    g_assert_true(tio_native_console_save(&app, NULL));
     TioSettings restored; tio_settings_init(&restored);
     g_assert_true(tio_settings_load_from_store(&restored, app.settings_path, NULL));
     g_assert_cmpuint(restored.font_size, ==, 18); tio_settings_clear(&restored);
     g_test_message("quit");
-    quit(&app); spin(30);
+    tio_native_console_quit(&app); spin(30);
     tio_settings_clear(&app.settings); g_object_unref(app.application); g_ptr_array_unref(app.tabs);
     g_autofree gchar *settings_backup = g_strconcat(app.settings_path, ".bk", NULL);
     g_autofree gchar *settings_lock = g_strconcat(app.settings_path, ".lock", NULL);

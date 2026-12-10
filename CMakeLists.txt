@@ -238,7 +238,10 @@ if(TIO_GUI_XGETTEXT)
             --msgid-bugs-address=https://github.com/keithxc/tio-gui/issues
             --no-location
             -o "${CMAKE_CURRENT_SOURCE_DIR}/po/tio-gui.pot"
-            src/main.c src/serial_main.c src/console_search.h src/workspace_ui.h ${TIO_SETTINGS_SOURCES} src/analyzer.c src/plugin_ui.c
+            src/main.c src/serial_main.c src/native_console_app.c src/native_console_settings.c
+            src/native_console_quick.c src/native_console_controls.c src/native_console_session.c
+            src/native_console_workspace.c src/native_console_dialogs.c
+            src/console_search.h src/workspace_ui.h ${TIO_SETTINGS_SOURCES} src/analyzer.c src/plugin_ui.c
             src/modbus_ui.c
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
     COMMENT "Regenerating po/tio-gui.pot"

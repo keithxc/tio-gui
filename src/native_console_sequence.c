@@ -1,0 +1,30 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+#include "native_console_private.h"
+#include "serial_tools.h"
+
+static gboolean sequence_connected(Tab *tab) { return tab->connected && !tab->bridge; }
+static gboolean sequence_save(Tab *tab, GError **error) { return tio_native_console_save(tab->app, error); }
+static TioSequenceSendResult sequence_send(const GByteArray *payload, gpointer data)
+{
+    Tab *tab = data;
+    if (!tab->connected || tab->bridge) return TIO_SEQUENCE_ERROR;
+    if (!tio_native_idle(tab->serial)) return TIO_SEQUENCE_WAIT;
+    if (!payload->len) return TIO_SEQUENCE_ACCEPT;
+    g_autoptr(GBytes) bytes = g_bytes_new(payload->data, payload->len);
+    return tio_native_send(tab->serial, bytes, NULL) ? TIO_SEQUENCE_ACCEPT : TIO_SEQUENCE_ERROR;
+}
+#include "sequence_ui.h"
+
+/* The shared editor and transport adapters remain private to this TU. */
+TioSequenceSendResult tio_native_console_sequence_send(const GByteArray *payload, gpointer data)
+{
+    return sequence_send(payload, data);
+}
+void tio_native_console_on_sequences_clicked(GtkButton *button, gpointer data)
+{
+    on_sequences_clicked(button, data);
+}
+void tio_native_console_on_analyzer_clicked(GtkButton *button, gpointer data)
+{
+    on_analyzer_clicked(button, data);
+}
