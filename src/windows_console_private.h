@@ -1,0 +1,76 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+#pragma once
+/* Private state shared only by the independently compiled Windows console. */
+#include <gtk/gtk.h>
+#include <glib/gstdio.h>
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <glib/gi18n.h>
+
+/* Define translation before workspace_ui.h and its inline widget builders. */
+const char *windows_console_native_translate(const char *id) G_GNUC_FORMAT(1);
+#undef _
+#define _(id) windows_console_native_translate(id)
+#include "native_serial.h"
+#include "settings.h"
+#include "highlighter.h"
+#include "payload.h"
+#include "workspace_ui.h"
+
+typedef struct _App App;
+typedef struct {
+    App *app;
+    TioWorkspaceUi workspace;
+    TioConnectionUi connection;
+    TioQuickUi quick;
+    GtkSearchBar *search_bar;
+    GtkWindow *quick_window;
+    GtkButton *send_button;
+    GtkWidget *bottom_button;
+    GtkWidget *page, *controls, *advanced, *search_row, *status_led;
+    GtkLabel *title, *status, *counts;
+    GtkEntry *device, *baud, *send, *log_path, *profile;
+    GtkDropDown *ports, *bits, *stops, *parity, *flow, *ending;
+    GtkCheckButton *reconnect, *echo, *hex_tx, *logging, *follow;
+    GtkButton *connect;
+    GtkTextView *view;
+    GtkSearchEntry *search;
+    GtkToggleButton *search_case, *search_regex, *hex_rx;
+    GtkLabel *search_feedback;
+    guint search_refresh;
+    gboolean searching;
+    gchar *search_query_key;
+    GtkScrolledWindow *scroll;
+    GtkEntry *quick_text[4], *quick_label[4];
+    GtkDropDown *quick_mode[4];
+    GtkDropDown *quick_ending[4];
+    TioHighlighter *highlighter;
+    TioNativeSerial *serial;
+    TioSessionConfig config;
+    guint timer, hex_column;
+    guint64 rx, tx, shown_rx, shown_tx;
+    gboolean connected, closing, stopping, refreshing, scrolling, pointer_down, shown_counts;
+    FILE *log;
+} Tab;
+struct _App {
+    GtkApplication *application;
+    GtkWindow *window;
+    GtkNotebook *notebook;
+    GPtrArray *tabs;
+    TioSettings settings;
+    gchar *settings_path;
+    gboolean closing, translating;
+    GtkDropDown *theme, *language;
+    guint system_theme_timer;
+};
+
+static inline void set_status(Tab *tab, const char *text) { tio_ui_set_label_if_changed(tab->status, text); }
+static inline const char *entry(GtkEntry *e) { return gtk_editable_get_text(GTK_EDITABLE(e)); }
+static inline void text(GtkEntry *e, const char *value) { gtk_editable_set_text(GTK_EDITABLE(e), value ? value : ""); }
+static inline guint choice(GtkDropDown *d) { return gtk_drop_down_get_selected(d); }
+static inline gboolean checked(GtkCheckButton *b) { return gtk_check_button_get_active(b); }
+static inline void replace(gchar **destination, const char *value) { g_free(*destination); *destination = g_strdup(value); }
+static inline void append(GtkWidget *box, GtkWidget *widget) { gtk_box_append(GTK_BOX(box), widget); }
+static inline GtkWidget *row(void) { return tio_ui_row(8); }

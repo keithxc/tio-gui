@@ -8,9 +8,15 @@ find_package(Gettext REQUIRED)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 pkg_check_modules(GTK4 REQUIRED IMPORTED_TARGET gtk4>=4.12)
 pkg_check_modules(PCRE2 REQUIRED IMPORTED_TARGET libpcre2-8)
-set(NATIVE_MAIN src/serial_windows_main.c)
 set(NATIVE_TOOLS)
-if(NOT WIN32)
+if(WIN32)
+  set(NATIVE_MAIN
+    src/serial_windows_main.c
+    src/windows_console_runtime.c
+    src/windows_console_session.c
+    src/windows_console_input.c
+    src/windows_console_tabs.c)
+else()
   set(NATIVE_MAIN src/serial_main.c)
   find_package(Intl REQUIRED)
   link_libraries(Intl::Intl)
