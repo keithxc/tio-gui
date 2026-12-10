@@ -236,7 +236,10 @@ class AgentProtocolTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             cert, key = Path(directory) / "cert.pem", Path(directory) / "key.pem"
             subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
-                            "-keyout", str(key), "-out", str(cert), "-days", "1", "-subj", "/CN=localhost"],
+                            "-keyout", str(key), "-out", str(cert), "-days", "1", "-subj", "/CN=localhost",
+                            "-addext", "basicConstraints=critical,CA:FALSE",
+                            "-addext", "keyUsage=critical,digitalSignature,keyEncipherment",
+                            "-addext", "subjectAltName=DNS:localhost"],
                            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             bridge = gateway.Gateway(MockAgent())
             server = gateway.Server(("127.0.0.1", 0), bridge, tls=True)
