@@ -1,0 +1,197 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+#define _POSIX_C_SOURCE 200809L
+#include "desktop_internal.h"
+
+static void on_export_finished(GObject *source, GAsyncResult *result, gpointer user_data)
+{
+    g_autoptr(GtkWindow) window = user_data;
+    TioApp *app = g_object_get_data(G_OBJECT(window), "tio-gui");
+    TioTab *tab = app ? app->active : NULL;
+    g_autoptr(GError) error = NULL;
+    g_autoptr(GFile) file = gtk_file_dialog_save_finish(GTK_FILE_DIALOG(source), result, &error);
+    if (!app || !gtk_widget_get_visible(GTK_WIDGET(window)) || !tab) return;
+    if (file == NULL) {
+        if (!g_error_matches(error, GTK_DIALOG_ERROR, GTK_DIALOG_ERROR_DISMISSED)) {
+            set_status(tab, error->message);
+        }
+        return;
+    }
+
+    g_autofree gchar *path = g_file_get_path(file);
+    if (path == NULL) {
+        set_status(tab, _("Choose a local file for settings export"));
+        return;
+    }
+    capture_all_settings(tab);
+    gboolean portable = GPOINTER_TO_INT(g_object_get_data(source, "portable"));
+    gboolean saved = portable ? tio_settings_export_portable(&app->settings, path, &error)
+                              : tio_settings_save_to_file(&app->settings, path, &error);
+    if (!saved) {
+        set_status(tab, error->message);
+        return;
+    }
+    set_status(tab, _("Settings exported"));
+}
+
+void on_export_settings_clicked(GtkButton *button, gpointer user_data)
+{
+
+    TioApp *app = user_data;
+    GtkFileDialog *dialog = gtk_file_dialog_new();
+    gboolean portable = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(button), "portable"));
+    g_object_set_data(G_OBJECT(dialog), "portable", GINT_TO_POINTER(portable));
+    gtk_file_dialog_set_title(dialog, portable ? _("Export portable settings") : _("Export settings"));
+    gtk_file_dialog_set_initial_name(dialog, "tio-gui-settings.ini");
+    gtk_file_dialog_save(dialog,
+                         GTK_WINDOW(app->window),
+                         NULL,
+                         on_export_finished,
+                         g_object_ref(app->window));
+    g_object_unref(dialog);
+}
+
+static void apply_imported_settings(TioTab *tab)
+{
+    tio_highlighter_rules(tab->highlighter, tab->app->settings.highlight_rules, NULL);
+    apply_theme(tab->app->settings.theme);
+    apply_console_fonts(tab->app);
+    gtk_drop_down_set_selected(tab->app->theme_dropdown,
+                               value_index(theme_values, tab->app->settings.theme, 0));
+    gtk_drop_down_set_selected(tab->app->language_dropdown,
+                               value_index(language_values, tab->app->settings.language, 0));
+    gtk_check_button_set_active(tab->app->show_all_ttys_check, tab->app->settings.show_all_ttys);
+    gtk_check_button_set_active(tab->app->restore_tabs_check, tab->app->settings.restore_tabs);
+    gtk_spin_button_set_value(tab->app->log_warning_spin, tab->app->settings.log_warning_mb);
+    /* An imported file replaces the defaults; the open session adopts them. */
+    tio_session_config_copy(&tab->config, &tab->app->settings.defaults);
+    apply_session_config(tab, &tab->config);
+    update_quick_buttons(tab);
+    refresh_profile_ui(tab);
+    refresh_history_ui(tab);
+    refresh_devices(tab);
+    g_unsetenv("TIO_GUI_LANGUAGE");
+    if (apply_language(tab->app->settings.language)) {
+        retranslate_ui(tab);
+    }
+}
+
+static void on_import_finished(GObject *source, GAsyncResult *result, gpointer user_data)
+{
+    g_autoptr(GtkWindow) window = user_data;
+    TioApp *app = g_object_get_data(G_OBJECT(window), "tio-gui");
+    TioTab *tab = app ? app->active : NULL;
+    g_autoptr(GError) error = NULL;
+    g_autoptr(GFile) file = gtk_file_dialog_open_finish(GTK_FILE_DIALOG(source), result, &error);
+    if (!app || !gtk_widget_get_visible(GTK_WIDGET(window)) || !tab) return;
+    if (file == NULL) {
+        if (!g_error_matches(error, GTK_DIALOG_ERROR, GTK_DIALOG_ERROR_DISMISSED)) {
+            set_status(tab, error->message);
+        }
+        return;
+    }
+
+    g_autofree gchar *path = g_file_get_path(file);
+    if (path == NULL) {
+        set_status(tab, _("Choose a local settings file"));
+        return;
+    }
+
+    for (guint i = 0; i < app->tabs->len; ++i) {
+        TioTab *other = g_ptr_array_index(app->tabs, i);
+        if (other->child_pid > 0 || other->spawn_pending || !tio_capture_finished(other->capture)) { set_status(tab, _("Disconnect all sessions before importing settings")); return; }
+    }
+    TioSettings imported;
+    tio_settings_init(&imported);
+    if (!tio_settings_load_from_file(&imported, path, &error)) {
+        tio_settings_clear(&imported);
+        set_status(tab, error->message);
+        return;
+    }
+    g_autoptr(GtkTextBuffer) rule_buffer = gtk_text_buffer_new(NULL);
+    TioHighlighter *rule_check = tio_highlighter_new(rule_buffer);
+    gboolean rules_valid = tio_highlighter_rules(rule_check, imported.highlight_rules, &error);
+    tio_highlighter_free(rule_check);
+    if (!rules_valid) {
+        tio_settings_clear(&imported); set_status(tab, error->message); return;
+    }
+    /* Commit before replacing the visible settings. A damaged store or a
+       competing writer must leave the current workspace available to export. */
+    if (!tio_settings_save(&imported, &error)) {
+        tio_settings_clear(&imported);
+        set_status(tab, error->message);
+        return;
+    }
+    tio_settings_clear(&tab->app->settings);
+    tab->app->settings = imported;
+    for (guint i = 0; i < app->tabs->len; ++i) {
+        TioTab *other = g_ptr_array_index(app->tabs, i);
+        if (other->sequence_window) gtk_window_destroy(GTK_WINDOW(other->sequence_window));
+        apply_imported_settings(other);
+    }
+    set_status(tab, _("Settings imported"));
+}
+
+void on_import_settings_clicked(GtkButton *button, gpointer user_data)
+{
+    (void)button;
+    TioApp *app = user_data;
+    TioTab *tab = app->active;
+    for (guint i = 0; i < app->tabs->len; ++i) {
+        TioTab *other = g_ptr_array_index(app->tabs, i);
+        if (other->child_pid > 0 || other->spawn_pending || !tio_capture_finished(other->capture)) { set_status(tab, _("Disconnect all sessions before importing settings")); return; }
+    }
+    GtkFileDialog *dialog = gtk_file_dialog_new();
+    gtk_file_dialog_set_title(dialog, _("Import settings"));
+    gtk_file_dialog_open(dialog,
+                         GTK_WINDOW(tab->app->window),
+                         NULL,
+                         on_import_finished,
+                         g_object_ref(app->window));
+    g_object_unref(dialog);
+}
+
+static void on_log_directory_finished(GObject *source,
+                                      GAsyncResult *result,
+                                      gpointer user_data)
+{
+    g_autoptr(TabRequest) request = user_data;
+    g_autoptr(GtkWindow) window = g_weak_ref_get(&request->window);
+    TioTab *tab = tab_request_resolve(request, window);
+    g_autoptr(GError) error = NULL;
+    g_autoptr(GFile) folder =
+        gtk_file_dialog_select_folder_finish(GTK_FILE_DIALOG(source), result, &error);
+    if (!tab) return;
+    if (folder == NULL) {
+        if (!g_error_matches(error, GTK_DIALOG_ERROR, GTK_DIALOG_ERROR_DISMISSED)) {
+            set_status(tab, error->message);
+        }
+        return;
+    }
+    g_autofree gchar *path = g_file_get_path(folder);
+    if (path == NULL) {
+        set_status(tab, _("Choose a local log directory"));
+        return;
+    }
+    gtk_editable_set_text(GTK_EDITABLE(tab->log_directory_entry), path);
+    set_status(tab, _("Log directory selected"));
+}
+
+void on_choose_log_directory(GtkButton *button, gpointer user_data)
+{
+    (void)button;
+    TioTab *tab = user_data;
+    GtkFileDialog *dialog = gtk_file_dialog_new();
+    gtk_file_dialog_set_title(dialog, _("Choose log directory"));
+    const char *current = gtk_editable_get_text(GTK_EDITABLE(tab->log_directory_entry));
+    g_autoptr(GFile) initial = NULL;
+    if (current[0] != '\0') {
+        initial = g_file_new_for_path(current);
+        gtk_file_dialog_set_initial_folder(dialog, initial);
+    }
+    gtk_file_dialog_select_folder(dialog,
+                                  GTK_WINDOW(tab->app->window),
+                                  NULL,
+                                  on_log_directory_finished,
+                                  tab_request_new(tab, NULL));
+    g_object_unref(dialog);
+}

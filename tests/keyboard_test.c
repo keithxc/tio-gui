@@ -1,8 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #define _XOPEN_SOURCE 600
-#define main tio_gui_application_main
-#include "../src/main.c"
-#undef main
+#define _POSIX_C_SOURCE 200809L
+#include "../src/desktop_internal.h"
 #include <fcntl.h>
 #include <stdlib.h>
 #include <termios.h>

@@ -49,7 +49,33 @@ pkg_check_modules(PCRE2 REQUIRED IMPORTED_TARGET libpcre2-8)
 pkg_check_modules(SOUP REQUIRED IMPORTED_TARGET libsoup-3.0>=3.0)
 pkg_check_modules(JSON_GLIB REQUIRED IMPORTED_TARGET json-glib-1.0>=1.6)
 
-add_executable(tio-gui
+set(TIO_GUI_DESKTOP_SOURCES
+  src/desktop_about.c
+  src/desktop_actions.c
+  src/desktop_appearance.c
+  src/desktop_application.c
+  src/desktop_backup.c
+  src/desktop_common.c
+  src/desktop_compare.c
+  src/desktop_config.c
+  src/desktop_connection.c
+  src/desktop_devices.c
+  src/desktop_lifecycle.c
+  src/desktop_preferences.c
+  src/desktop_profiles.c
+  src/desktop_raw.c
+  src/desktop_scroll.c
+  src/desktop_search.c
+  src/desktop_send.c
+  src/desktop_sequence.c
+  src/desktop_serial_tools.c
+  src/desktop_tabs.c
+  src/desktop_widgets.c
+)
+
+add_library(tio-gui-desktop STATIC
+  ${TIO_GUI_DESKTOP_SOURCES}
+  ${TIO_SETTINGS_SOURCES}
   src/highlighter.c
   src/payload.c
   src/quick_presets.c
@@ -64,8 +90,29 @@ add_executable(tio-gui
   src/plugin_ui.c
   src/modbus.c
   src/modbus_ui.c
-  src/main.c
-  ${TIO_SETTINGS_SOURCES}
+)
+target_include_directories(tio-gui-desktop PUBLIC src)
+target_link_libraries(tio-gui-desktop PUBLIC
+  m
+  PkgConfig::GTK4
+  PkgConfig::VTE
+  PkgConfig::PCRE2
+  PkgConfig::SOUP
+  PkgConfig::JSON_GLIB
+)
+target_compile_definitions(tio-gui-desktop PUBLIC
+  TIO_GUI_VERSION="${PROJECT_VERSION}"
+  TIO_GUI_LOCALE_DIR="${CMAKE_INSTALL_FULL_LOCALEDIR}"
+  TIO_GUI_BUILD_LOCALE_DIR="${CMAKE_CURRENT_BINARY_DIR}/locale"
+)
+target_compile_options(tio-gui-desktop PRIVATE
+  $<$<C_COMPILER_ID:GNU,Clang>:-Wall -Wextra -Wpedantic -Wconversion>
+)
+
+add_executable(tio-gui src/main.c)
+target_link_libraries(tio-gui PRIVATE tio-gui-desktop)
+target_compile_options(tio-gui PRIVATE
+  $<$<C_COMPILER_ID:GNU,Clang>:-Wall -Wextra -Wpedantic -Wconversion>
 )
 
 include(CTest)
@@ -136,56 +183,16 @@ if(BUILD_TESTING)
   )
   add_test(NAME highlighter COMMAND highlighter-test)
 endif()
-target_link_libraries(tio-gui PRIVATE
-  m
-  PkgConfig::GTK4
-  PkgConfig::VTE
-  PkgConfig::PCRE2
-  PkgConfig::SOUP
-  PkgConfig::JSON_GLIB
-)
-target_compile_definitions(tio-gui PRIVATE
-  TIO_GUI_VERSION="${PROJECT_VERSION}"
-  TIO_GUI_LOCALE_DIR="${CMAKE_INSTALL_FULL_LOCALEDIR}"
-  TIO_GUI_BUILD_LOCALE_DIR="${CMAKE_CURRENT_BINARY_DIR}/locale"
-)
-target_compile_options(tio-gui PRIVATE
-  $<$<C_COMPILER_ID:GNU,Clang>:-Wall -Wextra -Wpedantic -Wconversion>
-)
-
 if(BUILD_TESTING)
-  add_executable(scroll-test tests/scroll_test.c ${TIO_SETTINGS_SOURCES} src/highlighter.c src/payload.c src/quick_presets.c src/sequence.c src/serial_options.c src/connection_state.c src/log_model.c src/analyzer.c src/capture.c src/transfer.c src/plugin.c src/plugin_ui.c src/modbus.c src/modbus_ui.c)
-  target_link_libraries(scroll-test PRIVATE m PkgConfig::GTK4 PkgConfig::VTE
-    PkgConfig::PCRE2 PkgConfig::SOUP PkgConfig::JSON_GLIB)
-  target_compile_definitions(scroll-test PRIVATE
-    TIO_GUI_VERSION="${PROJECT_VERSION}"
-    TIO_GUI_LOCALE_DIR="${CMAKE_INSTALL_FULL_LOCALEDIR}"
-    TIO_GUI_BUILD_LOCALE_DIR="${CMAKE_CURRENT_BINARY_DIR}/locale")
+  # These tests exercise the private desktop API and share the compiled UI.
+  add_executable(scroll-test tests/scroll_test.c)
   # Requires a display: run manually in a desktop session or under Xvfb.
-  add_executable(keyboard-test tests/keyboard_test.c ${TIO_SETTINGS_SOURCES} src/highlighter.c src/payload.c src/quick_presets.c src/sequence.c src/serial_options.c src/connection_state.c src/log_model.c src/analyzer.c src/capture.c src/transfer.c src/plugin.c src/plugin_ui.c src/modbus.c src/modbus_ui.c)
-  target_link_libraries(keyboard-test PRIVATE m PkgConfig::GTK4 PkgConfig::VTE
-    PkgConfig::PCRE2 PkgConfig::SOUP PkgConfig::JSON_GLIB)
-  target_compile_definitions(keyboard-test PRIVATE
-    TIO_GUI_VERSION="${PROJECT_VERSION}"
-    TIO_GUI_LOCALE_DIR="${CMAKE_INSTALL_FULL_LOCALEDIR}"
-    TIO_GUI_BUILD_LOCALE_DIR="${CMAKE_CURRENT_BINARY_DIR}/locale")
-  add_executable(quick-editor-test tests/quick_editor_test.c ${TIO_SETTINGS_SOURCES} src/highlighter.c src/payload.c src/quick_presets.c src/sequence.c src/serial_options.c src/connection_state.c src/log_model.c src/analyzer.c src/capture.c src/transfer.c src/plugin.c src/plugin_ui.c src/modbus.c src/modbus_ui.c)
-  target_link_libraries(quick-editor-test PRIVATE m PkgConfig::GTK4 PkgConfig::VTE
-    PkgConfig::PCRE2 PkgConfig::SOUP PkgConfig::JSON_GLIB)
-  target_compile_definitions(quick-editor-test PRIVATE
-    TIO_GUI_VERSION="${PROJECT_VERSION}"
-    TIO_GUI_LOCALE_DIR="${CMAKE_INSTALL_FULL_LOCALEDIR}"
-    TIO_GUI_BUILD_LOCALE_DIR="${CMAKE_CURRENT_BINARY_DIR}/locale")
-  # The restart regression exercises the same application sources as the editor test.
-  get_target_property(TIO_GUI_UI_TEST_SOURCES quick-editor-test SOURCES)
-  list(REMOVE_ITEM TIO_GUI_UI_TEST_SOURCES tests/quick_editor_test.c)
-  add_executable(session-restore-test tests/session_restore_test.c ${TIO_GUI_UI_TEST_SOURCES})
-  target_link_libraries(session-restore-test PRIVATE m PkgConfig::GTK4 PkgConfig::VTE
-    PkgConfig::PCRE2 PkgConfig::SOUP PkgConfig::JSON_GLIB)
-  target_compile_definitions(session-restore-test PRIVATE
-    TIO_GUI_VERSION="${PROJECT_VERSION}"
-    TIO_GUI_LOCALE_DIR="${CMAKE_INSTALL_FULL_LOCALEDIR}"
-    TIO_GUI_BUILD_LOCALE_DIR="${CMAKE_CURRENT_BINARY_DIR}/locale")
+  add_executable(keyboard-test tests/keyboard_test.c)
+  add_executable(quick-editor-test tests/quick_editor_test.c)
+  add_executable(session-restore-test tests/session_restore_test.c)
+  foreach(TIO_GUI_UI_TEST scroll-test keyboard-test quick-editor-test session-restore-test)
+    target_link_libraries(${TIO_GUI_UI_TEST} PRIVATE tio-gui-desktop)
+  endforeach()
   add_test(NAME session-restore COMMAND session-restore-test)
   set_tests_properties(session-restore PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 30)
 endif()
@@ -238,11 +245,12 @@ if(TIO_GUI_XGETTEXT)
             --msgid-bugs-address=https://github.com/keithxc/tio-gui/issues
             --no-location
             -o "${CMAKE_CURRENT_SOURCE_DIR}/po/tio-gui.pot"
-            src/main.c src/serial_main.c src/native_console_app.c src/native_console_settings.c
+            src/main.c ${TIO_GUI_DESKTOP_SOURCES} ${TIO_SETTINGS_SOURCES}
+            src/serial_main.c src/native_console_app.c src/native_console_settings.c
             src/native_console_quick.c src/native_console_controls.c src/native_console_session.c
             src/native_console_workspace.c src/native_console_dialogs.c
-            src/console_search.h src/workspace_ui.h ${TIO_SETTINGS_SOURCES} src/analyzer.c src/plugin_ui.c
-            src/modbus_ui.c
+            src/console_search.h src/workspace_ui.h src/sequence_ui.h
+            src/analyzer.c src/plugin_ui.c src/modbus_ui.c
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
     COMMENT "Regenerating po/tio-gui.pot"
     VERBATIM

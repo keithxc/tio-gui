@@ -1,24 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* Shared Linux/native sequence editor and analyzer launcher. Backend adapters precede this include. */
-typedef struct {
-    GtkEntry *payload;
-    GtkDropDown *mode, *ending, *crc;
-    GtkSpinButton *delay;
-    GtkWidget *box;
-} SequenceRow;
+#include "sequence_ui_types.h"
 
-typedef struct {
-    TioTab *tab;
-    GtkWidget *window;
-    GtkEntry *name;
-    GtkDropDown *saved;
-    GtkBox *rows_box;
-    GPtrArray *rows;
-    GtkCheckButton *loop;
-    GtkLabel *status;
-    GtkButton *pause;
-    guint timer;
-} SequenceEditor;
+#ifndef TIO_SEQUENCE_UI_API
+#define TIO_SEQUENCE_UI_API static
+#endif
 
 static void sequence_row_action(GtkButton *button, gpointer data)
 {
@@ -250,7 +236,7 @@ static void sequence_editor_free(gpointer data)
     g_free(editor);
 }
 
-static GtkWidget *sequence_button(SequenceEditor *editor, const char *label, const char *action)
+TIO_SEQUENCE_UI_API GtkWidget *sequence_button(SequenceEditor *editor, const char *label, const char *action)
 {
     GtkWidget *button = gtk_button_new_with_label(label);
     g_object_set_data(G_OBJECT(button), "sequence-action", (gpointer)action);
@@ -258,7 +244,7 @@ static GtkWidget *sequence_button(SequenceEditor *editor, const char *label, con
     return button;
 }
 
-static void on_analyzer_clicked(GtkButton *button, gpointer data)
+TIO_SEQUENCE_UI_API void on_analyzer_clicked(GtkButton *button, gpointer data)
 {
     (void)button;
     TioTab *tab = data;
@@ -268,7 +254,7 @@ static void on_analyzer_clicked(GtkButton *button, gpointer data)
     } else gtk_window_present(GTK_WINDOW(tab->analyzer_window));
 }
 
-static void on_sequences_clicked(GtkButton *button, gpointer data)
+TIO_SEQUENCE_UI_API void on_sequences_clicked(GtkButton *button, gpointer data)
 {
     (void)button;
     TioTab *tab = data;
@@ -326,3 +312,5 @@ static void on_sequences_clicked(GtkButton *button, gpointer data)
     editor->timer = g_timeout_add(100, sequence_ui_tick, editor);
     gtk_window_present(GTK_WINDOW(editor->window));
 }
+
+#undef TIO_SEQUENCE_UI_API
