@@ -1,9 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "native_console_private.h"
 #include "serial_tools.h"
+#include "quick_preset_io.h"
 
 void tio_native_console_cancel_sends(Tab *tab)
 {
+    if (tab->closing && tab->quick_window)
+        tio_quick_request_cancel(G_OBJECT(tab->quick_window));
     g_clear_handle_id(&tab->quick_send_timer, g_source_remove);
     g_clear_pointer(&tab->quick_pending, g_bytes_unref);
     g_clear_pointer(&tab->sequence_runner, tio_sequence_runner_free);
@@ -76,42 +79,130 @@ void tio_native_console_quick_insert(GtkButton *b, gpointer data)
     const char *value = tio_native_console_choice(tab->quick_mode[i]) ? hex[k] : escapes[k];
     gtk_editable_insert_text(editable, value, -1, &position); gtk_editable_set_position(editable, position);
 }
-static void quick_file_done(GObject *source, GAsyncResult *result, gpointer data)
+typedef struct {
+    GWeakRef page, editor;
+    GCancellable *cancel;
+    gboolean exporting;
+} QuickFileRequest;
+static void quick_request_free(QuickFileRequest *request)
 {
-    g_autoptr(GtkWidget) page = data; Tab *tab = g_object_get_data(G_OBJECT(page), "tab");
-    gboolean exporting = GPOINTER_TO_INT(g_object_get_data(source, "exporting"));
-    g_autoptr(GFile) file = exporting ? gtk_file_dialog_save_finish(GTK_FILE_DIALOG(source), result, NULL)
-        : gtk_file_dialog_open_finish(GTK_FILE_DIALOG(source), result, NULL);
-    if (!tab || !file) return;
-    g_autofree gchar *path = g_file_get_path(file); g_autoptr(GError) error = NULL;
-    TioSessionConfig config; tio_session_config_init(&config);
-    if (exporting) {
-        for (guint i = 0; i < 4; i++) {
-            tio_native_console_replace(&config.quick_labels[i], tio_native_console_entry(tab->quick_label[i])); tio_native_console_replace(&config.quick_payloads[i], tio_native_console_entry(tab->quick_text[i]));
-            config.quick_modes[i] = tio_native_console_choice(tab->quick_mode[i]); config.quick_endings[i] = tio_native_console_choice(tab->quick_ending[i]);
-            config.quick_crcs[i] = tio_native_console_choice(tab->quick_crc[i]); config.quick_delays[i] = gtk_spin_button_get_value_as_int(tab->quick_delay[i]);
-        }
-        g_autofree gchar *encoded = tio_quick_presets_encode(&config, NULL); g_file_set_contents(path, encoded, -1, &error);
-    } else {
-        g_autoptr(GFileInputStream) stream = g_file_read(file, NULL, &error);
-        g_autofree gchar *contents = g_malloc(1024 * 1024 + 1); gsize length = 0;
-        if (stream && g_input_stream_read_all(G_INPUT_STREAM(stream), contents, 1024 * 1024 + 1, &length, NULL, &error)
-            && tio_quick_presets_decode(&config, contents, length, &error)) {
-            for (guint i = 0; i < 4; i++) {
-                tio_native_console_text(tab->quick_label[i], config.quick_labels[i]); tio_native_console_text(tab->quick_text[i], config.quick_payloads[i]);
-                gtk_drop_down_set_selected(tab->quick_mode[i], config.quick_modes[i]); gtk_drop_down_set_selected(tab->quick_ending[i], config.quick_endings[i]);
-                gtk_drop_down_set_selected(tab->quick_crc[i], config.quick_crcs[i]); gtk_spin_button_set_value(tab->quick_delay[i], config.quick_delays[i]);
+    g_weak_ref_clear(&request->page);
+    g_weak_ref_clear(&request->editor);
+    g_object_unref(request->cancel);
+    g_free(request);
+}
+/* Main-context only. Resolve both lifetimes and request identity before any UI access. */
+static Tab *quick_request_tab(QuickFileRequest *request)
+{
+    g_autoptr(GObject) editor = g_weak_ref_get(&request->editor);
+    g_autoptr(GObject) page = g_weak_ref_get(&request->page);
+    if (!editor || !page || !tio_quick_request_current(editor, request->cancel) ||
+        !gtk_widget_get_visible(GTK_WIDGET(editor))) return NULL;
+    Tab *tab = g_object_get_data(page, "tab");
+    return tab && !tab->closing && G_OBJECT(tab->quick_window) == editor ? tab : NULL;
+}
+static void quick_io_done(GObject *source, GAsyncResult *result, gpointer data)
+{
+    (void)source;
+    QuickFileRequest *request = data;
+    g_autoptr(GError) error = NULL;
+    g_autoptr(GBytes) bytes = NULL;
+    gboolean ok = request->exporting ? tio_quick_preset_write_finish(result, &error) :
+        (bytes = tio_quick_preset_read_finish(result, &error)) != NULL;
+    Tab *tab = quick_request_tab(request);
+    if (tab) {
+        TioSessionConfig config;
+        tio_session_config_init(&config);
+        if (ok && !request->exporting) {
+            gsize length = 0;
+            const char *contents = g_bytes_get_data(bytes, &length);
+            ok = tio_quick_presets_decode(&config, contents ? contents : "", length, &error);
+            if (ok) {
+                for (guint i = 0; i < 4; i++) {
+                    tio_native_console_text(tab->quick_label[i], config.quick_labels[i]);
+                    tio_native_console_text(tab->quick_text[i], config.quick_payloads[i]);
+                    gtk_drop_down_set_selected(tab->quick_mode[i], config.quick_modes[i]);
+                    gtk_drop_down_set_selected(tab->quick_ending[i], config.quick_endings[i]);
+                    gtk_drop_down_set_selected(tab->quick_crc[i], config.quick_crcs[i]);
+                    gtk_spin_button_set_value(tab->quick_delay[i], config.quick_delays[i]);
+                }
             }
         }
+        gtk_label_set_text(tab->quick_status, ok ? (request->exporting ?
+            _("Button group exported") : _("Button group loaded; Save to apply")) :
+            (error ? error->message : _("Operation failed")));
+        tio_session_config_clear(&config);
+        tio_quick_request_cancel(G_OBJECT(tab->quick_window));
     }
-    gtk_label_set_text(tab->quick_status, error ? error->message : exporting ? _("Button group exported") : _("Button group loaded; Save to apply"));
+    quick_request_free(request);
+}
+static void quick_file_done(GObject *source, GAsyncResult *result, gpointer data)
+{
+    QuickFileRequest *request = data;
+    g_autoptr(GError) error = NULL;
+    g_autoptr(GFile) file = request->exporting ?
+        gtk_file_dialog_save_finish(GTK_FILE_DIALOG(source), result, &error) :
+        gtk_file_dialog_open_finish(GTK_FILE_DIALOG(source), result, &error);
+    Tab *tab = quick_request_tab(request);
+    if (!tab || !file) {
+        if (tab) {
+            /* Dismissal is not a successful operation. Keep the editor usable. */
+            gtk_label_set_text(tab->quick_status, error ? error->message : _("Operation failed"));
+            tio_quick_request_cancel(G_OBJECT(tab->quick_window));
+        }
+        quick_request_free(request);
+        return;
+    }
+    if (!request->exporting) {
+        tio_quick_preset_read_async(file, request->cancel, quick_io_done, request);
+        return;
+    }
+    TioSessionConfig config;
+    tio_session_config_init(&config);
+    for (guint i = 0; i < 4; i++) {
+        tio_native_console_replace(&config.quick_labels[i], tio_native_console_entry(tab->quick_label[i]));
+        tio_native_console_replace(&config.quick_payloads[i], tio_native_console_entry(tab->quick_text[i]));
+        config.quick_modes[i] = tio_native_console_choice(tab->quick_mode[i]);
+        config.quick_endings[i] = tio_native_console_choice(tab->quick_ending[i]);
+        config.quick_crcs[i] = tio_native_console_choice(tab->quick_crc[i]);
+        config.quick_delays[i] = gtk_spin_button_get_value_as_int(tab->quick_delay[i]);
+    }
+    gsize length = 0;
+    gchar *encoded = tio_quick_presets_encode(&config, &length);
+    g_autoptr(GBytes) bytes = g_bytes_new_take(encoded, length);
     tio_session_config_clear(&config);
+    tio_quick_preset_write_async(file, bytes, request->cancel, quick_io_done, request);
+}
+static void quick_editor_visible(GObject *editor, GParamSpec *spec, gpointer data)
+{
+    (void)spec; (void)data;
+    if (!gtk_widget_get_visible(GTK_WIDGET(editor))) tio_quick_request_cancel(editor);
+}
+static gboolean quick_editor_close(GtkWindow *editor, gpointer data)
+{
+    (void)data;
+    tio_quick_request_cancel(G_OBJECT(editor));
+    return FALSE;
 }
 static void quick_file(Tab *tab, gboolean exporting)
 {
-    g_autoptr(GtkFileDialog) dialog = gtk_file_dialog_new(); g_object_set_data(G_OBJECT(dialog), "exporting", GINT_TO_POINTER(exporting));
-    if (exporting) { gtk_file_dialog_set_initial_name(dialog, "quick-buttons.ini"); gtk_file_dialog_save(dialog, tab->quick_window, NULL, quick_file_done, g_object_ref(tab->page)); }
-    else gtk_file_dialog_open(dialog, tab->quick_window, NULL, quick_file_done, g_object_ref(tab->page));
+    GObject *editor = G_OBJECT(tab->quick_window);
+    if (!g_object_get_data(editor, "tio-quick-preset-watch")) {
+        g_signal_connect(editor, "notify::visible", G_CALLBACK(quick_editor_visible), NULL);
+        g_signal_connect(editor, "close-request", G_CALLBACK(quick_editor_close), NULL);
+        g_object_set_data(editor, "tio-quick-preset-watch", GINT_TO_POINTER(1));
+    }
+    QuickFileRequest *request = g_new0(QuickFileRequest, 1);
+    g_weak_ref_init(&request->page, tab->page);
+    g_weak_ref_init(&request->editor, editor);
+    request->cancel = tio_quick_request_begin(editor);
+    request->exporting = exporting;
+    gtk_label_set_text(tab->quick_status, "");
+    g_autoptr(GtkFileDialog) dialog = gtk_file_dialog_new();
+    if (exporting) {
+        gtk_file_dialog_set_initial_name(dialog, "quick-buttons.ini");
+        gtk_file_dialog_save(dialog, tab->quick_window, request->cancel, quick_file_done, request);
+    } else gtk_file_dialog_open(dialog, tab->quick_window, request->cancel, quick_file_done, request);
 }
 void tio_native_console_quick_import(GtkButton *b, gpointer data) { (void)b; quick_file(data, FALSE); }
 void tio_native_console_quick_export(GtkButton *b, gpointer data) { (void)b; quick_file(data, TRUE); }
@@ -135,6 +226,7 @@ void tio_native_console_quick_edit_save(GtkButton *button_, gpointer data)
 void tio_native_console_quick_edit(GtkButton *button_, gpointer data)
 {
     (void)button_; Tab *tab = data;
+    tio_quick_request_cancel(G_OBJECT(tab->quick_window));
     for (guint i = 0; i < 4; i++) {
         tio_native_console_text(tab->quick_text[i], tab->config.quick_payloads[i]);
         gtk_drop_down_set_selected(tab->quick_mode[i], tab->config.quick_modes[i]);
