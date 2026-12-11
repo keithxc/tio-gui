@@ -1,12 +1,15 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "sequence.h"
+#include "sequence_ui_behavior.h"
 #include <string.h>
 typedef struct { GByteArray *bytes; guint writes; gboolean busy, fail; gint64 last; } Sink;
-static TioSequenceSendResult send_step(const GByteArray *bytes, gpointer data)
+static TioSequenceSendResult send_step(TioSequenceOperation operation, const GByteArray *bytes, gpointer data)
 {
     Sink *sink = data;
     if (sink->fail) return TIO_SEQUENCE_ERROR;
     if (sink->busy) return TIO_SEQUENCE_WAIT;
+    if (operation == TIO_SEQUENCE_PROBE) { g_assert_null(bytes); return TIO_SEQUENCE_ACCEPT; }
+    g_assert_nonnull(bytes);
     if (bytes->len) {
         g_byte_array_append(sink->bytes, bytes->data, bytes->len);
         sink->writes++;
@@ -100,10 +103,67 @@ static void serialization(void)
     tio_sequence_free(sequence);
     tio_sequence_free(restored);
 }
+
+static void maximum_steps_roundtrip(void)
+{
+    TioSequence *sequence = tio_sequence_new("Maximum supported steps");
+    for (guint i = 0; i < 256; ++i) tio_sequence_add(sequence, "AT", 0, 0, 0, 0);
+    gsize length;
+    g_autofree gchar *encoded = tio_sequence_encode(sequence, &length);
+    g_assert_nonnull(encoded);
+    TioSequence *decoded = tio_sequence_decode(encoded, length, NULL);
+    g_assert_nonnull(decoded);
+    g_assert_cmpuint(decoded->steps->len, ==, 256);
+    tio_sequence_free(decoded);
+    tio_sequence_free(sequence);
+    g_autoptr(GString) lines = g_string_new("[sequence]\nversion=1\nname=X\ncount=1\n");
+    for (guint i = 0; i < 2048; ++i) g_string_append(lines, "# ordinary comment\n");
+    g_assert_null(tio_sequence_decode(lines->str, lines->len, NULL));
+}
+
+static void selection_snapshot(void)
+{
+    g_autoptr(GPtrArray) saved = g_ptr_array_new_with_free_func(g_free);
+    g_ptr_array_add(saved, g_strdup("A"));
+    g_ptr_array_add(saved, g_strdup("B"));
+    g_autoptr(GPtrArray) snapshot = tio_sequence_snapshot(saved);
+    g_ptr_array_remove_index(saved, 0);
+    g_assert_cmpuint(tio_sequence_resolve(saved, g_ptr_array_index(snapshot, 0)), ==, G_MAXUINT);
+    g_assert_cmpuint(tio_sequence_resolve(saved, g_ptr_array_index(snapshot, 1)), ==, 0);
+    g_ptr_array_add(saved, g_strdup("B"));
+    g_assert_cmpuint(tio_sequence_resolve(saved, "B"), ==, G_MAXUINT);
+}
+
+typedef struct { TioSequenceRunner *runner; guint calls; } ClosingSink;
+static TioSequenceSendResult closing_send(TioSequenceOperation operation, const GByteArray *bytes, gpointer data)
+{
+    ClosingSink *sink = data;
+    if (operation == TIO_SEQUENCE_PROBE) return TIO_SEQUENCE_ACCEPT;
+    g_assert_nonnull(bytes);
+    ++sink->calls;
+    g_clear_pointer(&sink->runner, tio_sequence_runner_free);
+    return TIO_SEQUENCE_ACCEPT;
+}
+static void callback_lifecycle(void)
+{
+    TioSequence *sequence = tio_sequence_new("Close after send");
+    tio_sequence_add(sequence, "AT", 0, 0, 0, 0);
+    ClosingSink sink = {0};
+    sink.runner = tio_sequence_runner_new(sequence, FALSE, closing_send, &sink, NULL);
+    pump(100);
+    g_assert_null(sink.runner);
+    g_assert_cmpuint(sink.calls, ==, 1);
+    g_assert_null(tio_sequence_runner_new(sequence, FALSE, NULL, NULL, NULL));
+    tio_sequence_free(sequence);
+}
+
 int main(int argc, char **argv)
 {
     g_test_init(&argc, &argv, NULL);
     g_test_add_func("/sequence/lifecycle", lifecycle);
     g_test_add_func("/sequence/serialization", serialization);
+    g_test_add_func("/sequence/maximum-steps", maximum_steps_roundtrip);
+    g_test_add_func("/sequence/selection-snapshot", selection_snapshot);
+    g_test_add_func("/sequence/callback-lifecycle", callback_lifecycle);
     return g_test_run();
 }

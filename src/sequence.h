@@ -14,9 +14,11 @@ typedef struct {
 
 typedef struct _TioSequenceRunner TioSequenceRunner;
 /* WAIT leaves the current step pending. ACCEPT means the transport owns a copy.
- * The transport must report WAIT for the next step until its prior write ends. */
+ * PROBE is read-only, receives NULL bytes, and MUST NOT enqueue a write.
+ * The transport must report WAIT until its prior write ends. */
 typedef enum { TIO_SEQUENCE_WAIT, TIO_SEQUENCE_ACCEPT, TIO_SEQUENCE_ERROR } TioSequenceSendResult;
-typedef TioSequenceSendResult (*TioSequenceSend)(const GByteArray *, gpointer);
+typedef enum { TIO_SEQUENCE_PROBE, TIO_SEQUENCE_WRITE } TioSequenceOperation;
+typedef TioSequenceSendResult (*TioSequenceSend)(TioSequenceOperation, const GByteArray *, gpointer);
 
 TioSequence *tio_sequence_new(const char *name);
 void tio_sequence_free(TioSequence *sequence);
@@ -33,3 +35,5 @@ void tio_sequence_runner_pause(TioSequenceRunner *runner, gboolean paused);
 gboolean tio_sequence_runner_active(const TioSequenceRunner *runner);
 gboolean tio_sequence_runner_failed(const TioSequenceRunner *runner);
 guint tio_sequence_runner_step(const TioSequenceRunner *runner);
+
+gboolean tio_sequence_runner_paused(const TioSequenceRunner *runner);

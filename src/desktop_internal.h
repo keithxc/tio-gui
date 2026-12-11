@@ -119,7 +119,7 @@ void on_highlight_selection_changed(GObject *buffer, GParamSpec *pspec, gpointer
 gboolean on_log_return_pressed(GtkEventControllerKey *controller, guint keyval, guint keycode, GdkModifierType state, gpointer user_data);
 gboolean on_highlight_key_pressed(GtkEventControllerKey *controller, guint keyval, guint keycode, GdkModifierType state, gpointer user_data);
 void on_highlight_key_released(GtkEventControllerKey *controller, guint keyval, guint keycode, GdkModifierType state, gpointer user_data);
-TioSequenceSendResult sequence_send(const GByteArray *bytes, gpointer data);
+TioSequenceSendResult sequence_send(TioSequenceOperation op, const GByteArray *bytes, gpointer data);
 GtkWidget *sequence_button(SequenceEditor *editor, const char *label, const char *action);
 void on_analyzer_clicked(GtkButton *button, gpointer data);
 void on_sequences_clicked(GtkButton *button, gpointer data);

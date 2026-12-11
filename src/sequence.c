@@ -1,6 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "sequence.h"
 #include "payload.h"
+#include <string.h>
+#define SEQUENCE_BYTES (20 * 1024 * 1024)
+#define SEQUENCE_LINES 2048
 
 static void step_free(gpointer data)
 {
@@ -58,6 +61,8 @@ gboolean tio_sequence_validate(const TioSequence *sequence, GError **error)
 
 gchar *tio_sequence_encode(const TioSequence *sequence, gsize *length)
 {
+    if (length) *length = 0;
+    if (!tio_sequence_validate(sequence, NULL)) return NULL;
     g_autoptr(GKeyFile) file = g_key_file_new();
     g_key_file_set_integer(file, "sequence", "version", 1);
     g_key_file_set_string(file, "sequence", "name", sequence->name);
@@ -71,13 +76,20 @@ gchar *tio_sequence_encode(const TioSequence *sequence, gsize *length)
         g_key_file_set_integer(file, group, "crc", (gint)step->crc);
         g_key_file_set_integer(file, group, "delay", (gint)step->delay_ms);
     }
-    return g_key_file_to_data(file, length, NULL);
+    gsize size = 0;
+    gchar *text = g_key_file_to_data(file, &size, NULL);
+    if (size > SEQUENCE_BYTES) { g_free(text); return NULL; }
+    if (length) *length = size;
+    return text;
 }
 
 TioSequence *tio_sequence_decode(const char *text, gsize length, GError **error)
 {
-    if (length > 20 * 1024 * 1024) {
-        g_set_error_literal(error, G_OPTION_ERROR, G_OPTION_ERROR_BAD_VALUE, "Sequence exceeds 20 MiB");
+    guint lines = 1;
+    if (text && length <= SEQUENCE_BYTES)
+        for (gsize i = 0; i < length; ++i) if (text[i] == '\n') ++lines;
+    if (!text || length > SEQUENCE_BYTES || lines > SEQUENCE_LINES || memchr(text, 0, length)) {
+        g_set_error_literal(error, G_OPTION_ERROR, G_OPTION_ERROR_BAD_VALUE, "Sequence exceeds byte or structural limits");
         return NULL;
     }
     g_autoptr(GKeyFile) file = g_key_file_new();
@@ -124,18 +136,29 @@ struct _TioSequenceRunner {
     GArray *delays;
     TioSequenceSend send;
     gpointer data;
-    guint timer, step, last_delay;
+    guint refs, timer, step, last_delay;
+    gboolean cancelled;
     gint64 due, remaining;
     gboolean paused, loop, failed, finishing, awaiting;
 };
 
-static gboolean tick(gpointer data)
+static void runner_unref(gpointer data)
 {
     TioSequenceRunner *runner = data;
+    if (--runner->refs) return;
+    g_ptr_array_unref(runner->payloads);
+    g_array_unref(runner->delays);
+    g_free(runner);
+}
+
+static gboolean dispatch(TioSequenceRunner *runner)
+{
+    if (runner->cancelled) return G_SOURCE_REMOVE;
     if (runner->paused || g_get_monotonic_time() < runner->due) return G_SOURCE_CONTINUE;
-    /* An empty transport probe waits for completion of the last accepted write. */
-    GByteArray probe = {0};
-    TioSequenceSendResult ready = runner->send(&probe, runner->data);
+    /* NULL is an explicit, read-only readiness operation. */
+    TioSequenceSendResult ready = runner->send(TIO_SEQUENCE_PROBE, NULL, runner->data);
+    if (runner->cancelled) return G_SOURCE_REMOVE;
+    if (runner->paused) return G_SOURCE_CONTINUE;
     if (ready == TIO_SEQUENCE_WAIT) return G_SOURCE_CONTINUE;
     if (ready == TIO_SEQUENCE_ERROR) goto failed;
     if (runner->awaiting) {
@@ -149,7 +172,8 @@ static gboolean tick(gpointer data)
         runner->finishing = FALSE;
     }
     GByteArray *payload = g_ptr_array_index(runner->payloads, runner->step);
-    TioSequenceSendResult result = runner->send(payload, runner->data);
+    TioSequenceSendResult result = runner->send(TIO_SEQUENCE_WRITE, payload, runner->data);
+    if (runner->cancelled) return G_SOURCE_REMOVE;
     if (result == TIO_SEQUENCE_WAIT) return G_SOURCE_CONTINUE;
     if (result == TIO_SEQUENCE_ERROR) goto failed;
     runner->last_delay = g_array_index(runner->delays, guint, runner->step);
@@ -163,11 +187,25 @@ failed:
     return G_SOURCE_REMOVE;
 }
 
+static gboolean tick(gpointer data)
+{
+    TioSequenceRunner *runner = data;
+    ++runner->refs;
+    gboolean keep = dispatch(runner);
+    runner_unref(runner);
+    return keep;
+}
+
 TioSequenceRunner *tio_sequence_runner_new(const TioSequence *sequence, gboolean loop,
                                          TioSequenceSend send, gpointer data, GError **error)
 {
+    if (!send) {
+        g_set_error_literal(error, G_OPTION_ERROR, G_OPTION_ERROR_BAD_VALUE, "A send callback is required");
+        return NULL;
+    }
     if (!tio_sequence_validate(sequence, error)) return NULL;
     TioSequenceRunner *runner = g_new0(TioSequenceRunner, 1);
+    runner->refs = 1;
     runner->payloads = g_ptr_array_new_with_free_func((GDestroyNotify)g_byte_array_unref);
     runner->delays = g_array_new(FALSE, FALSE, sizeof(guint));
     runner->send = send;
@@ -186,10 +224,10 @@ TioSequenceRunner *tio_sequence_runner_new(const TioSequence *sequence, gboolean
 void tio_sequence_runner_free(TioSequenceRunner *runner)
 {
     if (!runner) return;
+    runner->cancelled = TRUE;
     if (runner->timer) g_source_remove(runner->timer);
-    g_ptr_array_unref(runner->payloads);
-    g_array_unref(runner->delays);
-    g_free(runner);
+    runner->timer = 0;
+    runner_unref(runner);
 }
 
 void tio_sequence_runner_pause(TioSequenceRunner *runner, gboolean paused)
@@ -203,3 +241,5 @@ void tio_sequence_runner_pause(TioSequenceRunner *runner, gboolean paused)
 gboolean tio_sequence_runner_active(const TioSequenceRunner *runner) { return runner && runner->timer; }
 gboolean tio_sequence_runner_failed(const TioSequenceRunner *runner) { return runner && runner->failed; }
 guint tio_sequence_runner_step(const TioSequenceRunner *runner) { return runner ? runner->step : 0; }
+
+gboolean tio_sequence_runner_paused(const TioSequenceRunner *runner) { return runner && runner->paused; }

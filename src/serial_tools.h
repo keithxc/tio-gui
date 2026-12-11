@@ -16,7 +16,7 @@ void tio_native_console_quick_import(GtkButton *b, gpointer data);
 void tio_native_console_quick_insert(GtkButton *b, gpointer data);
 void tio_native_console_quick_option(GObject *object, GParamSpec *spec, gpointer data);
 gboolean tio_native_console_quick_validate(Tab *tab);
-TioSequenceSendResult tio_native_console_sequence_send(const GByteArray *payload, gpointer data);
+TioSequenceSendResult tio_native_console_sequence_send(TioSequenceOperation operation, const GByteArray *payload, gpointer data);
 void tio_native_console_setup_history(Tab *tab, GtkMenuButton *menu);
 gboolean tio_native_console_start_capture(Tab *tab, const char *path, GError **error);
 GtkWidget *tio_native_console_tool_hint(GtkWidget *box, const char *message);

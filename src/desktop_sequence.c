@@ -2,12 +2,14 @@
 #define _POSIX_C_SOURCE 200809L
 #include "desktop_internal.h"
 
-TioSequenceSendResult sequence_send(const GByteArray *bytes, gpointer data)
+TioSequenceSendResult sequence_send(TioSequenceOperation op, const GByteArray *bytes, gpointer data)
 {
     TioTab *tab = data;
     if (tab->child_pid <= 0 || !tab->raw || tab->raw->send_failed ||
         (tab->connection_checked && !tab->observed_connected)) return TIO_SEQUENCE_ERROR;
     if (tab->raw->sending) return TIO_SEQUENCE_WAIT;
+    if (op == TIO_SEQUENCE_PROBE) return TIO_SEQUENCE_ACCEPT;
+    if (op != TIO_SEQUENCE_WRITE || !bytes) return TIO_SEQUENCE_ERROR;
     if (!bytes->len) return TIO_SEQUENCE_ACCEPT;
     return send_payload(tab, bytes) ? TIO_SEQUENCE_ACCEPT : TIO_SEQUENCE_ERROR;
 }
