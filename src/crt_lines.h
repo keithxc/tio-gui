@@ -16,5 +16,3 @@ GtkWidget *tio_crt_lines_new(GtkWidget *host, const TioCrtLinesAdapter *adapter)
 void tio_crt_lines_refresh(GtkWidget *controls);
 /* Ctrl+Shift+F7/F8/F9: DTR, RTS, Break. */
 void tio_crt_lines_keys(GtkWidget *view, GtkWidget *controls);
-/* Parse a complete response to tio Ctrl-T L, never a partial/synthetic state. */
-gboolean tio_crt_lines_parse_tio(const char *text, guint *high);

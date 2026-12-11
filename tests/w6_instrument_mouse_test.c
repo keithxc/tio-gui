@@ -244,18 +244,6 @@ static void hardware_keys(void)
     g_assert_cmpuint(line_calls, ==, 3); /* controller/row outlive closed host */
     g_object_unref(row); g_object_unref(view);
 }
-static void tio_readback(void)
-{
-    guint high = 99;
-    const char *valid = "[12:01] Line states:\n[12:01]  DTR: HIGH\n[12:01]  RTS: LOW\n[12:01]  CTS: HIGH\n[12:01]  DSR: LOW\n[12:01]  DCD: HIGH\n[12:01]  RI : LOW\n";
-    g_assert_true(tio_crt_lines_parse_tio(valid, &high)); g_assert_cmpuint(high, ==, 21);
-    g_assert_false(tio_crt_lines_parse_tio("Line states:\n DTR: HIGH\n", &high));
-    g_assert_false(tio_crt_lines_parse_tio("Could not get line state (unsupported)", &high));
-    g_autofree gchar *partial = g_strconcat(valid, "Line states:\n DTR: LOW\n", NULL);
-    g_assert_false(tio_crt_lines_parse_tio(partial, &high));
-    g_autofree gchar *invalid = g_strdup(valid); *strstr(invalid, "LOW") = 'X';
-    g_assert_false(tio_crt_lines_parse_tio(invalid, &high));
-}
 int main(int argc, char **argv)
 {
     g_test_init(&argc, &argv, NULL);
@@ -267,7 +255,6 @@ int main(int argc, char **argv)
     g_test_add_func("/w6/instrument/vte-selection-signals", vte_selection_changes);
     g_test_add_func("/w6/instrument/exact-menu-and-shift", exact_menu);
     g_test_add_func("/w6/instrument/snippet-safe-files", snippet_files);
-    g_test_add_func("/w6/instrument/tio-readback-parser", tio_readback);
     g_test_add_func("/w6/instrument/hardware-keys-and-lifetime", hardware_keys);
     int result = g_test_run(); g_free(copied); return result;
 }
