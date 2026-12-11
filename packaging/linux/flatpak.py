@@ -3,6 +3,10 @@
 import sys as _host_sys
 if _host_sys.platform == 'darwin':
     raise SystemExit('Run Linux x86_64 packaging on pk4.')
+import sys
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parents[1]))
+from package_safety import copy_tree, directory
 import argparse
 from pathlib import Path
 import shutil
@@ -14,19 +18,21 @@ parser.add_argument('appdir', type=Path)
 parser.add_argument('output', type=Path)
 parser.add_argument('version')
 args = parser.parse_args()
-output = args.output.resolve()
+output = directory(args.output)
 stage = output / 'flatpak-stage'
-if stage.exists():
+try:
+    stage.mkdir()
+except FileExistsError:
     raise SystemExit('Choose a fresh output directory; Flatpak stage already exists.')
 files = stage / 'files'
-shutil.copytree(args.appdir, files / 'opt/tio-gui')
+copy_tree(args.appdir, files / 'opt/tio-gui', preserve=True)
 (files / 'bin').mkdir()
 (files / 'bin/tio-gui').write_text('#!/bin/sh\nexec /app/opt/tio-gui/AppRun "$@"\n')
 (files / 'bin/tio-gui').chmod(0o755)
 for directory in ['applications', 'metainfo']:
-    shutil.copytree(args.appdir / 'usr/share' / directory, files / 'share' / directory)
-shutil.copytree(args.appdir / 'usr/share/icons/hicolor', files / 'share/icons/hicolor',
-                ignore=shutil.ignore_patterns('index.theme', 'icon-theme.cache'))
+    copy_tree(args.appdir / 'usr/share' / directory, files / 'share' / directory, preserve=True)
+copy_tree(args.appdir / 'usr/share/icons/hicolor', files / 'share/icons/hicolor',
+                preserve=True, ignore=shutil.ignore_patterns('index.theme', 'icon-theme.cache'))
 (stage / 'metadata').write_text(f'''[Application]
 name={APP_ID}
 runtime=org.freedesktop.Platform/x86_64/25.08

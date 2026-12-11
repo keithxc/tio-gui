@@ -85,12 +85,12 @@ pipeline. It records dependency checksums and recursively bundles DLL imports.
 `tests/windows_package_smoke.py` checks installation, relocation, font resources,
 software tests, application startup, normal shutdown and uninstall under Wine.
 
-The pipeline currently uses the older **MINGW64/MSVCRT** runtime. MSYS2
-[deprecated MINGW64 in March 2026](https://www.msys2.org/docs/environments/).
-The native CI uses the recommended **UCRT64** environment. Before migrating the
-installer, move its compiler runtime, downloaded dependency repository and DLL
-staging together; do not combine UCRT64 libraries with the old MINGW64 build.
-Re-run installer/relocation tests and real Windows acceptance after migration.
+The cross-compiler and downloaded GTK dependencies both target UCRT64.
+When refreshing the sysroot, set `TIO_MINGW_DB_SHA256` to the digest of
+the MSYS2 UCRT64 repository database from trusted build configuration.
+The fetcher verifies the database, including a cached copy, before it
+uses the package checksums. An already prepared sysroot can be used for
+incremental cross-builds without contacting the repository.
 
 ### Development checks on 2026-10-03
 

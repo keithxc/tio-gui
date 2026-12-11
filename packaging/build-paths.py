@@ -35,7 +35,7 @@ def resolver():
     canonical = account_home() / 'mygit/tools/build-paths.py'
     if override and is_mm4() and Path(override).resolve() != canonical.resolve():
         raise ValueError('mm4 cannot override the shared build-path resolver')
-    candidates = [canonical] if is_mm4() else [REPO.parent / 'tools/build-paths.py', canonical]
+    candidates = [canonical]
     if override and not is_mm4():
         candidates.insert(0, Path(override))
     for candidate in candidates:
@@ -86,12 +86,19 @@ def paths(target=None, task=None):
     # resolver. Keep child tests in that task even without TIO_BUILD_TASK.
     inherited_task = Path(os.environ.get('MYGIT_TASK_DIR', '')).name
     task = task or os.environ.get('TIO_BUILD_TASK') or inherited_task or 'dev'
+    def component(value):
+        if not value or value in ('.', '..') or '/' in value or '\\' in value or '\x00' in value:
+            raise ValueError('Expected one nonempty path component')
+    component(task)
+    if target is not None:
+        component(target)
     shared = resolver()
     if shared:
         values = json.loads(subprocess.check_output(command(shared, task, target) + ['--json'], text=True))
         return {k: structural(v) for k, v in values.items()}
     # Standalone/CI checkouts keep a portable local cache; no mm4 fallback.
     target = target or (platform.system().lower() + '-' + platform.machine())
+    component(target)
     root = FALLBACK_CACHE / PROJECT
     root = root / str(zlib.crc32(os.fsencode(REPO))) / task / target
     return {**{k: structural(root / k) for k in PURPOSES}, 'root': structural(root)}

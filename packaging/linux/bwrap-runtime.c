@@ -17,6 +17,8 @@ int main(int argc, char **argv)
     }
     char *program = NULL;
     if (asprintf(&program, "%s/usr/bin/bwrap-real", root) < 0) return 2;
+    char *runtime = NULL;
+    if (asprintf(&runtime, "%s/usr", root) < 0) return 2;
     char **args = calloc((size_t)argc + 8, sizeof(char *));
     if (!args) return 2;
     args[0] = program;
@@ -24,8 +26,8 @@ int main(int argc, char **argv)
     for (int i = 1; i < argc; ++i) {
         if (!inserted && strcmp(argv[i], "--seccomp") == 0) {
             args[index++] = "--ro-bind";
-            args[index++] = (char *)root;
-            args[index++] = (char *)root;
+            args[index++] = runtime;
+            args[index++] = runtime;
             /* The launcher's CA discovery must not emit diagnostics into a
                plugin's combined output. Bind only the public host trust
                bundle, not /etc or user data; networking remains denied. */

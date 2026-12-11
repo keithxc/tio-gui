@@ -4,7 +4,6 @@
 Run inside a shell providing MinGW gcc/objdump, CMake, pkg-config, NSIS and
 glib-compile-schemas, after fetch-mingw.py. No Windows emulation is needed.
 """
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -12,11 +11,12 @@ import shutil
 import subprocess
 import struct
 import sys
-import urllib.request
 import importlib.util
+import tempfile
+sys.dont_write_bytecode = True
+from package_safety import atomic_bytes, directory, lock, verified_asset
 
 repo = Path(__file__).resolve().parents[1]
-sys.dont_write_bytecode = True
 path_spec = importlib.util.spec_from_file_location("tio_paths", repo / "packaging/build-paths.py")
 path_api = importlib.util.module_from_spec(path_spec)
 path_spec.loader.exec_module(path_api)
@@ -26,8 +26,16 @@ sysroot = Path(sys.argv[1]).resolve()
 build = path_api.validate(Path(sys.argv[2]))
 output = path_api.validate(Path(sys.argv[3]))
 path_api.environment()
-build.mkdir(parents=True, exist_ok=True)
-output.mkdir(parents=True, exist_ok=True)
+directory(build)
+directory(output)
+# Hold the shared CMake tree for the complete build/package operation.
+build_lock = lock(build / '.build.lock')
+build_lock.__enter__()
+import atexit
+atexit.register(lambda: build_lock.__exit__(None, None, None))
+private_run = tempfile.TemporaryDirectory(prefix='windows-package-', dir=build)
+atexit.register(private_run.cleanup)
+private = Path(private_run.name)
 prefix = sysroot / ("ucrt64" if (sysroot / "ucrt64").exists() else "mingw64")
 icon_images = [(size, (repo / f"data/icons/hicolor/{size}x{size}/apps/io.github.keithxc.tio_gui.png").read_bytes()) for size in (16, 32, 48, 64, 128, 256)]
 offset = 6 + 16 * len(icon_images)
@@ -36,22 +44,21 @@ for size, data in icon_images:
     icon += struct.pack("<BBBBHHII", size % 256, size % 256, 0, 0, 1, 32, len(data), offset)
     offset += len(data)
 icon += b"".join(data for _, data in icon_images)
-(build / "tio-gui.ico").write_bytes(icon)
-(build / "icon.rc").write_text('1 ICON "' + (build / "tio-gui.ico").as_posix() + '"\n')
+atomic_bytes(build / "tio-gui.ico", icon)
+atomic_bytes(build / "icon.rc", ('1 ICON "' + (build / "tio-gui.ico").as_posix() + '"\n').encode())
 environment = dict(os.environ, PKG_CONFIG_SYSROOT_DIR=str(sysroot),
                    PKG_CONFIG_LIBDIR=str(prefix / "lib/pkgconfig"), PKG_CONFIG_PATH="")
 toolchain = build / "toolchain.cmake"
-toolchain.write_text('set(CMAKE_SYSTEM_NAME Windows)\n'
+atomic_bytes(toolchain, ('set(CMAKE_SYSTEM_NAME Windows)\n'
                      'set(CMAKE_C_COMPILER x86_64-w64-mingw32-gcc)\n'
-                     'set(CMAKE_RC_COMPILER x86_64-w64-mingw32-windres)\n')
+                     'set(CMAKE_RC_COMPILER x86_64-w64-mingw32-windres)\n').encode())
 subprocess.run(["cmake", "-S", str(repo), "-B", str(build), "-G", "Ninja",
                 "-DTIO_GUI_SERIAL_ONLY=ON", "-DCMAKE_BUILD_TYPE=Release",
                 "-DTIO_GUI_WINDOWS_ICON_RC=" + str(build / "icon.rc"),
                 "-DCMAKE_EXE_LINKER_FLAGS=" + os.environ.get("TIO_WINDOWS_LDFLAGS", ""),
                 "-DCMAKE_TOOLCHAIN_FILE=" + str(toolchain)], env=environment, check=True)
 subprocess.run(["cmake", "--build", str(build)], env=environment, check=True)
-stage = build / "stage"
-if stage.exists(): shutil.rmtree(stage)
+stage = private / "stage"
 (stage / "bin").mkdir(parents=True)
 shutil.copy2(build / "tio-gui.exe", stage / "bin/tio-gui.exe")
 pending = [stage / "bin/tio-gui.exe"]
@@ -108,17 +115,10 @@ font_assets = [
 ]
 for name, url_path, digest, relative in font_assets:
     source = font_cache / name
-    if not source.exists():
-        with urllib.request.urlopen(font_base + url_path, timeout=60) as response:
-            data = response.read()
-        if hashlib.sha256(data).hexdigest() != digest:
-            raise SystemExit("Font download checksum mismatch: " + name)
-        source.write_bytes(data)
-    if hashlib.sha256(source.read_bytes()).hexdigest() != digest:
-        raise SystemExit("Cached font checksum mismatch: " + name)
+    data = verified_asset(font_base + url_path, source, digest, 32 * 1024 * 1024)
     destination = stage / relative
     destination.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(source, destination)
+    destination.write_bytes(data)
 (stage / "FONT-DEPENDENCIES.json").write_text(json.dumps([
     {"file": name, "url": font_base + url_path, "sha256": digest}
     for name, url_path, digest, _ in font_assets], indent=2) + "\n")
@@ -126,14 +126,14 @@ shutil.copy2(repo / "LICENSE", stage / "LICENSE.txt")
 shutil.copy2(repo / "docs/serial-portable.md", stage / "README.txt")
 shutil.copy2(sysroot / "manifest.json", stage / "BUILD-DEPENDENCIES.json")
 version = (repo / "VERSION").read_text().strip()
-installer = output / f"tio-gui-{version}-windows-x86_64-setup.exe"
+installer = private / f"tio-gui-{version}-windows-x86_64-setup.exe"
 
 
 def nsis(value):
     return str(value).replace("$", "$$").replace('"', '$\\"')
 
 
-script = build / "installer.nsi"
+script = private / "installer.nsi"
 lines = [
     'Unicode true', '!include "MUI2.nsh"', 'Name "tio-gui Serial"',
     'OutFile "' + nsis(installer) + '"',
@@ -161,6 +161,16 @@ for path in sorted((p for p in stage.rglob("*") if p.is_dir()), key=lambda p: le
 lines.extend(['Delete "$INSTDIR\\Uninstall.exe"', 'RMDir "$INSTDIR"', 'SectionEnd'])
 script.write_text("\n".join(lines) + "\n")
 subprocess.run(["makensis", "-V2", str(script)], check=True)
-portable_zip = Path(shutil.make_archive(str(output / f"tio-gui-{version}-windows-x86_64-portable"), "zip", root_dir=stage))
-print(installer)
-print(portable_zip)
+portable_zip = Path(shutil.make_archive(str(private / f"tio-gui-{version}-windows-x86_64-portable"), "zip", root_dir=stage))
+with lock(output / '.windows-publish.lock'):
+    for artifact in (installer, portable_zip):
+        # Output may be on a different filesystem; publish verified local bytes.
+        fd, temporary = tempfile.mkstemp(prefix='.publish-', dir=output)
+        try:
+            with os.fdopen(fd, 'wb') as stream, artifact.open('rb') as source:
+                shutil.copyfileobj(source, stream)
+            os.replace(temporary, output / artifact.name)
+        finally:
+            if os.path.exists(temporary): os.unlink(temporary)
+print(output / installer.name)
+print(output / portable_zip.name)

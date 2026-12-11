@@ -5,7 +5,9 @@ import importlib.util
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 sys.dont_write_bytecode = True
+from package_safety import directory, lock
 spec = importlib.util.spec_from_file_location('build_paths', Path(__file__).with_name('build-paths.py'))
 api = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(api)
@@ -17,8 +19,11 @@ args = parser.parse_args()
 values = api.paths()
 build = api.validate(args.build or values['work'] / 'cmake.noindex', app=sys.platform == 'darwin')
 api.environment(values)
-subprocess.run(['cmake', '-S', str(api.REPO), '-B', str(build), '-DCMAKE_BUILD_TYPE=' + args.configuration], check=True)
-subprocess.run(['cmake', '--build', str(build)], check=True)
-if args.test:
-    values['tests'].mkdir(parents=True, exist_ok=True)
-    subprocess.run(['ctest', '--test-dir', str(build), '--output-on-failure', '--output-log', str(values['tests'] / 'ctest.log')], check=True)
+with lock(build / '.build.lock'):
+    subprocess.run(['cmake', '-S', str(api.REPO), '-B', str(build), '-DCMAKE_BUILD_TYPE=' + args.configuration], check=True)
+    subprocess.run(['cmake', '--build', str(build), '--config', args.configuration], check=True)
+    if args.test:
+        directory(values['tests'])
+        logs = tempfile.mkdtemp(prefix='ctest-', dir=values['tests'])
+        print('CTest logs: ' + logs, flush=True)
+        subprocess.run(['ctest', '--test-dir', str(build), '-C', args.configuration, '--output-on-failure', '--output-log', str(Path(logs) / 'ctest.log')], check=True)

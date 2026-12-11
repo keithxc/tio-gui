@@ -210,10 +210,27 @@ export GDK_PIXBUF_MODULEDIR="$root/usr/lib/gdk-pixbuf/loaders"
 export XDG_DATA_DIRS="$root/usr/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 cache="${XDG_CACHE_HOME:-$HOME/.cache}/tio-gui"
 mkdir -p "$cache"
-export GDK_PIXBUF_MODULE_FILE="$cache/loaders.cache"
-"$root/usr/bin/gdk-pixbuf-query-loaders" >"$GDK_PIXBUF_MODULE_FILE"
+# Include both mount location and the immutable runtime identity.
+identity=$(cat "$root/usr/share/doc/tio-gui/runtime-id")
+key=$(printf '%s\\n' "$root" "$identity" | sha256sum | cut -d ' ' -f 1)
+export GDK_PIXBUF_MODULE_FILE="$cache/loaders-$key.cache"
+if [ ! -f "$GDK_PIXBUF_MODULE_FILE" ]; then
+  temporary=$(mktemp "$cache/.loaders-XXXXXXXX")
+  trap 'rm -f -- "$temporary"' EXIT HUP INT TERM
+  "$root/usr/bin/gdk-pixbuf-query-loaders" >"$temporary"
+  mv -f -- "$temporary" "$GDK_PIXBUF_MODULE_FILE"
+  trap - EXIT HUP INT TERM
+fi
 exec "$root/usr/bin/tio-gui" "$@"
 ''')
+    identity = hashlib.sha256()
+    for path in sorted([root / 'AppRun', notices / 'packages.json', *binaries.iterdir(),
+                        *(prefix / 'lib/gdk-pixbuf/loaders').glob('*')]):
+        if path.is_file():
+            identity.update(str(path.relative_to(root)).encode())
+            with path.open('rb') as stream:
+                identity.update(hashlib.file_digest(stream, 'sha256').digest())
+    (prefix / 'share/doc/tio-gui/runtime-id').write_text(identity.hexdigest() + '\n')
     (root / 'AppRun').chmod(0o755)
     (root / 'README.txt').write_text('tio-gui portable Linux x86_64 package\nRun ./AppRun.\n'
         'Serial access still requires host device permissions. No root/user-group changes are made.\n'
