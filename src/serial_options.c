@@ -66,7 +66,7 @@ void tio_serial_options_append(GPtrArray *arguments, const TioSessionConfig *con
     const char *keys[] = {"--exclude-devices", "--exclude-drivers", "--exclude-tids"};
     const char *values[] = {config->exclude_devices, config->exclude_drivers, config->exclude_tids};
     for (guint i = 0; i < 3; ++i) {
-        if (*values[i]) { g_ptr_array_add(arguments, g_strdup(keys[i])); g_ptr_array_add(arguments, g_strdup(values[i])); }
+        if (values[i] && *values[i]) { g_ptr_array_add(arguments, g_strdup(keys[i])); g_ptr_array_add(arguments, g_strdup(values[i])); }
     }
     if (config->dtr_default || config->rts_default) {
         GString *script = g_string_new("local api = tio or _G; api.set{");

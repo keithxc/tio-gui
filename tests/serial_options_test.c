@@ -32,6 +32,9 @@ static void rs485_config_limits(void)
 {
     TioSessionConfig config;
     tio_session_config_init(&config);
+    g_clear_pointer(&config.exclude_devices, g_free);
+    g_clear_pointer(&config.exclude_drivers, g_free);
+    g_clear_pointer(&config.exclude_tids, g_free);
     config.rs485 = TRUE;
     g_autoptr(GPtrArray) argv = g_ptr_array_new_with_free_func(g_free);
     const char *empty[] = {NULL, ""};
