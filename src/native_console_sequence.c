@@ -1,7 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "native_console_private.h"
 #include "serial_tools.h"
+#include "serial_composer.h"
 
+static gboolean sequence_composer_active(Tab *tab) { return tio_composer_active(tab->page); }
 static gboolean sequence_connected(Tab *tab) { return tab->connected && !tab->bridge; }
 static gboolean sequence_save(Tab *tab, GError **error) { return tio_native_console_save(tab->app, error); }
 static TioSequenceSendResult sequence_send(TioSequenceOperation operation, const GByteArray *payload, gpointer data)

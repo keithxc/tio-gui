@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #define _POSIX_C_SOURCE 200809L
 #include "desktop_internal.h"
+#include "serial_composer.h"
 
 TioSequenceSendResult sequence_send(TioSequenceOperation op, const GByteArray *bytes, gpointer data)
 {
@@ -14,6 +15,7 @@ TioSequenceSendResult sequence_send(TioSequenceOperation op, const GByteArray *b
     return send_payload(tab, bytes) ? TIO_SEQUENCE_ACCEPT : TIO_SEQUENCE_ERROR;
 }
 
+static gboolean sequence_composer_active(TioTab *tab) { return tio_composer_active(tab->content); }
 static gboolean sequence_connected(TioTab *tab) { return tab->raw && tab->child_pid > 0; }
 static gboolean sequence_save(TioTab *tab, GError **error) { return tio_settings_save(&tab->app->settings, error); }
 

@@ -97,7 +97,7 @@ add_library(tio-gui-desktop STATIC
   src/highlighter.c
   src/payload.c
   src/quick_presets.c
-  src/sequence.c src/sequence_runner.c
+  src/sequence.c src/sequence_runner.c src/periodic.c src/serial_composer.c
   src/serial_options.c
   src/connection_state.c
   src/log_model.c

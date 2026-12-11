@@ -4,9 +4,9 @@
 
 /* Both backends provide their session type as TioTab. */
 typedef struct {
-    GtkEntry *payload;
-    GtkDropDown *mode, *ending, *crc;
-    GtkSpinButton *delay;
+    GtkEntry *payload, *expect;
+    GtkDropDown *mode, *ending, *crc, *expect_mode, *timeout_action;
+    GtkSpinButton *delay, *timeout;
     GtkWidget *box;
 } SequenceRow;
 
@@ -18,6 +18,7 @@ typedef struct {
     GtkBox *rows_box;
     GPtrArray *rows;
     GtkCheckButton *loop;
+    GtkSpinButton *repeat;
     GtkLabel *status;
     GtkButton *pause;
     guint timer;
