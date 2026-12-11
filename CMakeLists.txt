@@ -52,6 +52,7 @@ include(GNUInstallDirs)
 find_package(PkgConfig REQUIRED)
 find_package(Gettext REQUIRED)
 pkg_check_modules(GTK4 REQUIRED IMPORTED_TARGET gtk4>=4.12)
+include(cmake/UiTextAuditTest.cmake)
 pkg_check_modules(VTE REQUIRED IMPORTED_TARGET vte-2.91-gtk4>=0.74)
 # VteRegex compile flags are PCRE2 compile flags; take them from the header
 # rather than hard-coding the numeric values.

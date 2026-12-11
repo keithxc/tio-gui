@@ -7,6 +7,7 @@ find_package(PkgConfig REQUIRED)
 find_package(Gettext REQUIRED)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 pkg_check_modules(GTK4 REQUIRED IMPORTED_TARGET gtk4>=4.12)
+include(cmake/UiTextAuditTest.cmake)
 pkg_check_modules(PCRE2 REQUIRED IMPORTED_TARGET libpcre2-8)
 if(WIN32)
   set(NATIVE_MAIN
