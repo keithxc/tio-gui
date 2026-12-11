@@ -258,7 +258,7 @@ void tio_settings_read_key_file(TioSettings *settings, GKeyFile *key_file)
     if (!settings->highlight_rules) settings->highlight_rules = g_strdup("");
     g_auto(GStrv) sequences = g_key_file_get_string_list(key_file, "send", "sequences", &sequence_count, NULL);
     g_ptr_array_set_size(settings->sequences, 0);
-    for (gsize i = 0; i < MIN(sequence_count, 100u); ++i)
+    for (gsize i = 0; i < sequence_count; ++i)
         g_ptr_array_add(settings->sequences, g_strdup(sequences[i]));
 
     gsize history_length = 0;
@@ -289,7 +289,7 @@ void tio_settings_read_key_file(TioSettings *settings, GKeyFile *key_file)
 
     /* Read [tab:N] by index rather than by file order, so the tabs come back
        in the order they were in. */
-    for (guint position = 0; position < 64; ++position) {
+    for (guint position = 0; position < TIO_SETTINGS_TABS; ++position) {
         g_autofree gchar *group = g_strdup_printf("%s%u", TIO_GUI_TAB_PREFIX, position);
         if (!g_key_file_has_group(key_file, group)) {
             continue;
@@ -301,8 +301,63 @@ void tio_settings_read_key_file(TioSettings *settings, GKeyFile *key_file)
     }
 }
 
+/* Check collection sizes before allocating session objects or string lists. */
+gboolean tio_settings_check_key_file(GKeyFile *file, GError **error)
+{
+    gsize count;
+    g_auto(GStrv) groups = g_key_file_get_groups(file, &count);
+    const char *keys[] = {"sequences", "history"};
+    const guint limits[] = {TIO_SETTINGS_SEQUENCES, TIO_GUI_HISTORY_LIMIT};
+    for (guint k = 0; k < G_N_ELEMENTS(keys); ++k) {
+        g_autofree gchar *raw = g_key_file_get_value(file, "send", keys[k], NULL);
+        guint count = 0;
+        gboolean escaped = FALSE;
+        for (const char *p = raw; p && *p; ++p) {
+            if (escaped) escaped = FALSE;
+            else if (*p == '\\') escaped = TRUE;
+            else if (*p == ';') ++count;
+        }
+        if (count > limits[k]) goto invalid;
+        gsize length = 0;
+        g_auto(GStrv) values = g_key_file_get_string_list(file, "send", keys[k], &length, NULL);
+        if (length > limits[k]) goto invalid;
+    }
+    guint profiles = 0;
+    for (gsize i = 0; i < count; ++i) {
+        if (g_str_has_prefix(groups[i], TIO_GUI_PROFILE_PREFIX) && ++profiles > TIO_SETTINGS_PROFILES)
+            goto invalid;
+        if (g_str_has_prefix(groups[i], TIO_GUI_TAB_PREFIX)) {
+            guint64 position;
+            const char *number = groups[i] + strlen(TIO_GUI_TAB_PREFIX);
+            if (!g_ascii_string_to_unsigned(number, 10, 0, TIO_SETTINGS_TABS - 1, &position, NULL))
+                goto invalid;
+            g_autofree gchar *canonical = g_strdup_printf("%" G_GUINT64_FORMAT, position);
+            if (strcmp(number, canonical)) goto invalid;
+        }
+    }
+    return TRUE;
+invalid:
+    g_set_error_literal(error, G_KEY_FILE_ERROR, G_KEY_FILE_ERROR_INVALID_VALUE, "Settings collection limit exceeded or invalid tab index");
+    return FALSE;
+}
+
 gchar *tio_settings_serialize(const TioSettings *settings, gsize *length, GError **error)
 {
+    if (settings->sequences->len > TIO_SETTINGS_SEQUENCES ||
+        settings->tab_configs->len > TIO_SETTINGS_TABS ||
+        settings->profiles->len > TIO_SETTINGS_PROFILES ||
+        settings->history->len > TIO_GUI_HISTORY_LIMIT) {
+        g_set_error_literal(error, G_KEY_FILE_ERROR, G_KEY_FILE_ERROR_INVALID_VALUE, "Settings collection limit exceeded");
+        return NULL;
+    }
+    for (guint i = 0; i < settings->profiles->len; ++i) {
+        TioProfile *profile = g_ptr_array_index(settings->profiles, i);
+        if (!profile->name || !*profile->name || !g_utf8_validate(profile->name, -1, NULL) ||
+            strpbrk(profile->name, "[]\r\n") != NULL) {
+            g_set_error_literal(error, G_KEY_FILE_ERROR, G_KEY_FILE_ERROR_INVALID_VALUE, "Invalid profile name");
+            return NULL;
+        }
+    }
     g_autoptr(GKeyFile) key_file = g_key_file_new();
     g_key_file_set_string(key_file, "general", "language", settings->language);
     g_key_file_set_string(key_file, "general", "theme", settings->theme);
@@ -347,5 +402,15 @@ gchar *tio_settings_serialize(const TioSettings *settings, gsize *length, GError
         session_config_write(key_file, group, session);
     }
 
-    return g_key_file_to_data(key_file, length, error);
+    gsize size = 0;
+    gchar *text = g_key_file_to_data(key_file, &size, error);
+    guint lines = 1;
+    if (text) for (const char *p = text; *p; ++p) if (*p == '\n') ++lines;
+    if (text && (size > TIO_SETTINGS_BYTES - 256 || lines > 30000)) {
+        g_free(text);
+        g_set_error_literal(error, G_KEY_FILE_ERROR, G_KEY_FILE_ERROR_INVALID_VALUE, "Settings size limit exceeded");
+        return NULL;
+    }
+    if (length) *length = size;
+    return text;
 }

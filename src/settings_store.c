@@ -1,17 +1,128 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 
+#define _POSIX_C_SOURCE 200809L
 #include "settings_internal.h"
 
 #include <errno.h>
 #include <string.h>
+#include <stdio.h>
+#include <fcntl.h>
+#ifdef G_OS_WIN32
+#include <io.h>
+#endif
 
 #include <glib/gstdio.h>
 #ifdef G_OS_WIN32
 #include <windows.h>
 #else
-#include <fcntl.h>
 #include <unistd.h>
 #endif
+
+/* Bound both bytes and physical parser records before constructing a key file. */
+static gboolean settings_read(const char *path, gchar **contents, gsize *length, GError **error)
+{
+    int flags = O_RDONLY;
+#ifdef G_OS_WIN32
+    flags |= O_BINARY;
+#else
+    flags |= O_NONBLOCK | O_CLOEXEC;
+#endif
+    int fd = g_open(path, flags, 0);
+    if (fd == -1) {
+        g_set_error(error, G_FILE_ERROR, g_file_error_from_errno(errno), "Could not open settings: %s", g_strerror(errno));
+        return FALSE;
+    }
+#ifdef G_OS_WIN32
+    struct _stat64 info;
+    gboolean regular = _fstat64(fd, &info) == 0 && (info.st_mode & _S_IFMT) == _S_IFREG;
+    FILE *input = _fdopen(fd, "rb");
+#else
+    struct stat info;
+    gboolean regular = fstat(fd, &info) == 0 && S_ISREG(info.st_mode);
+    FILE *input = fdopen(fd, "rb");
+#endif
+    if (!input) {
+#ifdef G_OS_WIN32
+        _close(fd);
+#else
+        close(fd);
+#endif
+        g_set_error_literal(error, G_FILE_ERROR, G_FILE_ERROR_FAILED, "Could not read settings");
+        return FALSE;
+    }
+    g_autoptr(GString) data = g_string_new(NULL);
+    guint lines = 1;
+    gboolean ok = regular && info.st_size >= 0 && info.st_size <= TIO_SETTINGS_BYTES;
+    char block[16384];
+    while (ok) {
+        gsize count = fread(block, 1, sizeof block, input);
+        if (!count) { ok = !ferror(input); break; }
+        for (gsize i = 0; i < count; ++i) if (block[i] == '\n') ++lines;
+        if (data->len + count > TIO_SETTINGS_BYTES || lines > 30000 || memchr(block, 0, count)) { ok = FALSE; break; }
+        g_string_append_len(data, block, count);
+    }
+    fclose(input);
+    if (!ok) {
+        g_set_error_literal(error, G_KEY_FILE_ERROR, G_KEY_FILE_ERROR_INVALID_VALUE, "Settings must be a bounded regular text file");
+        return FALSE;
+    }
+    *length = data->len;
+    *contents = g_string_free(g_steal_pointer(&data), FALSE);
+    return TRUE;
+}
+
+/* Exclusively create a private sibling, then publish only fully written bytes. */
+static gboolean settings_write(const char *path, const char *data, gsize length, GError **error)
+{
+    g_autofree gchar *temporary = g_strconcat(path, ".XXXXXX", NULL);
+    int flags = O_RDWR;
+#ifdef G_OS_WIN32
+    flags |= O_BINARY | O_NOINHERIT;
+#else
+    flags |= O_CLOEXEC;
+#endif
+#ifdef G_OS_WIN32
+    g_autofree gunichar2 *source = NULL, *target = NULL;
+#endif
+    int fd = g_mkstemp_full(temporary, flags, 0600);
+    if (fd == -1) {
+        g_set_error_literal(error, G_FILE_ERROR, G_FILE_ERROR_FAILED, "Could not create private settings file");
+        return FALSE;
+    }
+#ifdef G_OS_WIN32
+    FILE *output = _fdopen(fd, "wb");
+#else
+    FILE *output = fdopen(fd, "wb");
+#endif
+    if (!output) {
+#ifdef G_OS_WIN32
+        _close(fd);
+#else
+        close(fd);
+#endif
+        goto failed;
+    }
+    gboolean ok = fwrite(data, 1, length, output) == length && fflush(output) == 0;
+#ifdef G_OS_WIN32
+    if (ok) ok = _commit(fd) == 0;
+#else
+    if (ok) ok = fsync(fd) == 0;
+#endif
+    if (fclose(output) != 0) ok = FALSE;
+    if (!ok) goto failed;
+#ifdef G_OS_WIN32
+    source = g_utf8_to_utf16(temporary, -1, NULL, NULL, NULL);
+    target = g_utf8_to_utf16(path, -1, NULL, NULL, NULL);
+    if (source && target && MoveFileExW((LPCWSTR)source, (LPCWSTR)target,
+                                      MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return TRUE;
+#else
+    if (g_rename(temporary, path) == 0) return TRUE;
+#endif
+failed:
+    g_set_error_literal(error, G_FILE_ERROR, G_FILE_ERROR_FAILED, "Could not publish private settings file");
+    g_unlink(temporary);
+    return FALSE;
+}
 
 static gchar *settings_path(void)
 {
@@ -23,9 +134,16 @@ gboolean tio_settings_load_from_file(TioSettings *settings, const char *path, GE
     g_return_val_if_fail(settings != NULL, FALSE);
     g_return_val_if_fail(path != NULL, FALSE);
     g_autoptr(GKeyFile) key_file = g_key_file_new();
-    if (!g_key_file_load_from_file(key_file, path, G_KEY_FILE_NONE, error))
-        return FALSE;
-    tio_settings_read_key_file(settings, key_file);
+    g_autofree gchar *contents = NULL;
+    gsize length;
+    if (!settings_read(path, &contents, &length, error) ||
+        !g_key_file_load_from_data(key_file, contents, length, G_KEY_FILE_NONE, error) ||
+        !tio_settings_check_key_file(key_file, error)) return FALSE;
+    TioSettings loaded;
+    tio_settings_init(&loaded);
+    tio_settings_read_key_file(&loaded, key_file);
+    tio_settings_clear(settings);
+    *settings = loaded;
     return TRUE;
 }
 
@@ -60,18 +178,7 @@ gboolean tio_settings_save_to_file(const TioSettings *settings, const char *path
         return FALSE;
     }
 
-    if (!g_file_set_contents(path, contents, (gssize)length, error)) {
-        return FALSE;
-    }
-    if (g_chmod(path, 0600) == -1) {
-        g_set_error(error,
-                    G_FILE_ERROR,
-                    (gint)g_file_error_from_errno(errno),
-                    "Could not protect settings file: %s",
-                    g_strerror(errno));
-        return FALSE;
-    }
-    return TRUE;
+    return settings_write(path, contents, length, error);
 }
 
 /* The checksum includes the generation, so damage to a valid-looking counter
@@ -126,7 +233,7 @@ static SettingsSlot store_read_slot(const char *path, gboolean allow_legacy)
     SettingsSlot slot = {0};
     g_autofree gchar *contents = NULL;
     gsize length = 0;
-    if (!g_file_get_contents(path, &contents, &length, &slot.error)) {
+    if (!settings_read(path, &contents, &length, &slot.error)) {
         slot.missing = g_error_matches(slot.error, G_FILE_ERROR, G_FILE_ERROR_NOENT);
         slot.io_error = !slot.missing;
         return slot;
@@ -175,6 +282,7 @@ static SettingsSlot store_read_slot(const char *path, gboolean allow_legacy)
         if (!store_is_legacy(key_file))
             goto invalid;
     }
+    if (!tio_settings_check_key_file(key_file, &slot.error)) return slot;
     slot.key_file = g_steal_pointer(&key_file);
     return slot;
 invalid:
@@ -340,22 +448,7 @@ gboolean tio_settings_save_to_store(const TioSettings *settings, const char *pat
     digest = store_digest(sequence, payload, length);
     contents = g_strdup_printf(STORE_PREFIX "%s\nsha256=%s\n\n%s", sequence, digest, payload);
     const char *destination = target == 0 ? path : backup;
-    /* GLib preserves an existing file's mode. Restrict the inactive slot
-       before replacing it so a formerly permissive mode never exposes the
-       new snapshot. The selected, last valid slot is untouched. */
-    if (!slots[target].missing && g_chmod(destination, 0600) == -1) {
-        g_set_error(error, G_FILE_ERROR, (gint)g_file_error_from_errno(errno),
-                    "Could not protect settings file: %s", g_strerror(errno));
-        goto done;
-    }
-    ok = g_file_set_contents_full(destination, contents, -1,
-                                  G_FILE_SET_CONTENTS_CONSISTENT | G_FILE_SET_CONTENTS_DURABLE,
-                                  0600, error);
-    if (ok && g_chmod(destination, 0600) == -1) {
-        g_set_error(error, G_FILE_ERROR, (gint)g_file_error_from_errno(errno),
-                    "Could not protect settings file: %s", g_strerror(errno));
-        ok = FALSE;
-    }
+    ok = settings_write(destination, contents, strlen(contents), error);
 done:
     store_clear_slot(&slots[0]);
     store_clear_slot(&slots[1]);
