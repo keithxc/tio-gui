@@ -442,15 +442,34 @@ static void tio_audit_nodes(TioUiAudit *audit, GskRenderNode *node,
 static guint tio_ui_audit_capture(GtkWidget *target, const char *directory, const char *state)
 {
     g_assert_true(gtk_widget_get_mapped(target));
-    const int width = gtk_widget_get_width(target), height = gtk_widget_get_height(target);
-    g_assert_cmpint(width, >, 0); g_assert_cmpint(height, >, 0);
     /* NULL requests the identical in-memory audit without success artifacts. */
     if (directory) g_assert_cmpint(g_mkdir_with_parents(directory, 0755), ==, 0);
     g_autoptr(GdkPaintable) paintable = gtk_widget_paintable_new(target);
-    GtkSnapshot *snapshot = gtk_snapshot_new();
-    gdk_paintable_snapshot(paintable, GDK_SNAPSHOT(snapshot), width, height);
-    g_autoptr(GskRenderNode) node = gtk_snapshot_free_to_node(snapshot);
-    g_assert_nonnull(node);
+    g_autoptr(GskRenderNode) node = NULL;
+    int width = 0, height = 0;
+    const gint64 deadline = g_get_monotonic_time() + G_TIME_SPAN_SECOND;
+    /* On macOS a newly mapped popover can acquire its native backing node
+     * after its first allocation. Await an actual painted frame, and still
+     * require a real node for every state before running the ink audit. */
+    while (gtk_widget_get_mapped(target) && g_get_monotonic_time() < deadline) {
+        width = gtk_widget_get_width(target); height = gtk_widget_get_height(target);
+        g_assert_cmpint(width, >, 0); g_assert_cmpint(height, >, 0);
+        GtkSnapshot *snapshot = gtk_snapshot_new();
+        gdk_paintable_snapshot(paintable, GDK_SNAPSHOT(snapshot), width, height);
+        node = gtk_snapshot_free_to_node(snapshot);
+        if (node) break;
+        GdkFrameClock *target_clock = gtk_widget_get_frame_clock(target);
+        if (!target_clock) break;
+        g_autoptr(GdkFrameClock) clock = g_object_ref(target_clock);
+        gint64 frame = gdk_frame_clock_get_frame_counter(clock);
+        gtk_widget_queue_draw(target);
+        while (gtk_widget_get_mapped(target) && gdk_frame_clock_get_frame_counter(clock) == frame &&
+               g_get_monotonic_time() < deadline) {
+            g_main_context_iteration(NULL, FALSE);
+            g_usleep(500);
+        }
+    }
+    if (!node) g_error("No painted GSK node for %s (%s)", state, G_OBJECT_TYPE_NAME(target));
     TioUiAudit audit = {.target = target, .widgets = g_string_new(NULL),
         .layouts = g_string_new(NULL), .glyphs = g_string_new(NULL), .offenders = g_string_new(NULL),
         .owners = g_ptr_array_new_with_free_func(tio_audit_owner_free)};
@@ -461,7 +480,7 @@ static guint tio_ui_audit_capture(GtkWidget *target, const char *directory, cons
     if (directory) {
         /* Scaling the original render tree, not asking the paintable to reflow at
          * another size, guarantees that the audit matches the captured text. */
-        snapshot = gtk_snapshot_new(); gtk_snapshot_scale(snapshot, 2, 2);
+        GtkSnapshot *snapshot = gtk_snapshot_new(); gtk_snapshot_scale(snapshot, 2, 2);
         gtk_snapshot_append_node(snapshot, node);
         g_autoptr(GskRenderNode) scaled = gtk_snapshot_free_to_node(snapshot);
         graphene_rect_t pixels = GRAPHENE_RECT_INIT(0, 0, width * 2, height * 2);
