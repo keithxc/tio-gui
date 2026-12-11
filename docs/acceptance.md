@@ -1,5 +1,58 @@
 # Backlog implementation and acceptance
 
+## Wave 5A native logs and console search
+
+On December 11, 2026, a macOS arm64 benchmark compared `d861e08` with
+`9f1cd77`. Each of three GTK tabs started at the 10,000-line scrollback limit.
+Each round appended 40 lines per tab in eight bursts, then refreshed the three
+fixed queries and exercised next-match navigation. Three fresh processes per
+revision ran 12 rounds each. The harness checked every match boundary after
+refresh and navigation, including after prefix eviction.
+
+| Measurement | Before | After |
+| --- | ---: | ---: |
+| Literal refresh, p95 | 37.375 ms | 0.070 ms |
+| Case-insensitive refresh, p95 | 19.749 ms | 0.030 ms |
+| Regex refresh with full-subject fallback, p95 | 12.240 ms | 2.744 ms |
+| Queued GTK idle dispatch across three refreshes, p95 | 70.649 ms | 2.964 ms |
+| Scroll adjustment to next GTK frame callback, p95 | 24.329 ms | 12.348 ms |
+| Streaming loop process CPU time, median | 2.393 s | 1.102 s |
+| Peak process RSS, median | 119.05 MiB | 119.25 MiB |
+
+Run `python3 tests/run_search_benchmark.py --baseline <baseline-checkout>
+--candidate .` in a GTK development shell with a display and resolved
+`MYGIT_WORK_DIR` and `MYGIT_LOGS_DIR`. It writes raw per-run observations and
+`comparison.json`. The streaming CPU measurement includes RX processing, GTK
+work and verification. The frame measurement ends at the GTK callback.
+
+The line console caches each buffer's compiled PCRE2 pattern and match ranges.
+Single-line literals and supported line-local regexes rescan from the earliest
+edited line. Expressions requiring full context rescan the whole subject after
+an edit. The selection, forward and reverse wrap, Unicode offsets, 10,000-match
+cap and PCRE2 budgets have regression coverage. The highlighter still updates
+the visible partial line immediately on flush.
+
+Native receive logging already used a worker at the baseline. A stalled-sink
+test held the first write in flight while the producer submitted 1,023 more
+4 KiB chunks. Median enqueue time over five paired runs was 0.422 ms before and
+0.424 ms after. Both writers drained all 4 MiB of accepted data. On overflow the
+session now reports the number of rejected log bytes, including input rejected
+while the serial backend stops. The PTY test verifies the localized error
+survives the writer's asynchronous close and requires acknowledgement before
+removing the tab. Separate tests cover a disk error during the overflow drain,
+short writes, interrupted writes and byte ordering. The structured capture
+format retains its existing asynchronous GIO writer and rotation policy.
+
+The README and Pages use eight native GTK captures with synthetic PTY and
+Modbus data. The Pages check covered all 80 combinations of eight image
+triggers, five languages and two themes.
+
+| Platform | Wave 5A verification |
+| --- | --- |
+| macOS arm64 native | 37/37 CTests. The acceptance runner passed nine checks and skipped the Linux VTE suite. |
+| Linux x86_64 on `pk4` | 28/28 VTE CTests and 34/34 native CTests. All 30 acceptance checks passed under the isolated test environment, including search/zoom and the native PTY harness. |
+| Windows x64 UCRT64 | Cross-compiled and linked the GUI, native agent and test executables. Windows runtime and hardware acceptance remain open. |
+
 ## Frontend refactoring and unified acceptance — 2026-12-10
 
 Run `nix develop --command sh tests/acceptance.sh` for the current platform.
@@ -52,8 +105,7 @@ UI additions settle.
 
 ## Remaining work
 
-The authoritative feature list is the workspace file `../tio-gui-todo.md`
-(relative to the repository root). The original sequence, serial controls,
+The repository tracks open items in its [backlog](../tio-gui-todo.md). The original sequence, serial controls,
 analysis and recording backlog is covered by the dated acceptance sections below.
 The 2026-09-09 search and font zoom follow-up is documented at the end of this file.
 Native Windows/macOS edition acceptance and limitations are tracked in
