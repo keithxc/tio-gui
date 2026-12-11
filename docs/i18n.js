@@ -1,8 +1,8 @@
-/* tio-gui GitHub Pages — 5-Language i18n Controller (en, zh-TW, ja, ko, de) */
+/* tio-gui GitHub Pages — 6-Language i18n Controller (en, zh-CN, zh-TW, ja, ko, de) */
 (function () {
   "use strict";
 
-  var SUPPORTED = ["en", "zh-TW", "ja", "ko", "de"];
+  var SUPPORTED = ["en", "zh-CN", "zh-TW", "ja", "ko", "de"];
   var LANG_KEY = "tiogui_lang";
 
   function getDict(lang) {
@@ -14,6 +14,7 @@
     if (!tag) return "en";
     var low = String(tag).toLowerCase();
     if (low.indexOf("zh-tw") === 0 || low.indexOf("zh-hant") === 0 || low.indexOf("zh-hk") === 0) return "zh-TW";
+    if (low.indexOf("zh") === 0) return "zh-CN";
     if (low.indexOf("ja") === 0) return "ja";
     if (low.indexOf("ko") === 0) return "ko";
     if (low.indexOf("de") === 0) return "de";
@@ -38,6 +39,18 @@
     for (var j = 0; j < ariaNodes.length; j++) {
       var aKey = ariaNodes[j].getAttribute("data-i18n-aria");
       if (dict[aKey]) ariaNodes[j].setAttribute("aria-label", dict[aKey]);
+    }
+
+    var altNodes = document.querySelectorAll("[data-i18n-alt]");
+    for (var a = 0; a < altNodes.length; a++) {
+      var altKey = altNodes[a].getAttribute("data-i18n-alt");
+      if (dict[altKey]) altNodes[a].setAttribute("alt", dict[altKey]);
+    }
+
+    var metaNodes = document.querySelectorAll("[data-i18n-content]");
+    for (var m = 0; m < metaNodes.length; m++) {
+      var metaKey = metaNodes[m].getAttribute("data-i18n-content");
+      if (dict[metaKey]) metaNodes[m].setAttribute("content", dict[metaKey]);
     }
 
     var capNodes = document.querySelectorAll("[data-caption-key]");

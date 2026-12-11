@@ -1,15 +1,30 @@
 # tio-gui
 
-> A lightweight, pure-serial GUI for [`tio`](https://github.com/tio/tio) and native OS serial ports, designed for embedded software engineers working with Embedded Linux, RTOS, and MCU boards.
+> A lightweight serial workspace for [`tio`](https://github.com/tio/tio) and native OS serial ports, designed for embedded software engineers working with Embedded Linux, RTOS, and MCU boards.
 >
 > **Website & Showcase:** [https://keithxc.github.io/tio-gui/](https://keithxc.github.io/tio-gui/)
 
-`tio-gui` is a Linux-first session manager and controller for `tio`. The GUI discovers devices, builds validated options, starts and stops sessions, and exposes status and logs; `tio` remains responsible for all serial I/O and reconnection behavior.
+`tio-gui` is a GTK4 desktop console for serial devices. Linux uses tio/VTE by default and also supports native serial. macOS uses POSIX serial with libvterm. Windows has a dedicated GTK4 frontend for native COM ports.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-console-dark.png">
-  <img src="docs/assets/hero-console-light.png" width="1180" height="720" alt="Three serial tabs with a highlighted Linux boot log and FreeRTOS telemetry in tio-gui.">
-</picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-console-dark.png"><img src="docs/assets/hero-console-light.png" width="1240" height="750" alt="Connected serial console with highlighted boot output, a connection strip and a send strip."></picture>
+
+## Unreleased v1.1.0 candidate
+
+The connected workspace has three rows around the serial output: tabs, connection controls and the send strip. With optional panels collapsed, the layout target is at least **82% of inner window height** at 720–780 logical pixels. The light and dark console captures above use 668 of 750 pixels for the highlighted viewport (**89.1%**). [Light console](docs/assets/hero-console-light.png) · [Dark console](docs/assets/hero-console-dark.png)
+
+| Dual HEX + ASCII | Quick Commands |
+| --- | --- |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/feature-dual-dark.png"><img src="docs/assets/feature-dual-light.png" alt="Serial frames with hexadecimal bytes and their ASCII equivalents side by side."></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/feature-dock-dark.png"><img src="docs/assets/feature-dock-light.png" alt="A named command group in the dock to the right of the live console."></picture> |
+| Read hexadecimal bytes alongside their ASCII representation. [Light](docs/assets/feature-dual-light.png) · [Dark](docs/assets/feature-dual-dark.png) | Switch named command groups in a SecureCRT-style dock. [Light](docs/assets/feature-dock-light.png) · [Dark](docs/assets/feature-dock-dark.png) |
+
+| Expect sequences | Narrow-width overflow |
+| --- | --- |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/feature-expect-dark.png"><img src="docs/assets/feature-expect-light.png" alt="A two-step sequence with literal Expect conditions and per-step timeouts."></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/feature-overflow-dark.png"><img src="docs/assets/feature-overflow-light.png" alt="Narrow connected window with the overflow menu open."></picture> |
+| Wait for a reply or timeout before advancing to the next serial write. [Light](docs/assets/feature-expect-light.png) · [Dark](docs/assets/feature-expect-dark.png) | Open **⋯** to reach controls that no longer fit on the connection strip. [Light](docs/assets/feature-overflow-light.png) · [Dark](docs/assets/feature-overflow-dark.png) |
+
+Repeat the composer payload at a timed interval, send Break or set DTR/RTS. The signal lamps show the driver’s logical state. The [adaptive layout tests](docs/ADAPTIVE_UI_FRAMEWORK.md) check translated controls, popovers and dialogs across fonts, themes and window sizes.
+
+On macOS arm64 with three 10,000-line tabs, incremental literal-search refresh fell from **37.375 ms to 0.070 ms at p95** (about 534×). The [candidate release notes](docs/releases/v1.1.0-draft.md) give the benchmark workload, regex results and hardware acceptance boundaries. [Download stable v1.0.1](https://github.com/keithxc/tio-gui/releases/tag/v1.0.1)
 
 ## Status
 
@@ -52,7 +67,8 @@ limits are recorded in [the acceptance report](docs/acceptance.md).
   session's own settings expander
 - Control DTR/RTS low, high or pulse and send Break through tio. Configure initial
   line levels, pulse duration and RS-485 in the session settings. Hardware and
-  driver support determine whether an adapter can apply these options.
+  driver support determine whether an adapter can apply these options. Candidate
+  line indicators report configured/driver-acknowledged state, not measured electrical levels.
 - Set the `tio` output character delay and output line delay for slow or fragile receivers
 - Start and stop a `tio` session inside an embedded terminal
 - Configure automatic reconnection, same/new/latest device selection, exclusions and
@@ -105,17 +121,22 @@ limits are recorded in [the acceptance report](docs/acceptance.md).
 - Send commands from a dedicated bottom input bar or interact directly with the terminal
 - Browse the last 100 sent commands with `Up` and `Down`, or pick one from the history list
 - Choose the line ending appended to each send: none, LF, CR, or CR+LF
-- Configure four persistent quick-send buttons with text or HEX payloads, control-byte
+- Organize multiple named Quick Command groups with text or HEX payloads, control-byte
   insertion, line endings, CRC-8/SMBUS, CRC-16/MODBUS or CRC-32/ISO-HDLC, and
   a byte preview before saving. CRC is computed before the line ending; multi-byte
   checksums are appended little-endian. Invalid input prevents saving.
 - Optionally delay a quick send by up to 60 seconds; disconnect cancels it
+- Periodic auto-send repeats the composer payload at a configured interval, counts
+  confirmed writes and stops scheduling on disconnect
 - Import/export button groups independently of device and logging settings
 - Quick sends use the raw socket so binary values, including Ctrl-T, arrive intact
 - Build and save named send sequences with reorderable text/HEX steps, line endings,
-  CRC and post-send delays. Run once or loop; pause, resume or stop per session.
+  CRC and post-send delays. Optional Expect matches only new RX after send acceptance:
+  literal text escapes or bounded byte regex, a 1–60,000 ms timeout, and abort/continue
+  behavior. Patterns are limited to 1,024 bytes and regex RX to 8 KiB. Delay follows
+  Expect and write completion. Run once or loop; pause, resume or stop per session.
   Disconnect stops the sequence. Closing the sequence editor leaves it running.
-- Toggle `tio --output-mode hex16` from a persistent bottom-right HEX control
+- Choose text, HEX or Dual HEX + ASCII receive presentation in candidate source
 
 ### Logging
 
@@ -150,8 +171,8 @@ limits are recorded in [the acceptance report](docs/acceptance.md).
 - A second launch opens a session in the running window instead of a competing one
 - Install a Wayland-compatible desktop entry and branded `tio` application icon
 
-`tio-gui` stays focused strictly on serial workflows (UART / USB-serial / RS-485).
-Network, wireless and fieldbus protocol debuggers (TCP/UDP, MQTT, Modbus TCP, CAN/DBC, BLE)
+`tio-gui` stays focused on serial workflows (UART / USB-serial / RS-485).
+General-purpose network, wireless and fieldbus protocol debuggers (TCP/UDP, MQTT, Modbus TCP, CAN/DBC, BLE)
 are intentionally excluded. See [the native serial guide](docs/serial-portable.md) for macOS
 and Windows platform boundaries.
 
@@ -223,7 +244,7 @@ cmake --build "$build"
 ## Architecture
 
 The GUI launches one `tio` per session as a separate child process attached to that session's VTE
-pseudo-terminal. Version 1 deliberately does not implement an alternative serial backend: it manages and controls `tio` through its public command-line behavior.
+pseudo-terminal. This describes the Linux tio/VTE edition. The native serial editions instead use OS serial APIs; macOS uses the GTK/libvterm workspace and Windows its separate GTK4 frontend with Win32 COM.
 
 Each session also asks `tio` for a unix socket with `--socket` and attaches to it. That socket carries
 the bytes as received, unaffected by `--output-mode` or `--timestamp`, and `tio`'s own messages never
