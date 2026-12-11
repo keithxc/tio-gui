@@ -2,6 +2,8 @@
 #define _POSIX_C_SOURCE 200809L
 #include "desktop_internal.h"
 #include "console_search.h"
+#define PCRE2_CODE_UNIT_WIDTH 8
+#include <pcre2.h>
 
 static void update_search_regex(TioTab *tab)
 {

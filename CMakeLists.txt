@@ -58,6 +58,7 @@ pkg_check_modules(VTE REQUIRED IMPORTED_TARGET vte-2.91-gtk4>=0.74)
 # VteRegex compile flags are PCRE2 compile flags; take them from the header
 # rather than hard-coding the numeric values.
 pkg_check_modules(PCRE2 REQUIRED IMPORTED_TARGET libpcre2-8)
+include(cmake/ConsoleSearch.cmake)
 pkg_check_modules(GIO_UNIX REQUIRED IMPORTED_TARGET gio-unix-2.0)
 pkg_check_modules(SOUP REQUIRED IMPORTED_TARGET libsoup-3.0>=3.0)
 pkg_check_modules(JSON_GLIB REQUIRED IMPORTED_TARGET json-glib-1.0>=1.6)
@@ -90,6 +91,7 @@ set(TIO_GUI_DESKTOP_SOURCES
 
 add_library(tio-gui-desktop STATIC
   src/log_io.c
+  src/console_search.c
   ${TIO_GUI_DESKTOP_SOURCES}
   ${TIO_SETTINGS_SOURCES}
   src/highlighter.c

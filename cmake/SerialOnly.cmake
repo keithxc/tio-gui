@@ -10,6 +10,7 @@ pkg_check_modules(GTK4 REQUIRED IMPORTED_TARGET gtk4>=4.12)
 include(cmake/UiTextAuditTest.cmake)
 include(cmake/LogWriterTests.cmake)
 pkg_check_modules(PCRE2 REQUIRED IMPORTED_TARGET libpcre2-8)
+include(cmake/ConsoleSearch.cmake)
 if(WIN32)
   set(NATIVE_MAIN
     src/serial_windows_main.c
@@ -43,10 +44,10 @@ else()
   link_libraries(PkgConfig::JSON_GLIB)
 endif()
 if(WIN32)
-  add_executable(tio-gui WIN32 ${NATIVE_MAIN} src/log_io.c src/native_i18n.c
+  add_executable(tio-gui WIN32 ${NATIVE_MAIN} src/console_search.c src/log_io.c src/native_i18n.c
     src/native_serial.c src/highlighter.c src/payload.c ${TIO_SETTINGS_SOURCES})
 else()
-  add_library(native-console STATIC ${NATIVE_TOOLS} ${NATIVE_CONSOLE_SOURCES} src/log_io.c
+  add_library(native-console STATIC ${NATIVE_TOOLS} ${NATIVE_CONSOLE_SOURCES} src/console_search.c src/log_io.c
     src/native_serial.c src/highlighter.c src/payload.c ${TIO_SETTINGS_SOURCES})
   target_include_directories(native-console PUBLIC src)
   target_link_libraries(native-console PUBLIC PkgConfig::GTK4 PkgConfig::PCRE2

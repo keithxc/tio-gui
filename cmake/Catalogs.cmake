@@ -57,7 +57,7 @@ if(TIO_GUI_XGETTEXT)
   file(GLOB TIO_CATALOG_SOURCES RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS src/*.c src/*.h)
   add_custom_target(update-pot
     COMMAND ${TIO_GUI_XGETTEXT} --join-existing --from-code=UTF-8 --language=C
-      --keyword=_ --keyword=ngettext:1,2 --keyword=ui_ntranslate:1,2
+      --keyword=_ --keyword=N_ --keyword=ngettext:1,2 --keyword=ui_ntranslate:1,2
       --keyword=tio_ui_message:3 --keyword=native_ptranslate:1c,2
       --package-name=tio-gui --package-version=${PROJECT_VERSION}
       "--copyright-holder=tio-gui contributors"
