@@ -5,6 +5,9 @@ typedef struct {
     const char *endpoint; /* Active serial session Unix socket path */
     guint16 address, quantity, value;
     guint8 unit, function;
+    /* 0: unknown (report response evidence only), 1: echo-free,
+     * 2: adapter echoes each request before the device response. */
+    guint echo_policy;
 } TioModbusRequest;
 GBytes *tio_modbus_frame(const TioModbusRequest *request, GError **error);
 /* Full RTU response validation: CRC-16, unit/function, quantity and write echo. */

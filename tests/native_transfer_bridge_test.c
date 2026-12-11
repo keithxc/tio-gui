@@ -1,0 +1,109 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* Standalone bridge unit test with a deterministic serial sink. */
+#include "../src/native_bridge.c"
+static GByteArray *sent;
+static gboolean serial_idle = TRUE;
+gboolean tio_native_idle(TioNativeSerial *s) { (void)s; return serial_idle; }
+gboolean tio_native_send(TioNativeSerial *s, GBytes *bytes, GError **error)
+{
+    (void)s; (void)error; gsize size; const guint8 *data=g_bytes_get_data(bytes,&size);
+    g_assert_cmpuint(size,<=,G_MAXUINT);
+    g_byte_array_append(sent,data,(guint)size); return TRUE;
+}
+static void pump(TioNativeBridge *bridge)
+{
+    for (guint i=0;i<10;i++) {
+        while (g_main_context_iteration(NULL,FALSE)) {}
+        g_assert_true(tio_native_bridge_tick(bridge,NULL)); g_usleep(1000);
+    }
+}
+static GSocketConnection *open_client(TioNativeBridge *bridge)
+{
+    g_autoptr(GSocketClient) client=g_socket_client_new();
+    g_autoptr(GSocketAddress) address=g_unix_socket_address_new(tio_native_bridge_path(bridge));
+    GSocketConnection *connection=g_socket_client_connect(client,G_SOCKET_CONNECTABLE(address),NULL,NULL);
+    g_assert_nonnull(connection); return connection;
+}
+static GSocketConnection *connect_client(TioNativeBridge *bridge)
+{
+    GSocketConnection *connection = open_client(bridge);
+    pump(bridge); return connection;
+}
+static void half_close_reply(void)
+{
+    sent=g_byte_array_new();
+    TioNativeBridge *bridge=tio_native_bridge_new((TioNativeSerial *)1,NULL); g_assert_nonnull(bridge);
+    tio_native_bridge_reusable(bridge);
+    GSocketConnection *connection=connect_client(bridge);
+    GSocket *socket=g_socket_connection_get_socket(connection);
+    g_assert_cmpint(g_socket_send(socket,"request",7,NULL,NULL),==,7);
+    g_assert_true(g_socket_shutdown(socket,FALSE,TRUE,NULL)); pump(bridge);
+    g_assert_cmpmem(sent->data,sent->len,"request",7);
+    /* HUP alone also describes this half-close on Darwin. A new client must
+     * not steal the response while the original client can still read it. */
+    GSocketConnection *competitor = open_client(bridge);
+    GSocket *other = g_socket_connection_get_socket(competitor);
+    g_socket_send(other,"wrong",5,NULL,NULL); pump(bridge);
+    g_assert_cmpmem(sent->data,sent->len,"request",7);
+    g_io_stream_close(G_IO_STREAM(competitor),NULL,NULL); g_object_unref(competitor);
+    g_assert_true(tio_native_bridge_receive(bridge,(const guint8 *)"reply",5,NULL)); pump(bridge);
+    char bytes[5]; g_socket_set_timeout(socket,1);
+    g_assert_cmpint(g_socket_receive(socket,bytes,sizeof bytes,NULL,NULL),==,5);
+    g_assert_cmpmem(bytes,5,"reply",5);
+    g_io_stream_close(G_IO_STREAM(connection),NULL,NULL); g_object_unref(connection); pump(bridge);
+    connection=connect_client(bridge); socket=g_socket_connection_get_socket(connection);
+    g_assert_cmpint(g_socket_send(socket,"next",4,NULL,NULL),==,4); pump(bridge);
+    g_assert_cmpmem(sent->data,sent->len,"requestnext",11);
+    g_io_stream_close(G_IO_STREAM(connection),NULL,NULL); g_object_unref(connection);
+    /* The next accept runs before any tick has observed the previous close. */
+    for (guint i = 0; i < 20; i++) {
+        connection = open_client(bridge); socket = g_socket_connection_get_socket(connection);
+        g_assert_cmpint(g_socket_send(socket,"x",1,NULL,NULL),==,1); pump(bridge);
+        g_assert_cmpuint(sent->len,==,12+i);
+        g_io_stream_close(G_IO_STREAM(connection),NULL,NULL); g_object_unref(connection);
+    }
+    tio_native_bridge_free(bridge); g_byte_array_unref(sent);
+}
+static void busy_serial_keeps_owner(void)
+{
+    sent = g_byte_array_new(); serial_idle = TRUE;
+    TioNativeBridge *bridge = tio_native_bridge_new((TioNativeSerial *)1,NULL); g_assert_nonnull(bridge);
+    tio_native_bridge_reusable(bridge);
+    GSocketConnection *connection = connect_client(bridge);
+    g_io_stream_close(G_IO_STREAM(connection),NULL,NULL); g_object_unref(connection);
+    serial_idle = FALSE;
+    GSocketConnection *competitor = open_client(bridge);
+    g_socket_send(g_socket_connection_get_socket(competitor),"wrong",5,NULL,NULL); pump(bridge);
+    g_assert_cmpuint(sent->len,==,0);
+    g_io_stream_close(G_IO_STREAM(competitor),NULL,NULL); g_object_unref(competitor);
+    serial_idle = TRUE;
+    connection = open_client(bridge);
+    g_assert_cmpint(g_socket_send(g_socket_connection_get_socket(connection),"next",4,NULL,NULL),==,4); pump(bridge);
+    g_assert_cmpmem(sent->data,sent->len,"next",4);
+    g_io_stream_close(G_IO_STREAM(connection),NULL,NULL); g_object_unref(connection);
+    tio_native_bridge_free(bridge); g_byte_array_unref(sent);
+}
+static void failed_send_is_terminal(void)
+{
+    sent=g_byte_array_new();
+    TioNativeBridge *bridge=tio_native_bridge_new((TioNativeSerial *)1,NULL); g_assert_nonnull(bridge);
+    g_autoptr(GSocketConnection) connection=connect_client(bridge);
+    g_io_stream_close(G_IO_STREAM(connection),NULL,NULL);
+    g_assert_true(tio_native_bridge_receive(bridge,(const guint8 *)"reply",5,NULL));
+    g_autoptr(GError) error=NULL; gboolean ok=TRUE;
+    gint64 deadline=g_get_monotonic_time()+G_TIME_SPAN_SECOND;
+    while (ok && g_get_monotonic_time()<deadline) { ok=tio_native_bridge_tick(bridge,&error); g_usleep(1000); }
+    g_assert_false(ok); g_assert_nonnull(error); g_clear_error(&error);
+    g_assert_cmpuint(bridge->received->len,==,5);
+    g_assert_false(tio_native_bridge_receive(bridge,(const guint8 *)"later",5,&error));
+    g_assert_nonnull(error);
+    tio_native_bridge_free(bridge); g_byte_array_unref(sent);
+}
+int main(int argc,char **argv)
+{
+    g_test_init(&argc,&argv,NULL);
+    g_test_add_func("/bridge/half-close-reply-and-reuse",half_close_reply);
+    g_test_add_func("/bridge/busy-serial-keeps-owner",busy_serial_keeps_owner);
+    g_test_add_func("/bridge/send-failure-terminal",failed_send_is_terminal);
+    return g_test_run();
+}

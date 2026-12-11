@@ -12,6 +12,7 @@
 #include <poll.h>
 #include <sys/ioctl.h>
 #include <sys/file.h>
+#include <sys/stat.h>
 #include <termios.h>
 #include <unistd.h>
 #ifdef __APPLE__
@@ -22,7 +23,10 @@
 #endif
 #endif
 
+#include "native_serial_identity.h"
+
 #define QUEUE_LIMIT (8 * 1024 * 1024)
+#define EVENT_LIMIT 4096
 #define SEND_LIMIT (1024 * 1024)
 typedef struct { GBytes *bytes; guint line; gboolean high; guint pulse_ms; gint64 pulse_due; } Command;
 struct _TioNativeSerial {
@@ -35,6 +39,11 @@ struct _TioNativeSerial {
     GMutex mutex;
     gboolean stop, connected;
     gsize queued, sending;
+    guint event_count;
+#ifdef G_OS_WIN32
+    GHashTable *arrivals;
+    guint scan;
+#endif
 #ifdef G_OS_WIN32
     HANDLE port;
 #else
@@ -55,22 +64,32 @@ static gchar *os_error(void)
 static gboolean stopped(TioNativeSerial *s) { g_mutex_lock(&s->mutex); gboolean stop = s->stop; g_mutex_unlock(&s->mutex); return stop; }
 static void status(TioNativeSerial *s, gboolean connected, const char *message)
 {
-    g_mutex_lock(&s->mutex); s->connected = connected; g_mutex_unlock(&s->mutex);
-    TioNativeEvent *e = g_new0(TioNativeEvent, 1);
-    e->kind = TIO_NATIVE_STATUS; e->connected = connected; e->message = g_strdup(message); e->device = g_strdup(s->device);
-    g_async_queue_push(s->events, e);
+    g_mutex_lock(&s->mutex); s->connected = connected;
+    /* Reserve the last slot for DONE. Stop if the consumer cannot keep up. */
+    if (s->event_count >= EVENT_LIMIT - 2) {
+        s->stop = TRUE; s->connected = FALSE; connected = FALSE;
+        message = "Event queue full; disconnected to avoid silently losing data";
+    }
+    if (s->event_count < EVENT_LIMIT - 1) {
+        TioNativeEvent *e = g_new0(TioNativeEvent, 1);
+        e->kind = TIO_NATIVE_STATUS; e->connected = connected; e->message = g_strdup(message); e->device = g_strdup(s->device);
+        ++s->event_count; g_async_queue_push(s->events, e);
+    }
+    g_mutex_unlock(&s->mutex);
 }
 static gboolean emit_bytes(TioNativeSerial *s, TioNativeEventKind kind, const guint8 *data, gsize length)
 {
     g_mutex_lock(&s->mutex);
-    gboolean room = s->queued + length <= QUEUE_LIMIT;
-    if (room) s->queued += length;
-    g_mutex_unlock(&s->mutex);
-    if (!room) return FALSE;
-    TioNativeEvent *e = g_new0(TioNativeEvent, 1);
-    e->kind = kind; e->bytes = g_bytes_new(data, length);
-    g_async_queue_push(s->events, e); return TRUE;
+    gboolean room = length <= QUEUE_LIMIT - s->queued && s->event_count < EVENT_LIMIT - 2;
+    if (room) {
+        s->queued += length; ++s->event_count;
+        TioNativeEvent *e = g_new0(TioNativeEvent, 1);
+        e->kind = kind; e->bytes = g_bytes_new(data, length);
+        g_async_queue_push(s->events, e);
+    }
+    g_mutex_unlock(&s->mutex); return room;
 }
+
 static void close_port(TioNativeSerial *s)
 {
 #ifdef G_OS_WIN32
@@ -117,8 +136,14 @@ static gboolean open_port(TioNativeSerial *s)
     dcb.StopBits = c->stops == 2 ? TWOSTOPBITS : ONESTOPBIT;
     dcb.fBinary = TRUE; dcb.fParity = c->parity != 0;
     dcb.fOutxCtsFlow = c->flow == 1; dcb.fOutxDsrFlow = FALSE;
-    dcb.fDtrControl = DTR_CONTROL_ENABLE; dcb.fDsrSensitivity = FALSE;
-    dcb.fRtsControl = c->flow == 1 ? RTS_CONTROL_HANDSHAKE : RTS_CONTROL_ENABLE;
+    if (c->dtr_default) dcb.fDtrControl = c->dtr_default == 2 ? DTR_CONTROL_ENABLE : DTR_CONTROL_DISABLE;
+    else if (dcb.fDtrControl == DTR_CONTROL_HANDSHAKE) { SetLastError(ERROR_INVALID_PARAMETER); goto failed; }
+    dcb.fDsrSensitivity = FALSE;
+    if (c->flow == 1) dcb.fRtsControl = RTS_CONTROL_HANDSHAKE;
+    else if (c->rts_default) dcb.fRtsControl = c->rts_default == 2 ? RTS_CONTROL_ENABLE : RTS_CONTROL_DISABLE;
+    else if (dcb.fRtsControl != RTS_CONTROL_ENABLE && dcb.fRtsControl != RTS_CONTROL_DISABLE) {
+        SetLastError(ERROR_INVALID_PARAMETER); goto failed;
+    }
     dcb.fOutX = dcb.fInX = c->flow == 2;
     dcb.fTXContinueOnXoff = FALSE; dcb.fErrorChar = FALSE;
     dcb.fNull = FALSE; dcb.fAbortOnError = FALSE;
@@ -128,9 +153,24 @@ static gboolean open_port(TioNativeSerial *s)
     timeouts.WriteTotalTimeoutConstant = 100;
     if (!SetCommState(s->port, &dcb) || !SetCommTimeouts(s->port, &timeouts)) goto failed;
 #else
-    s->port = open(s->device, O_RDWR | O_NOCTTY | O_NONBLOCK);
+#ifdef __APPLE__
+    dev_t selected_number = 0;
+    guint64 instance = s->device_id ? serial_instance(s->device, &selected_number) : 0;
+    g_autofree gchar *identity = s->device_id ? tio_native_device_identity(s->device) : NULL;
+    if (s->device_id && (!instance || g_strcmp0(identity, s->device_id))) { errno = ENODEV; return FALSE; }
+#endif
+    s->port = open(s->device, O_RDWR | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
     if (s->port < 0) return FALSE;
-    fcntl(s->port, F_SETFD, FD_CLOEXEC);
+#ifdef __APPLE__
+    if (s->device_id) {
+        struct stat opened; dev_t current_number = 0;
+        if (fstat(s->port, &opened) || opened.st_rdev != selected_number ||
+            serial_instance(s->device, &current_number) != instance || current_number != selected_number) {
+            errno = ENODEV; goto failed;
+        }
+    }
+#endif
+
     if (flock(s->port, LOCK_EX | LOCK_NB) < 0 || ioctl(s->port, TIOCEXCL) < 0) goto failed;
     s->exclusive = TRUE;
     struct termios t;
@@ -139,6 +179,9 @@ static gboolean open_port(TioNativeSerial *s)
     /* cfmakeraw does not clear every inherited flow/parity flag on Unix. */
     t.c_iflag &= ~(tcflag_t)(IXON | IXOFF | IXANY | INPCK | IGNPAR);
     t.c_cflag = (t.c_cflag & ~(tcflag_t)(CSIZE | PARENB | PARODD | CSTOPB | CRTSCTS)) | CLOCAL | CREAD;
+#ifdef CMSPAR
+    t.c_cflag &= ~(tcflag_t)CMSPAR;
+#endif
     t.c_cflag |= c->bits == 5 ? CS5 : c->bits == 6 ? CS6 : c->bits == 7 ? CS7 : CS8;
     if (c->stops == 2) t.c_cflag |= CSTOPB;
     if (c->parity) { t.c_cflag |= PARENB; if (c->parity == 1) t.c_cflag |= PARODD; t.c_iflag |= INPCK; }
@@ -172,15 +215,20 @@ static gssize read_port(TioNativeSerial *s, guint8 *data, gsize capacity)
 #ifdef G_OS_WIN32
     DWORD errors, count; COMSTAT state;
     if (!ClearCommError(s->port, &errors, &state)) return -1;
+    if (errors & (CE_OVERRUN | CE_RXOVER)) { SetLastError(ERROR_BUFFER_OVERFLOW); return -1; }
+    if (errors & (CE_RXPARITY | CE_FRAME | CE_BREAK)) { SetLastError(ERROR_INVALID_DATA); return -1; }
     if (!ReadFile(s->port, data, (DWORD)capacity, &count, NULL)) return -1;
     return count;
 #else
     struct pollfd fd = {s->port, POLLIN, 0};
     int ready = poll(&fd, 1, 0);
     if (ready < 0) return errno == EINTR ? 0 : -1;
-    if (fd.revents & (POLLERR | POLLHUP | POLLNVAL)) { errno = EIO; return -1; }
-    if (!(fd.revents & POLLIN)) return 0;
+    if (!(fd.revents & POLLIN)) {
+        if (fd.revents & (POLLERR | POLLHUP | POLLNVAL)) { errno = EIO; return -1; }
+        return 0;
+    }
     ssize_t count = read(s->port, data, capacity);
+    if (!count && (fd.revents & POLLHUP)) { errno = EIO; return -1; }
     return count < 0 && (errno == EAGAIN || errno == EINTR) ? 0 : count;
 #endif
 }
@@ -227,7 +275,21 @@ static gboolean select_device(TioNativeSerial *s)
 {
     if (!s->config.auto_connect && !s->device_id) return TRUE;
     g_auto(GStrv) devices = tio_native_devices();
-    gchar *selected = NULL; gint64 latest = G_MININT64; guint matches = 0;
+    /* An initial name ceases to be excluded once an observed scan lacks it. */
+    for (guint i = 0; s->initial_devices[i];) {
+        if (!g_strv_contains((const gchar *const *)devices, s->initial_devices[i])) {
+            g_free(s->initial_devices[i]);
+            for (guint j = i; s->initial_devices[j]; j++) s->initial_devices[j] = s->initial_devices[j + 1];
+        } else ++i;
+    }
+#ifdef G_OS_WIN32
+    ++s->scan;
+    GHashTableIter iter; gpointer key;
+    g_hash_table_iter_init(&iter, s->arrivals);
+    while (g_hash_table_iter_next(&iter, &key, NULL))
+        if (!g_strv_contains((const gchar *const *)devices, key)) g_hash_table_iter_remove(&iter);
+#endif
+    gchar *selected = NULL; gint64 latest = G_MININT64; guint matches = 0; gboolean tied = FALSE;
     for (guint i = 0; devices[i]; i++) {
         if (s->exclude && g_regex_match(s->exclude, devices[i], 0, NULL)) continue;
         if (s->device_id) {
@@ -236,14 +298,21 @@ static gboolean select_device(TioNativeSerial *s)
             ++matches; g_free(selected); selected = g_strdup(devices[i]); continue;
         }
         if (s->config.auto_connect == 1 && g_strv_contains((const gchar *const *)s->initial_devices, devices[i])) continue;
+#ifdef G_OS_WIN32
+        guint arrival = GPOINTER_TO_UINT(g_hash_table_lookup(s->arrivals, devices[i]));
+        if (!arrival) { arrival = s->scan; g_hash_table_insert(s->arrivals, g_strdup(devices[i]), GUINT_TO_POINTER(arrival)); }
+        gint64 modified = arrival;
+#else
         GFile *file = g_file_new_for_path(devices[i]);
         GFileInfo *info = g_file_query_info(file, G_FILE_ATTRIBUTE_TIME_MODIFIED "," G_FILE_ATTRIBUTE_TIME_MODIFIED_USEC, 0, NULL, NULL);
         gint64 modified = info ? (gint64)g_file_info_get_attribute_uint64(info, G_FILE_ATTRIBUTE_TIME_MODIFIED) * G_TIME_SPAN_SECOND
             + g_file_info_get_attribute_uint32(info, G_FILE_ATTRIBUTE_TIME_MODIFIED_USEC) : 0;
         g_clear_object(&info); g_object_unref(file);
-        if (modified >= latest) { latest = modified; g_free(selected); selected = g_strdup(devices[i]); }
+#endif
+        if (modified > latest) { latest = modified; tied = FALSE; g_free(selected); selected = g_strdup(devices[i]); }
+        else if (modified == latest) tied = TRUE;
     }
-    if (!selected || (s->device_id && matches != 1)) { g_free(selected); return FALSE; }
+    if (!selected || (s->device_id && matches != 1) || (!s->device_id && tied)) { g_free(selected); return FALSE; }
     g_free(s->device); s->device = selected; s->config.device = selected; s->config.auto_connect = 0;
     if (!s->device_id) s->device_id = tio_native_device_identity(selected);
     return TRUE;
@@ -266,12 +335,14 @@ static gpointer worker(gpointer data)
             if (!s->config.reconnect) break;
             continue;
         }
+#ifndef G_OS_WIN32
         if ((s->config.dtr_default && !set_line(s, 0, s->config.dtr_default == 2)) ||
             (s->config.rts_default && s->config.flow != 1 && !set_line(s, 1, s->config.rts_default == 2))) {
             g_autofree gchar *error = os_error(); status(s, FALSE, error); close_port(s);
             if (!s->config.reconnect) break;
             continue;
         }
+#endif
         status(s, TRUE, "Connected");
         Command *pending = NULL; gsize offset = 0;
         gint64 write_deadline = 0, write_due = 0;
@@ -281,7 +352,7 @@ static gpointer worker(gpointer data)
             gssize count = read_port(s, buffer, sizeof buffer);
             if (count < 0) break;
             if (count && !emit_bytes(s, TIO_NATIVE_RX, buffer, (gsize)count)) { overflow = TRUE; break; }
-            if (!pending) { pending = g_async_queue_try_pop(s->commands); offset = 0; write_deadline = g_get_monotonic_time() + 5 * G_TIME_SPAN_SECOND; }
+            if (!pending) { pending = g_async_queue_try_pop(s->commands); offset = 0; write_deadline = MAX(write_due, g_get_monotonic_time()) + 5 * G_TIME_SPAN_SECOND; }
             if (pending) {
                 if (!pending->bytes) {
                     if (pending->pulse_ms) {
@@ -310,7 +381,7 @@ static gpointer worker(gpointer data)
                         guint delay = s->config.output_delay;
                         if (bytes[offset - 1] == '\n') delay += s->config.output_line_delay;
                         write_due = g_get_monotonic_time() + (gint64)delay * 1000;
-                        write_deadline = g_get_monotonic_time() + 5 * G_TIME_SPAN_SECOND;
+                        write_deadline = write_due + 5 * G_TIME_SPAN_SECOND;
                     } else if (g_get_monotonic_time() > write_deadline) {
 #ifdef G_OS_WIN32
                         SetLastError(ERROR_TIMEOUT);
@@ -333,7 +404,8 @@ static gpointer worker(gpointer data)
         close_port(s); command_free(pending); discard_commands(s);
         if (!s->config.reconnect || overflow) break;
     }
-    TioNativeEvent *done = g_new0(TioNativeEvent, 1); done->kind = TIO_NATIVE_DONE; g_async_queue_push(s->events, done);
+    TioNativeEvent *done = g_new0(TioNativeEvent, 1); done->kind = TIO_NATIVE_DONE;
+    g_mutex_lock(&s->mutex); ++s->event_count; g_async_queue_push(s->events, done); g_mutex_unlock(&s->mutex);
     return NULL;
 }
 TioNativeSerial *tio_native_start(const TioNativeConfig *c, GError **error)
@@ -342,10 +414,10 @@ TioNativeSerial *tio_native_start(const TioNativeConfig *c, GError **error)
         g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT, "Invalid serial configuration"); return NULL;
     }
 #ifdef G_OS_WIN32
-    if (g_ascii_strncasecmp(c->device, "COM", 3) || !g_ascii_isdigit(c->device[3])) {
+    if (!c->auto_connect && (g_ascii_strncasecmp(c->device, "COM", 3) || !g_ascii_isdigit(c->device[3]))) {
         g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT, "Enter a COM port, for example COM3"); return NULL;
     }
-    for (const char *p = c->device + 3; *p; p++) if (!g_ascii_isdigit(*p)) {
+    for (const char *p = c->auto_connect ? "" : c->device + 3; *p; p++) if (!g_ascii_isdigit(*p)) {
         g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT, "Invalid COM port"); return NULL;
     }
 #endif
@@ -362,6 +434,7 @@ TioNativeSerial *tio_native_start(const TioNativeConfig *c, GError **error)
     s->events = g_async_queue_new(); s->commands = g_async_queue_new(); g_mutex_init(&s->mutex);
 #ifdef G_OS_WIN32
     s->port = INVALID_HANDLE_VALUE;
+    s->arrivals = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
 #else
     s->port = -1;
 #endif
@@ -396,8 +469,10 @@ gboolean tio_native_line(TioNativeSerial *s, guint line, gboolean high, GError *
 }
 TioNativeEvent *tio_native_poll(TioNativeSerial *s)
 {
+    g_mutex_lock(&s->mutex);
     TioNativeEvent *e = g_async_queue_try_pop(s->events);
-    if (e && e->bytes) { g_mutex_lock(&s->mutex); s->queued -= g_bytes_get_size(e->bytes); g_mutex_unlock(&s->mutex); }
+    if (e) { --s->event_count; if (e->bytes) s->queued -= g_bytes_get_size(e->bytes); }
+    g_mutex_unlock(&s->mutex);
     return e;
 }
 void tio_native_finish(TioNativeSerial *s)
@@ -412,6 +487,9 @@ void tio_native_stop(TioNativeSerial *s)
     if (!s) return;
     tio_native_finish(s); close_port(s); discard_commands(s);
     TioNativeEvent *e; while ((e = tio_native_poll(s))) tio_native_event_free(e);
+#ifdef G_OS_WIN32
+    g_hash_table_unref(s->arrivals);
+#endif
     g_async_queue_unref(s->events); g_async_queue_unref(s->commands); g_mutex_clear(&s->mutex); g_free(s->device); g_free(s->device_id); g_clear_pointer(&s->exclude, g_regex_unref); g_strfreev(s->initial_devices); g_free(s);
 }
 static gint compare_names(gconstpointer a, gconstpointer b) { return g_strcmp0(*(char *const *)a, *(char *const *)b); }
@@ -425,7 +503,10 @@ GStrv tio_native_devices(void)
             char name[512], value[512]; DWORD namesize = sizeof name, size = sizeof value, type;
             LONG result = RegEnumValueA(key, index, name, &namesize, NULL, &type, (BYTE *)value, &size);
             if (result == ERROR_NO_MORE_ITEMS) break;
-            if (result == ERROR_SUCCESS && type == REG_SZ && size > 0 && size <= sizeof value) { value[sizeof value - 1] = 0; g_ptr_array_add(list, g_strdup(value)); }
+            if (result == ERROR_SUCCESS && type == REG_SZ && size > 0 && size <= sizeof value) { g_autofree gchar *port = g_strndup(value, size);
+                gboolean valid = !g_ascii_strncasecmp(port, "COM", 3) && g_ascii_isdigit(port[3]);
+                for (const char *p = valid ? port + 3 : ""; *p; p++) valid &= g_ascii_isdigit(*p);
+                if (valid) g_ptr_array_add(list, g_steal_pointer(&port)); }
             else if (result != ERROR_MORE_DATA) break;
         }
         RegCloseKey(key);

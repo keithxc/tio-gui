@@ -58,6 +58,9 @@ static void inherited_settings(void)
     g_assert_cmpint(slave, >=, 0);
     struct termios t;
     g_assert_cmpint(tcgetattr(slave, &t), ==, 0);
+#ifdef CMSPAR
+    t.c_cflag |= CMSPAR;
+#endif
     t.c_iflag |= IXON | IXOFF | IXANY | INPCK | IGNPAR;
     g_assert_cmpint(tcsetattr(slave, TCSANOW, &t), ==, 0);
     TioNativeConfig config = {name, 115200, 8, 1, 0, 0, FALSE};
@@ -66,6 +69,9 @@ static void inherited_settings(void)
     g_assert_true(e->connected); tio_native_event_free(e);
     g_assert_cmpint(tcgetattr(slave, &t), ==, 0);
     g_assert_cmpuint(t.c_iflag & (IXON | IXOFF | IXANY | INPCK | IGNPAR), ==, 0);
+#ifdef CMSPAR
+    g_assert_cmpuint(t.c_cflag & CMSPAR, ==, 0);
+#endif
     tio_native_stop(s); close(slave); close(master);
 }
 static void transport(void)
