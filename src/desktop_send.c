@@ -458,13 +458,13 @@ void on_customize_quick_buttons(GtkButton *button, gpointer user_data)
         gtk_grid_attach(GTK_GRID(grid), GTK_WIDGET(editor->delays[index]), 5, (gint)index * 3 + 2, 1, 1);
     }
 
-    GtkWidget *actions = tio_dialog_bank();
+    GtkWidget *actions = tio_ui_wrap_row(6);
     gtk_widget_set_halign(actions, GTK_ALIGN_END);
     GtkWidget *cancel = gtk_button_new_with_label(_("Cancel"));
     GtkWidget *save = gtk_button_new_with_label(_("Save"));
     gtk_widget_add_css_class(save, "suggested-action");
-    tio_dialog_bank_append(actions, cancel);
-    tio_dialog_bank_append(actions, save);
+    gtk_box_append(GTK_BOX(actions), cancel);
+    gtk_box_append(GTK_BOX(actions), save);
     gtk_box_append(GTK_BOX(root), actions);
 
     editor->file_status = GTK_LABEL(gtk_label_new(""));
@@ -472,8 +472,8 @@ void on_customize_quick_buttons(GtkButton *button, gpointer user_data)
     gtk_box_append(GTK_BOX(root), GTK_WIDGET(editor->file_status));
     GtkWidget *import_button = gtk_button_new_with_label(_("Import button group…"));
     editor->export_button = gtk_button_new_with_label(_("Export button group…"));
-    gtk_flow_box_insert(GTK_FLOW_BOX(actions), editor->export_button, 0);
-    gtk_flow_box_insert(GTK_FLOW_BOX(actions), import_button, 0);
+    gtk_box_prepend(GTK_BOX(actions), editor->export_button);
+    gtk_box_prepend(GTK_BOX(actions), import_button);
     g_signal_connect(import_button, "clicked", G_CALLBACK(quick_file_clicked), editor);
     g_signal_connect(editor->export_button, "clicked", G_CALLBACK(quick_file_clicked), editor);
     editor->save = save;
