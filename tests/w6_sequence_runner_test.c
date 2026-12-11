@@ -171,6 +171,15 @@ static void regex_limits(void)
     g_assert_true(tio_sequence_runner_failed(sink.runner));
     g_assert_cmpuint(sink.runner->rx->len, ==, 0);
     tio_sequence_runner_free(sink.runner); tio_sequence_free(seq);
+    seq = make_sequence(2, "OK[0-9]", FALSE);
+    sink = (Sink){0}; start(&sink, seq); advance(&sink, 0);
+    memcpy(bytes + 40, "OK2", 3);
+    tio_sequence_runner_feed(sink.runner, bytes, sizeof bytes);
+    g_assert_true(sink.runner->satisfied);
+    advance(&sink, 0); advance(&sink, 10);
+    g_assert_false(tio_sequence_runner_failed(sink.runner));
+    tio_sequence_runner_free(sink.runner); tio_sequence_free(seq);
+    memset(bytes, 'a', sizeof bytes);
     seq = make_sequence(2, "(*NO_START_OPT)(a+)+$", FALSE);
     sink = (Sink){0}; start(&sink, seq); advance(&sink, 0);
     bytes[4095] = '!'; tio_sequence_runner_feed(sink.runner, bytes, 4096); advance(&sink, 0);

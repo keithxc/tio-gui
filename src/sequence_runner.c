@@ -71,11 +71,15 @@ void tio_sequence_runner_feed_at(TioSequenceRunner *runner, const guint8 *bytes,
     if (arrival_us < runner->accepted_us || (!runner->paused && arrival_us >= runner->deadline)) return;
     RunnerStep *step = g_ptr_array_index(runner->steps, runner->step - 1);
     if (step->regex) {
-        if (length > TIO_SEQUENCE_REGEX_BYTES - runner->rx->len) {
-            runner_fail(runner); return;
-        }
-        g_byte_array_append(runner->rx, bytes, (guint)length);
+        gsize available = TIO_SEQUENCE_REGEX_BYTES - runner->rx->len;
+        g_byte_array_append(runner->rx, bytes, (guint)MIN(available, length));
         runner->dirty = TRUE;
+        if (length > available) {
+            /* A long RX batch can contain the handshake before the limit. */
+            check_regex(runner, step);
+            if (!runner->satisfied) runner_fail(runner);
+            g_byte_array_set_size(runner->rx, 0);
+        }
     } else {
         /* KMP consumes binary data once with O(pattern length) retained memory. */
         for (gsize i = 0; i < length; ++i) {
