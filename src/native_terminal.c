@@ -234,24 +234,25 @@ static gboolean paste_valid(const char *text)
     }
     return TRUE;
 }
-static void paste_send(TioNativeTerminal *t, const char *text)
+static void paste_send(TioNativeTerminal *t, const char *text, guint64 generation, TioTerminalPasteCheck check)
 {
+    if (check && !check(generation, t->data)) return;
     vterm_keyboard_start_paste(t->parser);
     t->output(text, strlen(text), t->data); vterm_keyboard_end_paste(t->parser);
 }
-typedef struct { GWeakRef view; gchar *text; } PasteRequest;
+typedef struct { GWeakRef view; gchar *text; guint64 generation; TioTerminalPasteCheck check; } PasteRequest;
 static void paste_chosen(GObject *dialog, GAsyncResult *result, gpointer data)
 {
     PasteRequest *request = data;
     g_autoptr(GObject) view = g_weak_ref_get(&request->view);
     int choice = gtk_alert_dialog_choose_finish(GTK_ALERT_DIALOG(dialog), result, NULL);
     TioNativeTerminal *t = view ? g_object_get_data(view, "tio-terminal-owner") : NULL;
-    if (t && choice == 1) paste_send(t, request->text);
+    if (t && choice == 1) paste_send(t, request->text, request->generation, request->check);
     g_weak_ref_clear(&request->view); g_free(request->text); g_free(request);
 }
-void tio_terminal_paste(TioNativeTerminal *t, const char *text)
+void tio_terminal_paste_checked(TioNativeTerminal *t, const char *text, guint64 generation, TioTerminalPasteCheck check)
 {
-    if (!paste_valid(text)) return;
+    if (!paste_valid(text) || (check && !check(generation, t->data))) return;
     t->paste_probe = TRUE; t->bracketed_paste = FALSE;
     vterm_keyboard_start_paste(t->parser); vterm_keyboard_end_paste(t->parser);
     t->paste_probe = FALSE;
@@ -264,11 +265,13 @@ void tio_terminal_paste(TioNativeTerminal *t, const char *text)
         gtk_alert_dialog_set_cancel_button(dialog, 0); gtk_alert_dialog_set_default_button(dialog, 0);
         PasteRequest *request = g_new0(PasteRequest, 1);
         g_weak_ref_init(&request->view, t->view); request->text = g_strdup(text);
+        request->generation = generation; request->check = check;
         gtk_alert_dialog_choose(dialog, GTK_WINDOW(root), NULL, paste_chosen, request);
         return;
     }
-    paste_send(t, text);
+    paste_send(t, text, generation, check);
 }
+void tio_terminal_paste(TioNativeTerminal *t, const char *text) { tio_terminal_paste_checked(t, text, 0, NULL); }
 void tio_terminal_clear(TioNativeTerminal *t) { clear_history(t); vterm_screen_reset(t->screen, 1); t->dirty=TRUE; }
 void tio_terminal_free(TioNativeTerminal *t)
 {

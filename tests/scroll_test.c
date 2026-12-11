@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #define _POSIX_C_SOURCE 200809L
 #include "../src/desktop_internal.h"
+#include "../src/workspace_scroll.h"
+#include "../src/window_chrome.h"
 
 static void settle(void)
 {
@@ -186,9 +188,200 @@ static void check_continuous_stream(TioTab *tab)
     settle();
 }
 
+/* Shared native/Windows scroll binding regressions. */
+static guint controller_count(GtkWidget *widget)
+{
+    GListModel *model = gtk_widget_observe_controllers(widget);
+    guint count = g_list_model_get_n_items(model);
+    g_object_unref(model);
+    return count;
+}
+static void check_shared_scroll(void)
+{
+    GtkScrolledWindow *scroll = GTK_SCROLLED_WINDOW(g_object_ref_sink(gtk_scrolled_window_new()));
+    GtkCheckButton *follow = GTK_CHECK_BUTTON(g_object_ref_sink(gtk_check_button_new()));
+    GtkAdjustment *first = g_object_ref_sink(gtk_adjustment_new(0, 0, 100, 1, 10, 20));
+    gtk_scrolled_window_set_vadjustment(scroll, first);
+    gtk_check_button_set_active(follow, TRUE);
+    tio_ui_bind_console_scroll(scroll, follow);
+    guint count = controller_count(GTK_WIDGET(scroll));
+    TioScrollBind *binding = tio_ui_scroll_binding(scroll);
+    tio_ui_bind_console_scroll(scroll, follow);
+    g_assert_true(binding == tio_ui_scroll_binding(scroll));
+    g_assert_cmpuint(controller_count(GTK_WIDGET(scroll)), ==, count);
+    GtkGesture *press = g_object_get_data(G_OBJECT(scroll), "tio-scroll-controller");
+    g_signal_emit_by_name(press, "pressed", 1, 0.0, 0.0);
+    g_assert_true(tio_ui_console_pointer_down(scroll));
+    g_signal_emit_by_name(press, "stopped");
+    g_assert_true(tio_ui_console_pointer_down(scroll));
+    gtk_adjustment_set_value(first, 30);
+    g_assert_false(gtk_check_button_get_active(follow));
+    g_signal_emit_by_name(press, "released", 1, 0.0, 0.0);
+    g_assert_false(tio_ui_console_pointer_down(scroll));
+    gtk_adjustment_set_value(first, 80);
+    g_assert_true(gtk_check_button_get_active(follow));
+    g_signal_emit_by_name(press, "pressed", 1, 0.0, 0.0);
+    g_signal_emit_by_name(press, "cancel", NULL);
+    g_assert_false(tio_ui_console_pointer_down(scroll));
+    g_signal_emit_by_name(press, "pressed", 1, 0.0, 0.0);
+    g_signal_emit_by_name(press, "unpaired-release", 0.0, 0.0, GDK_BUTTON_PRIMARY, NULL);
+    g_assert_false(tio_ui_console_pointer_down(scroll));
+    GtkAdjustment *next = g_object_ref_sink(gtk_adjustment_new(20, 0, 200, 1, 10, 20));
+    gtk_scrolled_window_set_vadjustment(scroll, next);
+    gtk_check_button_set_active(follow, FALSE);
+    gtk_adjustment_set_value(first, 20);
+    gtk_adjustment_set_value(first, 80);
+    g_assert_false(gtk_check_button_get_active(follow));
+    gtk_adjustment_set_value(next, 180);
+    g_assert_true(gtk_check_button_get_active(follow));
+    g_signal_emit_by_name(press, "pressed", 1, 0.0, 0.0);
+    g_signal_emit_by_name(scroll, "unmap");
+    g_assert_false(tio_ui_console_pointer_down(scroll));
+    GtkWidget *view = gtk_text_view_new();
+    gtk_scrolled_window_set_child(scroll, view);
+    GtkTextBuffer *buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(view));
+    gtk_text_buffer_set_text(buffer, "keep selection", -1);
+    GtkTextIter start, end;
+    gtk_text_buffer_get_bounds(buffer, &start, &end);
+    gtk_text_buffer_select_range(buffer, &start, &end);
+    gtk_adjustment_configure(next, 20, 0, 200, 1, 10, 20);
+    tio_ui_console_scroll_to_bottom(scroll);
+    g_assert_cmpfloat(gtk_adjustment_get_value(next), ==, 20);
+    g_assert_true(gtk_text_buffer_get_has_selection(buffer));
+    gpointer alive = follow;
+    g_object_add_weak_pointer(G_OBJECT(follow), &alive);
+    g_object_unref(follow); /* binding owns the control until widget teardown */
+    g_assert_nonnull(alive);
+    g_object_unref(scroll);
+    g_assert_null(alive);
+    g_object_unref(first);
+    g_object_unref(next);
+}
+
+typedef struct { GtkScrolledWindow *scroll; GtkCheckButton *follow; guint calls; } RebindScroll;
+static void rebind_during_set(GtkAdjustment *adjustment, gpointer data)
+{
+    (void)adjustment;
+    RebindScroll *r = data;
+    ++r->calls;
+    tio_ui_bind_console_scroll(r->scroll, r->follow);
+}
+static void replace_during_set(GtkAdjustment *adjustment, gpointer data)
+{
+    RebindScroll *r = data;
+    ++r->calls;
+    /* The old setter remains on the stack as its adjustment is replaced. */
+    GtkAdjustment *next = gtk_adjustment_new(25, 0, 200, 1, 10, 20);
+    gtk_scrolled_window_set_vadjustment(r->scroll, next);
+    tio_ui_console_scroll_to_bottom(r->scroll);
+    (void)adjustment;
+}
+static void check_scroll_rebinding(void)
+{
+    GtkScrolledWindow *scroll = GTK_SCROLLED_WINDOW(g_object_ref_sink(gtk_scrolled_window_new()));
+    GtkCheckButton *first = GTK_CHECK_BUTTON(g_object_ref_sink(gtk_check_button_new()));
+    GtkCheckButton *next = GTK_CHECK_BUTTON(g_object_ref_sink(gtk_check_button_new()));
+    GtkAdjustment *a = g_object_ref_sink(gtk_adjustment_new(10, 0, 100, 1, 10, 20));
+    gtk_scrolled_window_set_vadjustment(scroll, a);
+    tio_ui_bind_console_scroll(scroll, first);
+    guint count = controller_count(GTK_WIDGET(scroll));
+    RebindScroll rebind = {scroll, next, 0};
+    gulong id = g_signal_connect(a, "value-changed", G_CALLBACK(rebind_during_set), &rebind);
+    tio_ui_console_scroll_to_bottom(scroll);
+    g_signal_handler_disconnect(a, id);
+    g_assert_cmpuint(rebind.calls, ==, 1);
+    g_assert_true(tio_ui_scroll_binding(scroll)->follow == next);
+    g_assert_false(tio_ui_scroll_binding(scroll)->scrolling);
+    g_assert_cmpuint(controller_count(GTK_WIDGET(scroll)), ==, count);
+    gtk_adjustment_set_value(a, 30);
+    tio_ui_console_scroll_to_bottom(scroll);
+    g_assert_cmpfloat(gtk_adjustment_get_value(a), ==, 80);
+    gtk_adjustment_set_value(a, 30);
+    rebind.calls = 0;
+    id = g_signal_connect(a, "value-changed", G_CALLBACK(replace_during_set), &rebind);
+    tio_ui_console_scroll_to_bottom(scroll);
+    g_signal_handler_disconnect(a, id);
+    g_assert_cmpuint(rebind.calls, ==, 1);
+    g_assert_false(tio_ui_scroll_binding(scroll)->scrolling);
+    GtkAdjustment *replacement = gtk_scrolled_window_get_vadjustment(scroll);
+    g_assert_true(replacement != a);
+    tio_ui_console_scroll_to_bottom(scroll);
+    g_assert_cmpfloat(gtk_adjustment_get_value(replacement), ==, 180);
+    g_object_unref(scroll);
+    g_object_unref(first);
+    g_object_unref(next);
+    g_object_unref(a);
+}
+
+static void replacement_draw(GtkDrawingArea *area, cairo_t *cr, int w, int h, gpointer data)
+{ (void)area; (void)cr; (void)w; (void)h; (void)data; }
+static gboolean count_close(GtkWindow *window, gpointer data)
+{ (void)window; ++*(guint *)data; return TRUE; }
+static void check_chrome_lifetime(void)
+{
+    GtkWindow *first = GTK_WINDOW(gtk_window_new());
+    GtkWindow *next = GTK_WINDOW(gtk_window_new());
+    GtkWidget *root = g_object_ref_sink(gtk_box_new(GTK_ORIENTATION_VERTICAL, 0));
+    GtkWidget *actions = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+    GtkWidget *notebook = gtk_notebook_new();
+    gtk_notebook_append_page(GTK_NOTEBOOK(notebook), gtk_label_new("content"), gtk_label_new("tab"));
+    gtk_box_append(GTK_BOX(root), actions);
+    tio_ui_attach_unified_chrome(first, root, notebook, actions);
+    GtkWidget *header = tio_chrome_find_header(notebook);
+    g_assert_nonnull(header);
+    gpointer state = g_object_get_data(G_OBJECT(header), "tio-header-drag");
+    guint count = controller_count(header);
+    GtkWidget *lights = gtk_widget_get_first_child(actions);
+    tio_ui_attach_unified_chrome(first, root, notebook, actions);
+    g_assert_true(lights == gtk_widget_get_first_child(actions));
+    g_assert_null(gtk_widget_get_next_sibling(lights));
+    g_assert_true(state == g_object_get_data(G_OBJECT(header), "tio-header-drag"));
+    g_assert_cmpuint(controller_count(header), ==, count);
+    /* Use the drawn controls on every platform, independently of AppKit. */
+    GtkWidget *drawn = tio_ui_traffic_lights_new(first);
+    gtk_box_append(GTK_BOX(actions), drawn);
+    gtk_window_set_child(first, root);
+    g_assert_true(tio_chrome_window(header) == first);
+    gtk_window_set_child(first, NULL);
+    gtk_window_set_child(next, root);
+    tio_ui_attach_unified_chrome(next, root, notebook, actions);
+    g_assert_true(lights == gtk_widget_get_first_child(actions));
+    g_assert_cmpuint(controller_count(header), ==, count);
+    gtk_window_destroy(first);
+    g_assert_true(tio_chrome_window(header) == next);
+    g_assert_true(tio_chrome_window(drawn) == next);
+    TioTrafficLights *tl = g_object_get_data(G_OBJECT(drawn), "tio-traffic-state");
+    gtk_drawing_area_set_draw_func(GTK_DRAWING_AREA(drawn), replacement_draw, NULL, NULL);
+    /* Replacing drawing does not retire controller-owned widget state. */
+    g_assert_true(tl == g_object_get_data(G_OBJECT(drawn), "tio-traffic-state"));
+    tio_tl_enter(NULL, 0, 0, drawn);
+    g_assert_true(tl->hovered);
+    tio_tl_cancel(NULL, NULL, drawn);
+    g_assert_false(tl->hovered);
+    g_assert_cmpint(tl->pressed_idx, ==, -1);
+    guint closes = 0;
+    g_signal_connect(next, "close-request", G_CALLBACK(count_close), &closes);
+    gtk_window_present(next);
+    settle();
+    tl->pressed_idx = 0;
+    tio_tl_released(NULL, 1, 12, gtk_widget_get_height(drawn) * 0.5, drawn);
+    g_assert_cmpuint(closes, ==, 1);
+    /* Keep a controller alive after its widget: object-scoped handlers retire. */
+    TioHeaderDrag *hd = state;
+    GtkGesture *drag = g_object_ref(hd->drag);
+    gtk_window_destroy(next);
+    g_object_unref(root);
+    g_assert_false(g_signal_has_handler_pending(drag, g_signal_lookup("drag-begin", GTK_TYPE_GESTURE_DRAG), 0, TRUE));
+    g_object_unref(drag);
+    g_print("Shared scroll ownership/rebinding and chrome attachment/lifetime passed.\n");
+}
+
 int main(void)
 {
     gtk_init();
+    check_shared_scroll();
+    check_scroll_rebinding();
+    check_chrome_lifetime();
     TioTab tab = {0};
     tab.highlight_follow = TRUE;
     tab.highlight_toggle = GTK_CHECK_BUTTON(gtk_check_button_new());

@@ -6,6 +6,7 @@ static void rename_tab(GtkGestureClick *gesture, int presses, double x, double y
 void tio_native_console_tab_free(Tab *tab)
 {
     tab->closing = TRUE; g_object_set_data(G_OBJECT(tab->page), "tab", NULL);
+    g_signal_handlers_disconnect_by_data(tab->follow, tab);
     if (tab->timer) g_source_remove(tab->timer);
     g_clear_handle_id(&tab->search_refresh, g_source_remove);
     g_clear_pointer(&tab->search_query_key, g_free);
@@ -24,31 +25,54 @@ static void remove_tab_finished(Tab *tab)
     g_ptr_array_remove(app->tabs, tab); tio_native_console_tab_free(tab); gtk_notebook_remove_page(app->notebook, index);
     if (!app->tabs->len) tio_native_console_new_tab(app, &app->settings.defaults);
 }
+static void close_log_error_done(GObject *source, GAsyncResult *result, gpointer data)
+{
+    g_autoptr(GtkWidget) page = data;
+    int response = gtk_alert_dialog_choose_finish(GTK_ALERT_DIALOG(source), result, NULL);
+    g_object_set_data(G_OBJECT(page), "close-log-error-pending", NULL);
+    if (response >= 0) g_object_set_data(G_OBJECT(page), "log-error-acknowledged", GINT_TO_POINTER(1));
+}
 static gboolean close_after_recording(gpointer data)
 {
     GtkWidget *page = data; Tab *tab = g_object_get_data(G_OBJECT(page), "tab");
-    if (!tab) return G_SOURCE_REMOVE;
-    if (tab->capture && !tio_capture_finished(tab->capture)) return G_SOURCE_CONTINUE;
+    /* App shutdown takes over waiting, including an already visible error. */
+    if (!tab || tab->app->closing) return G_SOURCE_REMOVE;
+    if (tab->log_closing || (tab->capture && !tio_capture_finished(tab->capture))) return G_SOURCE_CONTINUE;
+    if (tab->log_error && !g_object_get_data(G_OBJECT(page), "log-error-acknowledged")) {
+        if (!g_object_get_data(G_OBJECT(page), "close-log-error-pending")) {
+            g_object_set_data(G_OBJECT(page), "close-log-error-pending", GINT_TO_POINTER(1));
+            GtkAlertDialog *dialog = gtk_alert_dialog_new("%s", _("Could not finish writing the log"));
+            const char *buttons[] = {_("Close"), NULL};
+            gtk_alert_dialog_set_buttons(dialog, buttons); gtk_alert_dialog_set_cancel_button(dialog, 0);
+            gtk_alert_dialog_choose(dialog, tab->app->window, NULL, close_log_error_done, g_object_ref(page)); g_object_unref(dialog);
+        }
+        return G_SOURCE_CONTINUE;
+    }
     remove_tab_finished(tab); return G_SOURCE_REMOVE;
 }
 void tio_native_console_remove_tab(Tab *tab)
 {
+    if (tab->closing || tab->app->closing) return;
+    tab->closing = TRUE;
     tio_native_console_stop_tab(tab);
-    if (tab->capture && !tio_capture_finished(tab->capture)) {
-        tab->closing = TRUE; gtk_widget_set_sensitive(tab->page, FALSE);
+    gtk_widget_set_sensitive(tab->page, FALSE);
+    if (close_after_recording(tab->page) == G_SOURCE_CONTINUE) {
         g_timeout_add_full(G_PRIORITY_DEFAULT, 30, close_after_recording, g_object_ref(tab->page), g_object_unref);
-    } else remove_tab_finished(tab);
+    }
 }
 static void close_tab_done(GObject *source, GAsyncResult *result, gpointer data)
 {
     GtkWidget *page = data; Tab *tab = g_object_get_data(G_OBJECT(page), "tab");
-    if (gtk_alert_dialog_choose_finish(GTK_ALERT_DIALOG(source), result, NULL) == 1 && tab && !tab->closing) tio_native_console_remove_tab(tab);
+    g_object_set_data(G_OBJECT(page), "close-confirm-pending", NULL);
+    if (gtk_alert_dialog_choose_finish(GTK_ALERT_DIALOG(source), result, NULL) == 1 && tab && !tab->closing && !tab->app->closing) tio_native_console_remove_tab(tab);
     g_object_unref(page);
 }
 static void close_tab_clicked(GtkButton *b, gpointer data)
 {
     (void)b; Tab *tab = data;
+    if (tab->closing || tab->app->closing || g_object_get_data(G_OBJECT(tab->page), "close-confirm-pending")) return;
     if (!tab->serial) { tio_native_console_remove_tab(tab); return; }
+    g_object_set_data(G_OBJECT(tab->page), "close-confirm-pending", GINT_TO_POINTER(1));
     GtkAlertDialog *dialog = gtk_alert_dialog_new(_("Disconnect and close this session?"));
     const char *buttons[] = {_("Cancel"), _("Disconnect and close"), NULL};
     gtk_alert_dialog_set_buttons(dialog, buttons); gtk_alert_dialog_set_cancel_button(dialog, 0);
@@ -101,6 +125,7 @@ static void manual_device_done(GtkEventControllerFocus *focus, gpointer data)
 }
 void tio_native_console_new_tab(App *app, const TioSessionConfig *config)
 {
+    if (app->closing) return;
     Tab *tab = g_new0(Tab, 1); tab->app = app; tab->id = ++app->next_id;
     tab->log_model = tio_log_model_new(); tab->display_line_start = TRUE;
     tio_session_config_init(&tab->config); tio_session_config_copy(&tab->config, config);
@@ -142,20 +167,22 @@ void tio_native_console_new_tab(App *app, const TioSessionConfig *config)
     tab->settings_actions = tio_native_console_row(); tio_native_console_append(heading, tab->settings_actions);
     tio_native_console_append(tab->advanced, GTK_WIDGET(tab->settings_stack));
     GtkWidget *profiles_menu = gtk_menu_button_new(); gtk_menu_button_set_label(GTK_MENU_BUTTON(profiles_menu), _("Profiles"));
+    tio_ui_message(profiles_menu, "i18n-label", "Profiles");
     gtk_widget_set_tooltip_text(profiles_menu, _("Connection profiles"));
     GtkWidget *profiles_pop = gtk_popover_new(); GtkWidget *profiles = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6); tio_ui_margins(profiles, 8);
     gtk_widget_set_size_request(profiles, 260, -1);
     gtk_popover_set_child(GTK_POPOVER(profiles_pop), profiles); gtk_menu_button_set_popover(GTK_MENU_BUTTON(profiles_menu), profiles_pop);
     tab->saved_profiles = GTK_DROP_DOWN(gtk_drop_down_new(NULL, NULL)); tio_native_console_append(profiles, GTK_WIDGET(tab->saved_profiles));
     g_object_set_data(G_OBJECT(tab->saved_profiles), "user-content", GINT_TO_POINTER(1));
-    tab->profile = tio_native_console_field(profiles, _("Profile"), "", 24);
+    tab->profile = tio_native_console_field(profiles, "Profile", "", 24);
     g_signal_connect(tab->saved_profiles, "notify::selected", G_CALLBACK(tio_native_console_profiles_selected), tab);
     tio_native_console_profiles_refresh(tab);
     tio_native_console_append(profiles, gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
     tio_native_console_button(profiles, _("Save"), G_CALLBACK(tio_native_console_profile_save), tab); tio_native_console_button(profiles, _("Open in new tab"), G_CALLBACK(tio_native_console_profile_load), tab);
     gtk_widget_add_css_class(tio_native_console_button(profiles, _("Delete profile"), G_CALLBACK(tio_native_console_profile_delete), tab), "destructive-action");
     GtkWidget *card = gtk_grid_new(); gtk_widget_add_css_class(card, "settings-card");
-    gtk_stack_add_titled(tab->settings_stack, card, "connection", _("Connection"));
+    GtkStackPage *connection_page = gtk_stack_add_titled(tab->settings_stack, card, "connection", _("Connection"));
+    g_object_set_data(G_OBJECT(connection_page), "i18n-title", "Connection");
     gtk_grid_set_column_spacing(GTK_GRID(card), 8); gtk_grid_set_row_spacing(GTK_GRID(card), 8);
     tab->device = GTK_ENTRY(gtk_entry_new()); tio_native_console_text(tab->device, config->device);
     tio_native_console_grid_row(card, 0, _("Device"), GTK_WIDGET(tab->device));
@@ -168,7 +195,7 @@ void tio_native_console_new_tab(App *app, const TioSessionConfig *config)
     /* Framing reads as one sentence: compact pairs packed from the left. */
     GtkWidget *framing = tio_ui_row(14); tio_native_console_grid_row(card, 1, _("Data bits"), framing);
     GtkWidget *pairs[][2] = {{NULL, GTK_WIDGET(tab->bits)}, {gtk_label_new(_("Stop bits")), GTK_WIDGET(tab->stops)},
-        {gtk_label_new(_("Parity")), GTK_WIDGET(tab->parity)}, {gtk_label_new(_("Flow control")), GTK_WIDGET(tab->flow)}};
+        {gtk_label_new(_("Parity")), GTK_WIDGET(tab->parity)}, {tio_ui_label("Flow control"), GTK_WIDGET(tab->flow)}};
     for (guint i = 0; i < G_N_ELEMENTS(pairs); i++) {
         GtkWidget *pair = tio_native_console_row(); tio_native_console_append(framing, pair);
         if (pairs[i][0]) { gtk_widget_add_css_class(pairs[i][0], "dim-label"); tio_native_console_append(pair, pairs[i][0]); }
@@ -188,9 +215,10 @@ void tio_native_console_new_tab(App *app, const TioSessionConfig *config)
     tio_native_console_grid_row(card, 3, _("Log filename"), logrow);
     tab->reconnect = GTK_CHECK_BUTTON(gtk_check_button_new_with_label(_("Auto reconnect")));
     gtk_check_button_set_active(tab->reconnect, config->reconnect);
+    tio_ui_message(GTK_WIDGET(tab->reconnect), "i18n-label", "Auto reconnect");
     gtk_widget_set_tooltip_text(GTK_WIDGET(tab->reconnect), _("Retry the same port once per second; pending sends are discarded after disconnect"));
     tio_native_console_tools_controls(tab); tio_native_console_append(tab->settings_actions, profiles_menu);
-    tab->status_led = tio_ui_status_led_new(options);
+    tab->status_led = tab->connection.status_led;
     tab->status = GTK_LABEL(gtk_label_new(_("Ready"))); gtk_label_set_xalign(tab->status, 0);
     gtk_label_set_ellipsize(tab->status, PANGO_ELLIPSIZE_END); gtk_widget_set_hexpand(GTK_WIDGET(tab->status), TRUE);
     tab->counts = GTK_LABEL(gtk_label_new("")); gtk_label_set_xalign(tab->counts, 1);
@@ -227,14 +255,14 @@ void tio_native_console_new_tab(App *app, const TioSessionConfig *config)
     g_signal_connect(tab->bottom_button, "clicked", G_CALLBACK(tio_native_console_back_to_bottom), tab);
     tab->follow = GTK_CHECK_BUTTON(g_object_ref_sink(gtk_check_button_new())); gtk_check_button_set_active(tab->follow, TRUE);
     g_signal_connect(tab->follow, "toggled", G_CALLBACK(tio_native_console_follow_changed), tab);
-    tio_ui_bind_console_scroll(tab->scroll, tab->follow, &tab->scrolling, &tab->pointer_down);
+    tio_ui_bind_console_scroll(tab->scroll, tab->follow);
     tab->console_stack = GTK_STACK(gtk_stack_new()); gtk_stack_set_vhomogeneous(tab->console_stack, FALSE);
     gtk_stack_add_named(tab->console_stack, GTK_WIDGET(tab->scroll), "highlight");
     tab->terminal = tio_terminal_new(tio_native_console_terminal_output, tab);
     GtkTextView *terminal_view = tio_terminal_view(tab->terminal); tio_native_console_font(GTK_WIDGET(terminal_view), app->settings.font_size);
     GtkWidget *terminal_scroll = gtk_scrolled_window_new(); gtk_widget_set_vexpand(terminal_scroll, TRUE);
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(terminal_scroll), GTK_WIDGET(terminal_view));
-    tio_ui_bind_console_scroll(GTK_SCROLLED_WINDOW(terminal_scroll), tab->follow, &tab->scrolling, &tab->pointer_down);
+    tio_ui_bind_console_scroll(GTK_SCROLLED_WINDOW(terminal_scroll), tab->follow);
     gtk_stack_add_named(tab->console_stack, terminal_scroll, "terminal");
     gtk_stack_set_visible_child_name(tab->console_stack, "highlight");
     GtkWidget *overlay = gtk_overlay_new(); gtk_overlay_set_child(GTK_OVERLAY(overlay), GTK_WIDGET(tab->console_stack));
@@ -270,9 +298,9 @@ void tio_native_console_new_tab(App *app, const TioSessionConfig *config)
     gtk_window_set_transient_for(tab->quick_window, app->window); gtk_window_set_modal(tab->quick_window, TRUE);
     gtk_window_set_hide_on_close(tab->quick_window, TRUE);
     gtk_window_set_default_size(tab->quick_window, 980, 620);
-    GtkWidget *quick = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10); tio_ui_margins(quick, 12);
+    GtkWidget *quick = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10); tio_ui_margins(quick, 14);
     GtkWidget *quick_scroll = gtk_scrolled_window_new(); gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(quick_scroll), quick); gtk_window_set_child(tab->quick_window, quick_scroll);
-    GtkWidget *hint = gtk_label_new(_("Payload supports \\r, \\n, \\t, \\e, and \\xNN escapes.")); gtk_label_set_xalign(GTK_LABEL(hint), 0); tio_native_console_append(quick, hint);
+    GtkWidget *hint = gtk_label_new(_("Payload supports \\r, \\n, \\t, \\e, and \\xNN escapes.")); gtk_widget_add_css_class(hint, "tio-caption"); gtk_label_set_xalign(GTK_LABEL(hint), 0); tio_native_console_append(quick, hint);
     GtkWidget *grid = tio_ui_quick_grid_new(TRUE); tio_native_console_append(quick, grid);
     for (guint i = 0; i < 4; i++) {
         TioQuickFieldsUi fields = tio_ui_quick_fields_new(GTK_GRID(grid), i, config->quick_labels[i],
@@ -291,6 +319,7 @@ void tio_native_console_new_tab(App *app, const TioSessionConfig *config)
         const char *names[] = {"CR", "LF", "Tab", "Esc"};
         for (guint k = 0; k < 4; k++) {
             GtkWidget *insert = tio_native_console_button(inserts, names[k], G_CALLBACK(tio_native_console_quick_insert), tab);
+            gtk_widget_add_css_class(insert, "tio-macro-key");
             g_object_set_data(G_OBJECT(insert), "index", GUINT_TO_POINTER(i));
             g_object_set_data(G_OBJECT(insert), "control", GUINT_TO_POINTER(k));
         }
@@ -312,6 +341,7 @@ void tio_native_console_new_tab(App *app, const TioSessionConfig *config)
     GtkWidget *cancel = gtk_button_new_with_label(_("Cancel")); tio_native_console_append(editor_actions, cancel);
     g_signal_connect(cancel, "clicked", G_CALLBACK(tio_native_console_quick_cancel), tab);
     tab->quick_save_button = GTK_BUTTON(tio_native_console_button(editor_actions, _("Save"), G_CALLBACK(tio_native_console_quick_edit_save), tab));
+    gtk_widget_add_css_class(GTK_WIDGET(tab->quick_save_button), "suggested-action");
     tab->quick_status = GTK_LABEL(gtk_label_new("")); gtk_label_set_wrap(tab->quick_status, TRUE); tio_native_console_append(quick, GTK_WIDGET(tab->quick_status));
     tio_native_console_quick_validate(tab);
     g_signal_connect(tab->quick.customize, "clicked", G_CALLBACK(tio_native_console_quick_edit), tab);
@@ -362,6 +392,6 @@ static void rename_tab(GtkGestureClick *gesture, int presses, double x, double y
     gtk_window_set_destroy_with_parent(rename->window, TRUE);
     g_object_set_data_full(G_OBJECT(rename->window), "rename", rename, rename_free);
     GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8); tio_ui_margins(box, 12); gtk_window_set_child(rename->window, box);
-    rename->name = tio_native_console_field(box, _("Name"), tab->config.tab_name, 24); gtk_entry_set_max_length(rename->name, 128);
+    rename->name = tio_native_console_field(box, "Name", tab->config.tab_name, 24); gtk_entry_set_max_length(rename->name, 128);
     tio_native_console_button(box, _("Save"), G_CALLBACK(rename_apply), rename); gtk_window_present(rename->window);
 }

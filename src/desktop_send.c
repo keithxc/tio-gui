@@ -412,6 +412,7 @@ void on_customize_quick_buttons(GtkButton *button, gpointer user_data)
 
     GtkWidget *hint = gtk_label_new(_("Payload supports \\r, \\n, \\t, \\e, and \\xNN escapes."));
     gtk_label_set_xalign(GTK_LABEL(hint), 0.0F);
+    gtk_widget_add_css_class(hint, "tio-caption");
     gtk_box_append(GTK_BOX(root), hint);
 
     GtkWidget *grid = tio_ui_quick_grid_new(TRUE); gtk_box_append(GTK_BOX(root), grid);
@@ -439,6 +440,7 @@ void on_customize_quick_buttons(GtkButton *button, gpointer user_data)
         const char *hex_bytes[] = {" 0D ", " 0A ", " 09 ", " 1B "};
         for (guint k = 0; k < 4; ++k) {
             GtkWidget *insert = gtk_button_new_with_label(names[k]);
+            gtk_widget_add_css_class(insert, "tio-macro-key");
             g_object_set_data(G_OBJECT(insert), "row", GUINT_TO_POINTER(index));
             g_object_set_data(G_OBJECT(insert), "escaped", (gpointer)escapes[k]);
             g_object_set_data(G_OBJECT(insert), "hex", (gpointer)hex_bytes[k]);

@@ -56,7 +56,7 @@ gboolean tio_native_console_import_settings(App *app, const char *path, GError *
 {
     for (guint i = 0; i < app->tabs->len; i++) {
         Tab *tab = g_ptr_array_index(app->tabs, i);
-        if (tab->serial || (tab->capture && !tio_capture_finished(tab->capture))) {
+        if (tab->serial || tab->log_closing || (tab->capture && !tio_capture_finished(tab->capture))) {
             g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_BUSY, "Disconnect all sessions before importing settings"); return FALSE;
         }
     }
@@ -71,7 +71,7 @@ gboolean tio_native_console_import_settings(App *app, const char *path, GError *
     gboolean valid = tio_highlighter_rules(highlighter, loaded.highlight_rules, error); tio_highlighter_free(highlighter);
     if (!valid) { tio_settings_clear(&loaded); return FALSE; }
     loaded.native_tools_version = 1;
-    if (g_strcmp0(loaded.language, "en")) tio_native_console_replace(&loaded.language, "zh_CN");
+    tio_native_console_replace(&loaded.language, native_language_normalize(loaded.language));
     g_autofree gchar *backup = g_strconcat(app->settings_path, ".before-import", NULL);
     /* The newest stored slot may be .bk, and widgets can be newer than either
      * slot. Back up the complete current snapshot as a single importable file. */
@@ -89,13 +89,12 @@ gboolean tio_native_console_import_settings(App *app, const char *path, GError *
     tio_native_console_native_language(app->settings.language); tio_native_console_native_theme(app);
     app->translating = TRUE;
     gtk_drop_down_set_selected(app->theme, !g_strcmp0(app->settings.theme, "dark") ? 2 : !g_strcmp0(app->settings.theme, "light") ? 1 : 0);
-    gtk_drop_down_set_selected(app->language, !g_strcmp0(app->settings.language, "en"));
+    gtk_drop_down_set_selected(app->language, native_language_index(app->settings.language));
     gtk_spin_button_set_value(app->font_size, app->settings.font_size);
     gtk_check_button_set_active(app->restore_tabs, app->settings.restore_tabs);
-    app->translating = FALSE;
     for (guint i = 0; i < app->settings.tab_configs->len; i++) tio_native_console_new_tab(app, g_ptr_array_index(app->settings.tab_configs, i));
     if (!app->tabs->len) tio_native_console_new_tab(app, &app->settings.defaults);
-    tio_native_console_translate_widgets(GTK_WIDGET(app->window)); return TRUE;
+    tio_native_console_translate_widgets(GTK_WIDGET(app->window)); app->translating = FALSE; return TRUE;
 }
 static void settings_file_done(GObject *source, GAsyncResult *result, gpointer data)
 {
@@ -152,6 +151,7 @@ void tio_native_console_tools_preferences(GtkWidget *box, App *app)
     GtkWidget *b = tio_native_console_button(r, _("Export settings…"), G_CALLBACK(settings_file), app); g_object_set_data(G_OBJECT(b), "mode", GUINT_TO_POINTER(1));
     gtk_widget_set_hexpand(b, TRUE); gtk_widget_set_hexpand(tio_native_console_button(r, _("Import settings…"), G_CALLBACK(settings_file), app), TRUE);
     b = tio_native_console_button(card, _("Export portable settings…"), G_CALLBACK(settings_file), app); g_object_set_data(G_OBJECT(b), "mode", GUINT_TO_POINTER(2));
+    tio_ui_message(b, "i18n-label", "Export portable settings…");
     gtk_widget_set_tooltip_text(b, _("Profiles, buttons and sequences; excludes local paths, device identities and send history"));
     card = tools_card(box, _("About"));
     g_autofree gchar *version = g_strdup_printf(_("Version %s"), TIO_GUI_VERSION);

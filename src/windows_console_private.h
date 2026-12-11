@@ -5,6 +5,7 @@
 #include <glib/gstdio.h>
 #include <errno.h>
 #include <stdio.h>
+#include "log_io.h"
 #include <stdlib.h>
 #include <string.h>
 #include <glib/gi18n.h>
@@ -51,8 +52,10 @@ typedef struct {
     TioSessionConfig config;
     guint timer, hex_column;
     guint64 rx, tx, shown_rx, shown_tx;
-    gboolean connected, closing, stopping, refreshing, scrolling, pointer_down, shown_counts;
-    FILE *log;
+    gboolean connected, closing, stopping, refreshing, shown_counts;
+    TioLogWriter *log;
+    guint64 connection_generation;
+    gboolean ever_connected, log_error, log_closing, log_started;
 } Tab;
 struct _App {
     GtkApplication *application;

@@ -8,6 +8,30 @@ static gchar *contents(TioNativeTerminal *t)
     gtk_text_buffer_get_bounds(b,&a,&z); return gtk_text_buffer_get_text(b,&a,&z,FALSE);
 }
 static void feed(TioNativeTerminal *t,const char *text) { tio_terminal_feed(t,(const guint8 *)text,strlen(text)); }
+static GtkWidget *paste_button(GtkWidget *widget)
+{
+    if (GTK_IS_BUTTON(widget) && !g_strcmp0(gtk_button_get_label(GTK_BUTTON(widget)), "Paste")) return widget;
+    for (GtkWidget *child = gtk_widget_get_first_child(widget); child; child = gtk_widget_get_next_sibling(child)) {
+        GtkWidget *button = paste_button(child); if (button) return button;
+    }
+    return NULL;
+}
+static void confirm_paste(GtkWindow *parent)
+{
+    spin(); GListModel *windows = gtk_window_get_toplevels();
+    g_autoptr(GtkWidget) button = NULL;
+    for (guint i = 0; i < g_list_model_get_n_items(windows); i++) {
+        g_autoptr(GtkWindow) window = g_list_model_get_item(windows, i);
+        if (gtk_window_get_transient_for(window) != parent) continue;
+        GtkWidget *found = paste_button(GTK_WIDGET(window));
+        if (found) { button = g_object_ref(found); break; }
+    }
+    g_assert_nonnull(button); g_signal_emit_by_name(button, "clicked"); spin();
+}
+static guint64 connection_generation = 1;
+static gboolean connected = TRUE;
+static gboolean paste_current(guint64 generation, gpointer data)
+{ (void)data; return connected && generation == connection_generation; }
 int main(int argc,char **argv)
 {
     g_test_init(&argc,&argv,NULL); gtk_init();
@@ -29,6 +53,16 @@ int main(int argc,char **argv)
     /* Ordinary invalid text is rejected before any paste delimiter is emitted. */
     g_string_truncate(sent,0); tio_terminal_paste(t,"invalid\001text"); g_assert_cmpuint(sent->len,==,0);
     tio_terminal_paste(t,"invalid\302\205text"); g_assert_cmpuint(sent->len,==,0);
+    /* Exercise the actual alert callback after the target connection changes. */
+    feed(t,"\033[?2004l");
+    tio_terminal_paste_checked(t,"old\nconfirmation",connection_generation,paste_current);
+    ++connection_generation; confirm_paste(window); g_assert_cmpuint(sent->len,==,0);
+    tio_terminal_paste_checked(t,"disconnected\nconfirmation",connection_generation,paste_current);
+    connected=FALSE; confirm_paste(window); g_assert_cmpuint(sent->len,==,0);
+    connected=TRUE;
+    tio_terminal_paste_checked(t,"new\nconfirmation",connection_generation,paste_current);
+    confirm_paste(window); g_assert_cmpstr(sent->str,==,"new\nconfirmation");
+    g_test_message("Multiline confirmations reject old or disconnected targets and preserve normal paste");
     tio_terminal_clear(t); feed(t,"\033[8mprivate\033[0m public");
     g_autofree gchar *concealed=contents(t); g_assert_null(strstr(concealed,"private")); g_assert_nonnull(strstr(concealed,"public"));
     for(guint i=0;i<100;i++) feed(t,"\r\n");

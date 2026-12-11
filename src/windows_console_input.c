@@ -4,6 +4,7 @@
 #include "windows_console_session.h"
 #include "windows_console_input.h"
 #include "console_search.h"
+#include "session_request.h"
 
 void windows_console_apply_font(Tab *tab)
 {
@@ -71,12 +72,14 @@ gboolean windows_console_search_key(GtkEventControllerKey *controller, guint key
 }
 static void paste_done(GObject *source, GAsyncResult *result, gpointer data)
 {
-    /* Own the page until completion; closing marks it unusable before unref. */
-    GtkWidget *page = data; Tab *tab = g_object_get_data(G_OBJECT(page), "tab");
-    g_autoptr(GError) error = NULL; g_autofree gchar *value = gdk_clipboard_read_text_finish(GDK_CLIPBOARD(source), result, &error);
-    if (tab && !tab->closing && value) windows_console_send_text(tab, value, FALSE, 0);
-    g_object_unref(page);
+    g_autoptr(TioSessionRequest) request = data;
+    Tab *tab = g_object_get_data(G_OBJECT(request->page), "tab");
+    g_autoptr(GError) error = NULL;
+    g_autofree gchar *value = gdk_clipboard_read_text_finish(GDK_CLIPBOARD(source), result, &error);
+    if (tab && !tab->closing && tab->connected && request->generation == tab->connection_generation && value)
+        windows_console_send_text(tab, value, FALSE, 0);
 }
+
 gboolean windows_console_key_pressed(GtkEventControllerKey *controller, guint key, guint code, GdkModifierType state, gpointer data)
 {
     (void)controller; (void)code; Tab *tab = data;
@@ -94,7 +97,9 @@ gboolean windows_console_key_pressed(GtkEventControllerKey *controller, guint ke
         gtk_text_buffer_copy_clipboard(gtk_text_view_get_buffer(tab->view), gtk_widget_get_clipboard(GTK_WIDGET(tab->view))); return TRUE;
     }
     if (copy_modifier && (key == GDK_KEY_v || key == GDK_KEY_V)) {
-        gdk_clipboard_read_text_async(gtk_widget_get_clipboard(GTK_WIDGET(tab->view)), NULL, paste_done, g_object_ref(tab->page)); return TRUE;
+        if (tab->connected) gdk_clipboard_read_text_async(gtk_widget_get_clipboard(GTK_WIDGET(tab->view)), NULL, paste_done,
+            tio_session_request_new(tab->page, tab->connection_generation));
+        return TRUE;
     }
     const char *sequence = NULL;
     switch (key) {

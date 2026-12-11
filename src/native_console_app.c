@@ -179,16 +179,37 @@ static GtkWidget *preferences(App *app)
     return ui.root;
 }
 static void add_clicked(GtkButton *b, gpointer data) { (void)b; App *app = data; tio_native_console_new_tab(app, &app->settings.defaults); }
+static void quit_log_error_done(GObject *source, GAsyncResult *result, gpointer data)
+{
+    g_autoptr(GtkWindow) window = data;
+    int response = gtk_alert_dialog_choose_finish(GTK_ALERT_DIALOG(source), result, NULL);
+    g_object_set_data(G_OBJECT(window), "quit-log-error-pending", NULL);
+    if (response >= 0) g_object_set_data(G_OBJECT(window), "quit-log-error-acknowledged", GINT_TO_POINTER(1));
+}
 static gboolean finish_quit(gpointer data)
 {
     App *app = data;
+    gboolean log_error = FALSE;
     for (guint i = 0; i < app->tabs->len; i++) {
         Tab *tab = g_ptr_array_index(app->tabs, i);
-        if (tab->capture && !tio_capture_finished(tab->capture)) return G_SOURCE_CONTINUE;
+        if (tab->log_closing || (tab->capture && !tio_capture_finished(tab->capture)) ||
+            g_object_get_data(G_OBJECT(tab->page), "close-log-error-pending")) return G_SOURCE_CONTINUE;
+        log_error |= tab->log_error && !g_object_get_data(G_OBJECT(tab->page), "log-error-acknowledged");
+    }
+    if (log_error && !g_object_get_data(G_OBJECT(app->window), "quit-log-error-acknowledged")) {
+        if (!g_object_get_data(G_OBJECT(app->window), "quit-log-error-pending")) {
+            g_object_set_data(G_OBJECT(app->window), "quit-log-error-pending", GINT_TO_POINTER(1));
+            GtkAlertDialog *dialog = gtk_alert_dialog_new("%s", _("Could not finish writing the log"));
+            const char *buttons[] = {_("Close"), NULL};
+            gtk_alert_dialog_set_buttons(dialog, buttons); gtk_alert_dialog_set_cancel_button(dialog, 0);
+            gtk_alert_dialog_choose(dialog, app->window, NULL, quit_log_error_done, g_object_ref(app->window)); g_object_unref(dialog);
+        }
+        return G_SOURCE_CONTINUE;
     }
     app->quit_timer = 0;
     for (guint i = 0; i < app->tabs->len; i++) tio_native_console_tab_free(g_ptr_array_index(app->tabs, i));
-    g_ptr_array_set_size(app->tabs, 0); gtk_window_destroy(app->window);
+    g_ptr_array_set_size(app->tabs, 0);
+    g_object_set_data(G_OBJECT(app->window), "tio-gui", NULL); gtk_window_destroy(app->window);
     return G_SOURCE_REMOVE;
 }
 void tio_native_console_quit(App *app)
@@ -200,20 +221,27 @@ void tio_native_console_quit(App *app)
     }
     app->closing = TRUE; gtk_widget_set_sensitive(GTK_WIDGET(app->notebook), FALSE);
     g_clear_handle_id(&app->system_theme_timer, g_source_remove);
-    for (guint i = 0; i < app->tabs->len; i++) tio_native_console_stop_tab(g_ptr_array_index(app->tabs, i));
+    for (guint i = 0; i < app->tabs->len; i++) {
+        Tab *tab = g_ptr_array_index(app->tabs, i);
+        tab->closing = TRUE; tio_native_console_stop_tab(tab);
+    }
     if (finish_quit(app) == G_SOURCE_CONTINUE) app->quit_timer = g_timeout_add(30, finish_quit, app);
 }
 static void quit_done(GObject *source, GAsyncResult *result, gpointer data)
 {
-    if (gtk_alert_dialog_choose_finish(GTK_ALERT_DIALOG(source), result, NULL) == 1) tio_native_console_quit(data);
+    g_autoptr(GtkWindow) window = data; App *app = g_object_get_data(G_OBJECT(window), "tio-gui");
+    g_object_set_data(G_OBJECT(window), "quit-confirm-pending", NULL);
+    if (gtk_alert_dialog_choose_finish(GTK_ALERT_DIALOG(source), result, NULL) == 1 && app && !app->closing) tio_native_console_quit(app);
 }
 static gboolean close_requested(GtkWindow *window, gpointer data)
 {
-    (void)window; App *app = data; if (app->closing) return FALSE;
+    App *app = data;
+    if (app->closing || g_object_get_data(G_OBJECT(window), "quit-confirm-pending")) return TRUE;
     for (guint i = 0; i < app->tabs->len; i++) if (((Tab *)g_ptr_array_index(app->tabs, i))->serial) {
+        g_object_set_data(G_OBJECT(window), "quit-confirm-pending", GINT_TO_POINTER(1));
         GtkAlertDialog *dialog = gtk_alert_dialog_new(_("Disconnect all serial sessions and quit?"));
         const char *buttons[] = {_("Cancel"), _("Disconnect and quit"), NULL}; gtk_alert_dialog_set_buttons(dialog, buttons); gtk_alert_dialog_set_cancel_button(dialog, 0);
-        gtk_alert_dialog_choose(dialog, app->window, NULL, quit_done, app); g_object_unref(dialog); return TRUE;
+        gtk_alert_dialog_choose(dialog, app->window, NULL, quit_done, g_object_ref(window)); g_object_unref(dialog); return TRUE;
     }
     tio_native_console_quit(app); return TRUE;
 }

@@ -12,7 +12,7 @@ static GtkWidget *button(GtkWidget *box, const char *label, GCallback callback, 
 }
 static GtkEntry *field(GtkWidget *box, const char *label, const char *value, int width)
 {
-    if (label) append(box, gtk_label_new(label));
+    if (label) append(box, tio_ui_label(label));
     GtkEntry *e = GTK_ENTRY(gtk_entry_new()); text(e, value);
     gtk_editable_set_width_chars(GTK_EDITABLE(e), width); append(box, GTK_WIDGET(e)); return e;
 }
@@ -23,34 +23,72 @@ static GtkCheckButton *check(GtkWidget *box, const char *label, gboolean active)
 }
 static GtkDropDown *dropdown(GtkWidget *box, const char *label, const char *const *items, guint selected)
 {
-    if (label) append(box, gtk_label_new(label));
+    if (label) append(box, tio_ui_label(label));
     GtkDropDown *d = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(items));
     gtk_drop_down_set_selected(d, selected); append(box, GTK_WIDGET(d)); return d;
 }
 void windows_console_tab_free(Tab *tab)
 {
     tab->closing = TRUE; g_object_set_data(G_OBJECT(tab->page), "tab", NULL);
+    g_signal_handlers_disconnect_by_data(tab->follow, tab);
     if (tab->timer) g_source_remove(tab->timer);
     g_clear_handle_id(&tab->search_refresh, g_source_remove);
     g_clear_pointer(&tab->search_query_key, g_free);
     windows_console_stop_tab(tab); gtk_window_destroy(tab->quick_window); g_clear_object(&tab->follow); tio_highlighter_free(tab->highlighter); tio_session_config_clear(&tab->config); g_free(tab);
 }
-static void remove_tab(Tab *tab)
+static void remove_tab_finished(Tab *tab)
 {
     App *app = tab->app; GtkWidget *page = tab->page; int index = gtk_notebook_page_num(app->notebook, page);
     g_ptr_array_remove(app->tabs, tab); windows_console_tab_free(tab); gtk_notebook_remove_page(app->notebook, index);
     if (!app->tabs->len) windows_console_new_tab(app, &app->settings.defaults);
 }
+static void close_log_error_done(GObject *source, GAsyncResult *result, gpointer data)
+{
+    g_autoptr(GtkWidget) page = data;
+    int response = gtk_alert_dialog_choose_finish(GTK_ALERT_DIALOG(source), result, NULL);
+    g_object_set_data(G_OBJECT(page), "close-log-error-pending", NULL);
+    if (response >= 0) g_object_set_data(G_OBJECT(page), "log-error-acknowledged", GINT_TO_POINTER(1));
+}
+static gboolean close_after_log(gpointer data)
+{
+    GtkWidget *page = data; Tab *tab = g_object_get_data(G_OBJECT(page), "tab");
+    /* App shutdown takes over waiting, including an already visible error. */
+    if (!tab || tab->app->closing) return G_SOURCE_REMOVE;
+    if (tab->log_closing) return G_SOURCE_CONTINUE;
+    if (tab->log_error && !g_object_get_data(G_OBJECT(page), "log-error-acknowledged")) {
+        if (!g_object_get_data(G_OBJECT(page), "close-log-error-pending")) {
+            g_object_set_data(G_OBJECT(page), "close-log-error-pending", GINT_TO_POINTER(1));
+            GtkAlertDialog *dialog = gtk_alert_dialog_new("%s", _("Could not finish writing the log"));
+            const char *buttons[] = {_("Close"), NULL};
+            gtk_alert_dialog_set_buttons(dialog, buttons); gtk_alert_dialog_set_cancel_button(dialog, 0);
+            gtk_alert_dialog_choose(dialog, tab->app->window, NULL, close_log_error_done, g_object_ref(page)); g_object_unref(dialog);
+        }
+        return G_SOURCE_CONTINUE;
+    }
+    remove_tab_finished(tab); return G_SOURCE_REMOVE;
+}
+static void remove_tab(Tab *tab)
+{
+    if (tab->closing || tab->app->closing) return;
+    tab->closing = TRUE;
+    windows_console_stop_tab(tab);
+    gtk_widget_set_sensitive(tab->page, FALSE);
+    if (close_after_log(tab->page) == G_SOURCE_CONTINUE)
+        g_timeout_add_full(G_PRIORITY_DEFAULT, 30, close_after_log, g_object_ref(tab->page), g_object_unref);
+}
 static void close_tab_done(GObject *source, GAsyncResult *result, gpointer data)
 {
     GtkWidget *page = data; Tab *tab = g_object_get_data(G_OBJECT(page), "tab");
-    if (gtk_alert_dialog_choose_finish(GTK_ALERT_DIALOG(source), result, NULL) == 1 && tab && !tab->closing) remove_tab(tab);
+    g_object_set_data(G_OBJECT(page), "close-confirm-pending", NULL);
+    if (gtk_alert_dialog_choose_finish(GTK_ALERT_DIALOG(source), result, NULL) == 1 && tab && !tab->closing && !tab->app->closing) remove_tab(tab);
     g_object_unref(page);
 }
 static void close_tab_clicked(GtkButton *b, gpointer data)
 {
     (void)b; Tab *tab = data;
+    if (tab->closing || tab->app->closing || g_object_get_data(G_OBJECT(tab->page), "close-confirm-pending")) return;
     if (!tab->serial) { remove_tab(tab); return; }
+    g_object_set_data(G_OBJECT(tab->page), "close-confirm-pending", GINT_TO_POINTER(1));
     GtkAlertDialog *dialog = gtk_alert_dialog_new(_("Disconnect and close this session?"));
     const char *buttons[] = {_("Cancel"), _("Disconnect and close"), NULL};
     gtk_alert_dialog_set_buttons(dialog, buttons); gtk_alert_dialog_set_cancel_button(dialog, 0);
@@ -102,6 +140,7 @@ static void back_to_bottom(GtkButton *button_, gpointer data)
 }
 void windows_console_new_tab(App *app, const TioSessionConfig *config)
 {
+    if (app->closing) return;
     Tab *tab = g_new0(Tab, 1); tab->app = app;
     tio_session_config_init(&tab->config); tio_session_config_copy(&tab->config, config);
     g_ptr_array_add(app->tabs, tab);
@@ -126,21 +165,22 @@ void windows_console_new_tab(App *app, const TioSessionConfig *config)
     g_object_bind_property(exp, "expanded", tab->workspace.advanced, "visible", G_BINDING_BIDIRECTIONAL | G_BINDING_SYNC_CREATE);
     tab->advanced = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6); gtk_widget_add_css_class(tab->advanced, "settings-card");
     append(tab->workspace.advanced, tio_ui_advanced_scroll(tab->advanced));
-    GtkWidget *profiles_menu = gtk_menu_button_new(); gtk_menu_button_set_label(GTK_MENU_BUTTON(profiles_menu), _("Profiles")); append(tab->advanced, profiles_menu);
+    GtkWidget *profiles_menu = gtk_menu_button_new(); gtk_menu_button_set_label(GTK_MENU_BUTTON(profiles_menu), _("Profiles"));
+    tio_ui_message(profiles_menu, "i18n-label", "Profiles"); append(tab->advanced, profiles_menu);
     GtkWidget *profiles_pop = gtk_popover_new(); GtkWidget *profiles = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6); tio_ui_margins(profiles, 8);
     gtk_popover_set_child(GTK_POPOVER(profiles_pop), profiles); gtk_menu_button_set_popover(GTK_MENU_BUTTON(profiles_menu), profiles_pop);
-    tab->profile = field(profiles, _("Profile"), "", 24);
+    tab->profile = field(profiles, "Profile", "", 24);
     button(profiles, _("Save"), G_CALLBACK(windows_console_profile_save), tab); button(profiles, _("Open in new tab"), G_CALLBACK(windows_console_profile_load), tab);
     GtkWidget *manual = row(); append(tab->advanced, manual);
-    tab->device = field(manual, _("Device"), config->device, 18); gtk_widget_set_hexpand(GTK_WIDGET(tab->device), TRUE);
+    tab->device = field(manual, "Device", config->device, 18); gtk_widget_set_hexpand(GTK_WIDGET(tab->device), TRUE);
     GtkWidget *framing = row(); append(tab->advanced, framing);
     const char *bits[] = {"5", "6", "7", "8", NULL}, *stops[] = {"1", "2", NULL};
     const char *parity[] = {_("None"), _("Odd"), _("Even"), NULL}, *flow[] = {_("None"), "RTS/CTS", "XON/XOFF", NULL};
-    tab->bits = dropdown(framing, _("Data bits"), bits, (guint)CLAMP(atoi(config->data_bits) - 5, 0, 3));
-    tab->stops = dropdown(framing, _("Stop bits"), stops, g_str_equal(config->stop_bits, "2"));
+    tab->bits = dropdown(framing, "Data bits", bits, (guint)CLAMP(atoi(config->data_bits) - 5, 0, 3));
+    tab->stops = dropdown(framing, "Stop bits", stops, g_str_equal(config->stop_bits, "2"));
     framing = row(); append(tab->advanced, framing);
-    tab->parity = dropdown(framing, _("Parity"), parity, g_str_equal(config->parity, "odd") ? 1 : g_str_equal(config->parity, "even") ? 2 : 0);
-    tab->flow = dropdown(framing, _("Flow"), flow, g_str_equal(config->flow, "hard") ? 1 : g_str_equal(config->flow, "soft") ? 2 : 0);
+    tab->parity = dropdown(framing, "Parity", parity, g_str_equal(config->parity, "odd") ? 1 : g_str_equal(config->parity, "even") ? 2 : 0);
+    tab->flow = dropdown(framing, "Flow", flow, g_str_equal(config->flow, "hard") ? 1 : g_str_equal(config->flow, "soft") ? 2 : 0);
     framing = row(); append(tab->advanced, framing);
     tab->echo = check(framing, _("Local echo"), config->local_echo);
     tab->hex_tx = check(framing, _("HEX send"), FALSE);
@@ -148,15 +188,16 @@ void windows_console_new_tab(App *app, const TioSessionConfig *config)
     g_autoptr(GDateTime) now = g_date_time_new_now_local(); g_autofree gchar *stamp = g_date_time_format(now, "%Y%m%d-%H%M%S-%f");
     g_autofree gchar *name = g_strdup_printf("serial-%s.log", stamp);
     g_autofree gchar *default_log = g_build_filename(config->log_directory, name, NULL);
-    tab->log_path = field(logrow, _("Log filename"), *config->log_file ? config->log_file : default_log, 30);
+    tab->log_path = field(logrow, "Log filename", *config->log_file ? config->log_file : default_log, 30);
     gtk_widget_set_hexpand(GTK_WIDGET(tab->log_path), TRUE); button(logrow, _("Browse…"), G_CALLBACK(windows_console_log_choose), tab);
     GtkWidget *line_exp = gtk_expander_new(_("Serial lines")); append(tab->advanced, line_exp);
     GtkWidget *line_box = row(); gtk_expander_set_child(GTK_EXPANDER(line_exp), line_box);
-    const char *lines[] = {_("DTR low"), _("DTR high"), _("RTS low"), _("RTS high"), _("Break")};
-    for (guint i = 0; i < 5; i++) { GtkWidget *b = button(line_box, lines[i], G_CALLBACK(windows_console_line_clicked), tab); g_object_set_data(G_OBJECT(b), "line", GUINT_TO_POINTER(i)); }
+    const char *lines[] = {"DTR low", "DTR high", "RTS low", "RTS high", "Break"};
+    for (guint i = 0; i < 5; i++) { GtkWidget *b = button(line_box, _(lines[i]), G_CALLBACK(windows_console_line_clicked), tab); tio_ui_message(b, "i18n-label", lines[i]); g_object_set_data(G_OBJECT(b), "line", GUINT_TO_POINTER(i)); }
     tab->reconnect = check(tab->advanced, _("Auto reconnect"), config->reconnect);
+    tio_ui_message(GTK_WIDGET(tab->reconnect), "i18n-label", "Auto reconnect");
     gtk_widget_set_tooltip_text(GTK_WIDGET(tab->reconnect), _("Retry the same port once per second; pending sends are discarded after disconnect"));
-    tab->status_led = tio_ui_status_led_new(options);
+    tab->status_led = tab->connection.status_led;
     tab->status = GTK_LABEL(gtk_label_new(_("Ready"))); gtk_label_set_xalign(tab->status, 0);
     gtk_label_set_ellipsize(tab->status, PANGO_ELLIPSIZE_END); gtk_widget_set_hexpand(GTK_WIDGET(tab->status), TRUE);
     tab->counts = GTK_LABEL(gtk_label_new("")); gtk_label_set_xalign(tab->counts, 1);
@@ -192,7 +233,7 @@ void windows_console_new_tab(App *app, const TioSessionConfig *config)
     g_signal_connect(tab->bottom_button, "clicked", G_CALLBACK(back_to_bottom), tab);
     tab->follow = GTK_CHECK_BUTTON(g_object_ref_sink(gtk_check_button_new())); gtk_check_button_set_active(tab->follow, TRUE);
     g_signal_connect(tab->follow, "toggled", G_CALLBACK(follow_changed), tab);
-    tio_ui_bind_console_scroll(tab->scroll, tab->follow, &tab->scrolling, &tab->pointer_down);
+    tio_ui_bind_console_scroll(tab->scroll, tab->follow);
     append(tab->workspace.console, tio_ui_console_frame(overlay));
     GtkEventController *keys = gtk_event_controller_key_new(); gtk_event_controller_set_propagation_phase(keys, GTK_PHASE_CAPTURE);
     GtkIMContext *im = gtk_im_multicontext_new(); gtk_im_context_set_client_widget(im, GTK_WIDGET(tab->view));
@@ -220,9 +261,9 @@ void windows_console_new_tab(App *app, const TioSessionConfig *config)
     gtk_window_set_transient_for(tab->quick_window, app->window); gtk_window_set_modal(tab->quick_window, TRUE);
     gtk_window_set_hide_on_close(tab->quick_window, TRUE);
     gtk_window_set_default_size(tab->quick_window, 980, 620);
-    GtkWidget *quick = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10); tio_ui_margins(quick, 12);
+    GtkWidget *quick = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10); tio_ui_margins(quick, 14);
     GtkWidget *quick_scroll = gtk_scrolled_window_new(); gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(quick_scroll), quick); gtk_window_set_child(tab->quick_window, quick_scroll);
-    GtkWidget *hint = gtk_label_new(_("Payload supports \\r, \\n, \\t, \\e, and \\xNN escapes.")); gtk_label_set_xalign(GTK_LABEL(hint), 0); append(quick, hint);
+    GtkWidget *hint = gtk_label_new(_("Payload supports \\r, \\n, \\t, \\e, and \\xNN escapes.")); gtk_widget_add_css_class(hint, "tio-caption"); gtk_label_set_xalign(GTK_LABEL(hint), 0); append(quick, hint);
     GtkWidget *grid = tio_ui_quick_grid_new(FALSE); append(quick, grid);
     for (guint i = 0; i < 4; i++) {
         TioQuickFieldsUi fields = tio_ui_quick_fields_new(GTK_GRID(grid), i, config->quick_labels[i],
@@ -235,7 +276,7 @@ void windows_console_new_tab(App *app, const TioSessionConfig *config)
     GtkWidget *editor_actions = row(); gtk_widget_set_halign(editor_actions, GTK_ALIGN_END); append(quick, editor_actions);
     GtkWidget *cancel = gtk_button_new_with_label(_("Cancel")); append(editor_actions, cancel);
     g_signal_connect_swapped(cancel, "clicked", G_CALLBACK(gtk_widget_hide), tab->quick_window);
-    button(editor_actions, _("Save"), G_CALLBACK(quick_edit_save), tab);
+    gtk_widget_add_css_class(button(editor_actions, _("Save"), G_CALLBACK(quick_edit_save), tab), "suggested-action");
     g_signal_connect(tab->quick.customize, "clicked", G_CALLBACK(quick_edit), tab);
     GtkWidget *label = tio_ui_row(6); tab->title = GTK_LABEL(gtk_label_new(config->device && *config->device ? config->device : _("Serial"))); append(label, GTK_WIDGET(tab->title));
     gtk_label_set_ellipsize(tab->title, PANGO_ELLIPSIZE_MIDDLE);

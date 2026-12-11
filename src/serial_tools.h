@@ -28,3 +28,5 @@ void tio_native_console_transfer_cancel(GtkButton *b, gpointer data);
 void tio_native_console_transfer_choose(GtkButton *b, gpointer data);
 void tio_native_console_on_sequences_clicked(GtkButton *button, gpointer data);
 void tio_native_console_on_analyzer_clicked(GtkButton *button, gpointer data);
+
+gboolean tio_native_console_start_transfer(Tab *tab, const char *path, gboolean receive, GError **error);

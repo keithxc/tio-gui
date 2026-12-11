@@ -264,6 +264,7 @@ TioTab *tio_tab_new(TioApp *app)
     gtk_box_append(GTK_BOX(session_settings), reconnect_expander);
     GtkWidget *modbus_rtu = gtk_button_new_with_label(_("Modbus RTU…"));
     g_signal_connect(modbus_rtu, "clicked", G_CALLBACK(on_modbus_rtu), tab);
+    gtk_widget_set_halign(modbus_rtu, GTK_ALIGN_END);
     gtk_box_append(GTK_BOX(session_settings), modbus_rtu);
     GtkWidget *transfer_expander = gtk_expander_new(_("File transfer"));
     gtk_expander_set_child(GTK_EXPANDER(transfer_expander), transfer_controls_new(tab));
@@ -284,7 +285,7 @@ TioTab *tio_tab_new(TioApp *app)
 
     /* Status and actions share the same row as the display switches. */
     GtkWidget *status_bar = options;
-    tab->status_led = tio_ui_status_led_new(status_bar);
+    tab->status_led = connection.status_led;
     tab->status_label = GTK_LABEL(gtk_label_new(_("Ready")));
     gtk_label_set_xalign(tab->status_label, 0.0F);
     gtk_label_set_ellipsize(tab->status_label, PANGO_ELLIPSIZE_END);
@@ -311,8 +312,8 @@ TioTab *tio_tab_new(TioApp *app)
 
     /* Terminal. */
     tab->terminal = VTE_TERMINAL(vte_terminal_new());
-    GdkRGBA vte_fg = {234.f / 255.f, 230.f / 255.f, 221.f / 255.f, 1.0f};
-    GdkRGBA vte_bg = {16.f / 255.f, 18.f / 255.f, 21.f / 255.f, 1.0f};
+    GdkRGBA vte_fg = {232.f / 255.f, 235.f / 255.f, 240.f / 255.f, 1.0f};
+    GdkRGBA vte_bg = {15.f / 255.f, 17.f / 255.f, 20.f / 255.f, 1.0f};
     vte_terminal_set_colors(tab->terminal, &vte_fg, &vte_bg, NULL, 0);
     vte_terminal_set_cursor_blink_mode(tab->terminal, VTE_CURSOR_BLINK_ON);
     vte_terminal_set_cursor_shape(tab->terminal, VTE_CURSOR_SHAPE_BLOCK);
@@ -334,7 +335,6 @@ TioTab *tio_tab_new(TioApp *app)
     tab->scroll_bottom_button =
         GTK_BUTTON(gtk_button_new_with_label(_("Back to bottom ↓")));
     gtk_widget_add_css_class(GTK_WIDGET(tab->scroll_bottom_button), "scroll-bottom");
-    gtk_widget_add_css_class(GTK_WIDGET(tab->scroll_bottom_button), "suggested-action");
     gtk_widget_set_halign(GTK_WIDGET(tab->scroll_bottom_button), GTK_ALIGN_END);
     gtk_widget_set_valign(GTK_WIDGET(tab->scroll_bottom_button), GTK_ALIGN_END);
     gtk_widget_set_visible(GTK_WIDGET(tab->scroll_bottom_button), FALSE);

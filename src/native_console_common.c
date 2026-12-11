@@ -17,7 +17,7 @@ GtkWidget *tio_native_console_button(GtkWidget *box, const char *label, GCallbac
 }
 GtkEntry *tio_native_console_field(GtkWidget *box, const char *label, const char *value, int width)
 {
-    if (label) tio_native_console_append(box, gtk_label_new(label));
+    if (label) tio_native_console_append(box, tio_ui_label(label));
     GtkEntry *e = GTK_ENTRY(gtk_entry_new()); tio_native_console_text(e, value);
     gtk_editable_set_width_chars(GTK_EDITABLE(e), width); tio_native_console_append(box, GTK_WIDGET(e)); return e;
 }

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "native_console_private.h"
 #include "console_search.h"
+#include "session_request.h"
 
 void tio_native_console_serial_search(Tab *tab, gboolean forward, gboolean reset)
 {
@@ -59,14 +60,24 @@ gboolean tio_native_console_search_key(GtkEventControllerKey *controller, guint 
     }
     return FALSE;
 }
+static gboolean paste_connection_current(guint64 generation, gpointer data)
+{
+    Tab *tab = data;
+    return !tab->closing && tab->connected && generation == tab->connection_generation;
+}
+void tio_native_console_paste_text(GtkWidget *page, guint64 generation, const char *text)
+{
+    Tab *tab = g_object_get_data(G_OBJECT(page), "tab");
+    if (text && tab && !tab->closing && tab->connected && generation == tab->connection_generation)
+        tio_terminal_paste_checked(tab->terminal, text, generation, paste_connection_current);
+}
 static void paste_done(GObject *source, GAsyncResult *result, gpointer data)
 {
-    /* Own the page until completion; closing marks it unusable before unref. */
-    GtkWidget *page = data; Tab *tab = g_object_get_data(G_OBJECT(page), "tab");
-    g_autoptr(GError) error = NULL; g_autofree gchar *value = gdk_clipboard_read_text_finish(GDK_CLIPBOARD(source), result, &error);
-    if (tab && !tab->closing && value) tio_terminal_paste(tab->terminal, value);
-    g_object_unref(page);
+    g_autoptr(TioSessionRequest) request = data;
+    g_autofree gchar *value = gdk_clipboard_read_text_finish(GDK_CLIPBOARD(source), result, NULL);
+    tio_native_console_paste_text(request->page, request->generation, value);
 }
+
 gboolean tio_native_console_key_pressed(GtkEventControllerKey *controller, guint key, guint code, GdkModifierType state, gpointer data)
 {
     (void)controller; (void)code; Tab *tab = data;
@@ -85,7 +96,9 @@ gboolean tio_native_console_key_pressed(GtkEventControllerKey *controller, guint
         gtk_text_buffer_copy_clipboard(gtk_text_view_get_buffer(view), gtk_widget_get_clipboard(GTK_WIDGET(tab->view))); return TRUE;
     }
     if (copy_modifier && (key == GDK_KEY_v || key == GDK_KEY_V)) {
-        gdk_clipboard_read_text_async(gtk_widget_get_clipboard(GTK_WIDGET(tab->view)), NULL, paste_done, g_object_ref(tab->page)); return TRUE;
+        if (tab->connected) gdk_clipboard_read_text_async(gtk_widget_get_clipboard(GTK_WIDGET(tab->view)), NULL, paste_done,
+            tio_session_request_new(tab->page, tab->connection_generation));
+        return TRUE;
     }
     if (key == GDK_KEY_Return || key == GDK_KEY_KP_Enter) gtk_check_button_set_active(tab->follow, TRUE);
     if (!tio_native_console_checked(tab->highlight_toggle)) return tio_terminal_key(tab->terminal, key, state);
@@ -160,7 +173,9 @@ void tio_native_console_search_mode_changed(GObject *object, GParamSpec *pspec, 
 }
 void tio_native_console_terminal_output(const char *data, gsize length, gpointer user)
 {
-    Tab *tab = user; g_autoptr(GBytes) bytes = g_bytes_new(data, length); tio_native_console_send_bytes(tab, bytes);
+    Tab *tab = user;
+    if (tab->closing || !tab->connected) return;
+    g_autoptr(GBytes) bytes = g_bytes_new(data, length); tio_native_console_send_bytes(tab, bytes);
 }
 void tio_native_console_highlight_changed(GtkCheckButton *b, gpointer data)
 {

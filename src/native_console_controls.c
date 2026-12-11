@@ -44,6 +44,8 @@ void tio_native_console_tools_controls(Tab *tab)
     const char *ids[] = {"24hour", "24hour-start", "24hour-delta", "iso8601", "epoch"}; guint selected = 0;
     for (guint i = 0; i < 5; i++) if (!g_strcmp0(ids[i], tab->config.timestamp_format)) selected = i;
     tab->timestamp_format = tio_native_console_dropdown(r, _("Timestamp format"), formats, selected);
+    tio_ui_message(GTK_WIDGET(tab->timestamp_format), "i18n-choice-1", "Time since start");
+    tio_ui_message(GTK_WIDGET(tab->timestamp_format), "i18n-choice-2", "Time since previous line");
     r = tio_native_console_row(); tio_native_console_append(box, r);
     tab->byte_delay = tool_spin(r, _("Character delay (ms)"), 60000, tab->config.output_delay);
     tab->line_delay = tool_spin(r, _("Line delay (ms)"), 60000, tab->config.output_line_delay);
@@ -58,14 +60,14 @@ void tio_native_console_tools_controls(Tab *tab)
     gtk_spin_button_set_range(tab->pulse_ms, 1, 10000);
     r = tio_native_console_row(); tio_native_console_append(box, r);
     /* line_clicked decodes action / 2 as the line (DTR, RTS, Break) and action % 2 as the level. */
-    const char *names[] = {_("Send Break"), _("DTR Low"), _("DTR High"), NULL, _("RTS Low"), _("RTS High"), NULL};
+    const char *names[] = {"Send Break", "DTR Low", "DTR High", "DTR Pulse", "RTS Low", "RTS High", "RTS Pulse"};
     const gint actions[] = {4, 0, 1, -1, 2, 3, -2};
     for (guint i = 0; i < G_N_ELEMENTS(actions); i++) {
         GtkWidget *b;
         if (actions[i] >= 0) {
-            b = tio_native_console_button(r, names[i], G_CALLBACK(tio_native_console_line_clicked), tab); g_object_set_data(G_OBJECT(b), "line", GINT_TO_POINTER(actions[i]));
+            b = tio_native_console_button(r, _(names[i]), G_CALLBACK(tio_native_console_line_clicked), tab); g_object_set_data(G_OBJECT(b), "line", GINT_TO_POINTER(actions[i]));
         } else {
-            b = tio_native_console_button(r, actions[i] == -1 ? _("DTR Pulse") : _("RTS Pulse"), G_CALLBACK(tio_native_console_pulse_clicked), tab);
+            b = tio_native_console_button(r, _(names[i]), G_CALLBACK(tio_native_console_pulse_clicked), tab);
             g_object_set_data(G_OBJECT(b), "pulse-line", GUINT_TO_POINTER(actions[i] == -2));
         }
     }
@@ -74,7 +76,7 @@ void tio_native_console_tools_controls(Tab *tab)
     tio_native_console_append(r, GTK_WIDGET(tab->reconnect));
     const char *strategies[] = {_("Same device"), _("Next new device"), _("Latest device"), NULL};
     tab->auto_connect = tio_native_console_dropdown(r, NULL, strategies, MIN(tab->config.auto_connect, 2));
-    r = tio_native_console_row(); tio_native_console_append(box, r); tab->exclude_devices = tio_native_console_field(r, _("Exclude devices (regex)"), tab->config.exclude_devices, 24);
+    r = tio_native_console_row(); tio_native_console_append(box, r); tab->exclude_devices = tio_native_console_field(r, "Exclude devices (regex)", tab->config.exclude_devices, 24);
     gtk_widget_set_hexpand(GTK_WIDGET(tab->exclude_devices), TRUE);
     r = tio_native_console_row(); tio_native_console_append(box, r); tab->connection_notify = tio_native_console_check(r, _("Desktop notifications"), tab->config.connection_notify);
     tab->connection_sound = tio_native_console_check(r, _("Connection sound"), tab->config.connection_sound);

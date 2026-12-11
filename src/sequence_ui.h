@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* Shared Linux/native sequence editor and analyzer launcher. Backend adapters precede this include. */
 #include "sequence_ui_types.h"
+#include "sequence_ui_behavior.h"
+static GSList *sequence_editors;
 
 #ifndef TIO_SEQUENCE_UI_API
 #define TIO_SEQUENCE_UI_API static
@@ -94,6 +96,11 @@ static TioSequence *sequence_capture(SequenceEditor *editor)
 
 static void sequence_refresh_saved(SequenceEditor *editor)
 {
+    GListModel *old_model = gtk_drop_down_get_model(editor->saved);
+    GPtrArray *old_snapshot = old_model ? g_object_get_data(G_OBJECT(old_model), "sequence-snapshot") : NULL;
+    guint old_index = gtk_drop_down_get_selected(editor->saved);
+    g_autofree gchar *token = old_snapshot && old_index < old_snapshot->len
+        ? g_strdup(g_ptr_array_index(old_snapshot, old_index)) : NULL;
     GtkStringList *names = gtk_string_list_new(NULL);
     GPtrArray *saved = editor->tab->app->settings.sequences;
     for (guint i = 0; i < saved->len; ++i) {
@@ -102,8 +109,20 @@ static void sequence_refresh_saved(SequenceEditor *editor)
         gtk_string_list_append(names, sequence ? sequence->name : _("Invalid sequence"));
         tio_sequence_free(sequence);
     }
+    g_object_set_data_full(G_OBJECT(names), "sequence-snapshot", tio_sequence_snapshot(saved),
+                           (GDestroyNotify)g_ptr_array_unref);
     gtk_drop_down_set_model(editor->saved, G_LIST_MODEL(names));
+    if (old_model) gtk_drop_down_set_selected(editor->saved, tio_sequence_resolve(saved, token));
     g_object_unref(names);
+}
+
+static void sequence_sync_pause(SequenceEditor *editor)
+{
+    TioSequenceRunner *runner = editor->tab->sequence_runner;
+    gboolean active = tio_sequence_runner_active(runner);
+    editor->tab->sequence_paused = active && tio_sequence_runner_paused(runner);
+    gtk_widget_set_sensitive(GTK_WIDGET(editor->pause), active);
+    gtk_button_set_label(editor->pause, editor->tab->sequence_paused ? _("Resume") : _("Pause"));
 }
 
 static void sequence_clear_rows(SequenceEditor *editor)
@@ -122,6 +141,11 @@ static void sequence_action(GtkButton *button, gpointer data)
     const char *action = g_object_get_data(G_OBJECT(button), "sequence-action");
     GPtrArray *saved = tab->app->settings.sequences;
     guint selected = gtk_drop_down_get_selected(editor->saved);
+    GListModel *model = gtk_drop_down_get_model(editor->saved);
+    GPtrArray *snapshot = model ? g_object_get_data(G_OBJECT(model), "sequence-snapshot") : NULL;
+    selected = tio_sequence_resolve(saved, snapshot && selected < snapshot->len
+        ? g_ptr_array_index(snapshot, selected) : NULL);
+    g_autoptr(GPtrArray) previous = NULL;
     if (g_str_equal(action, "add")) { sequence_add_row(editor, NULL); return; }
     if (g_str_equal(action, "remove")) {
         if (editor->rows->len) {
@@ -152,19 +176,23 @@ static void sequence_action(GtkButton *button, gpointer data)
     }
     if (g_str_equal(action, "stop")) {
         g_clear_pointer(&tab->sequence_runner, tio_sequence_runner_free);
+        sequence_sync_pause(editor);
         gtk_label_set_text(editor->status, _("Stopped; bytes already sent cannot be recalled"));
         return;
     }
     if (g_str_equal(action, "pause")) {
-        tab->sequence_paused = !tab->sequence_paused;
+        if (!tio_sequence_runner_active(tab->sequence_runner)) return;
+        tab->sequence_paused = !tio_sequence_runner_paused(tab->sequence_runner);
         tio_sequence_runner_pause(tab->sequence_runner, tab->sequence_paused);
         gtk_button_set_label(editor->pause, tab->sequence_paused ? _("Resume") : _("Pause"));
         return;
     }
     if (g_str_equal(action, "delete")) {
         if (selected >= saved->len) return;
+        previous = saved;
+        saved = tio_sequence_snapshot(saved);
+        tab->app->settings.sequences = saved;
         g_ptr_array_remove_index(saved, selected);
-        sequence_refresh_saved(editor);
     } else {
         TioSequence *sequence = sequence_capture(editor);
         if (!sequence) return;
@@ -198,21 +226,38 @@ static void sequence_action(GtkButton *button, gpointer data)
         }
         gchar *encoded = tio_sequence_encode(sequence, NULL);
         tio_sequence_free(sequence);
+        if (!encoded) {
+            gtk_label_set_text(editor->status, _("Sequence exceeds storage limits"));
+            return;
+        }
+        previous = saved;
+        saved = tio_sequence_snapshot(saved);
+        tab->app->settings.sequences = saved;
         if (index < saved->len) {
             g_free(g_ptr_array_index(saved, index));
             g_ptr_array_index(saved, index) = encoded;
         } else g_ptr_array_add(saved, encoded);
-        sequence_refresh_saved(editor);
-        gtk_drop_down_set_selected(editor->saved, index);
+        selected = index;
     }
     g_autoptr(GError) error = NULL;
-    if (!sequence_save(tab, &error)) gtk_label_set_text(editor->status, error->message);
-    else gtk_label_set_text(editor->status, _("Sequences saved"));
+    if (!sequence_save(tab, &error)) {
+        tab->app->settings.sequences = g_steal_pointer(&previous);
+        g_ptr_array_unref(saved);
+        gtk_label_set_text(editor->status, error ? error->message : _("Could not save sequences"));
+        return;
+    }
+    for (GSList *item = sequence_editors; item; item = item->next) {
+        SequenceEditor *other = item->data;
+        if (other->tab->app == tab->app) sequence_refresh_saved(other);
+    }
+    if (selected < saved->len) gtk_drop_down_set_selected(editor->saved, selected);
+    gtk_label_set_text(editor->status, _("Sequences saved"));
 }
 
 static gboolean sequence_ui_tick(gpointer data)
 {
     SequenceEditor *editor = data;
+    sequence_sync_pause(editor);
     TioSequenceRunner *runner = editor->tab->sequence_runner;
     if (!runner) return G_SOURCE_CONTINUE;
     if (!tio_sequence_runner_active(runner)) {
@@ -231,6 +276,7 @@ static gboolean sequence_ui_tick(gpointer data)
 static void sequence_editor_free(gpointer data)
 {
     SequenceEditor *editor = data;
+    sequence_editors = g_slist_remove(sequence_editors, editor);
     if (editor->timer) g_source_remove(editor->timer);
     g_ptr_array_unref(editor->rows);
     g_free(editor);
@@ -281,16 +327,20 @@ TIO_SEQUENCE_UI_API void on_sequences_clicked(GtkButton *button, gpointer data)
     gtk_box_append(GTK_BOX(saved), sequence_button(editor, _("Load"), "load"));
     gtk_box_append(GTK_BOX(saved), sequence_button(editor, _("New"), "new"));
     gtk_box_append(GTK_BOX(saved), sequence_button(editor, _("Delete sequence"), "delete"));
+    gtk_widget_add_css_class(saved, "tio-panel-strip");
     gtk_box_append(GTK_BOX(root), saved);
     editor->name = GTK_ENTRY(gtk_entry_new());
     gtk_editable_set_text(GTK_EDITABLE(editor->name), _("New sequence"));
     gtk_box_append(GTK_BOX(root), GTK_WIDGET(editor->name));
     GtkWidget *hint = gtk_label_new(_("Steps run top to bottom: payload, mode, line ending, CRC, delay after send (ms)."));
     gtk_label_set_wrap(GTK_LABEL(hint), TRUE);
+    gtk_label_set_xalign(GTK_LABEL(hint), 0);
+    gtk_widget_add_css_class(hint, "tio-caption");
     gtk_box_append(GTK_BOX(root), hint);
     GtkWidget *scroll = gtk_scrolled_window_new();
     gtk_widget_set_vexpand(scroll, TRUE);
-    editor->rows_box = GTK_BOX(gtk_box_new(GTK_ORIENTATION_VERTICAL, 6));
+    editor->rows_box = GTK_BOX(gtk_box_new(GTK_ORIENTATION_VERTICAL, 9));
+    gtk_widget_add_css_class(GTK_WIDGET(editor->rows_box), "tio-card");
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll), GTK_WIDGET(editor->rows_box));
     gtk_box_append(GTK_BOX(root), scroll);
     GtkWidget *actions = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
@@ -298,17 +348,25 @@ TIO_SEQUENCE_UI_API void on_sequences_clicked(GtkButton *button, gpointer data)
     gtk_box_append(GTK_BOX(actions), sequence_button(editor, _("Remove last"), "remove"));
     gtk_box_append(GTK_BOX(actions), sequence_button(editor, _("Save sequence"), "save"));
     editor->loop = GTK_CHECK_BUTTON(gtk_check_button_new_with_label(_("Loop")));
+    gtk_widget_set_hexpand(GTK_WIDGET(editor->loop), TRUE);
+    gtk_widget_set_halign(GTK_WIDGET(editor->loop), GTK_ALIGN_END);
     gtk_box_append(GTK_BOX(actions), GTK_WIDGET(editor->loop));
-    gtk_box_append(GTK_BOX(actions), sequence_button(editor, _("Run"), "run"));
+    GtkWidget *run = sequence_button(editor, _("Run"), "run");
+    gtk_widget_add_css_class(run, "suggested-action");
+    gtk_box_append(GTK_BOX(actions), run);
     editor->pause = GTK_BUTTON(sequence_button(editor, _("Pause"), "pause"));
     gtk_box_append(GTK_BOX(actions), GTK_WIDGET(editor->pause));
     gtk_box_append(GTK_BOX(actions), sequence_button(editor, _("Stop"), "stop"));
     gtk_box_append(GTK_BOX(root), actions);
     editor->status = GTK_LABEL(gtk_label_new(_("Disconnect stops the sequence. Closing this editor leaves it running.")));
     gtk_label_set_wrap(editor->status, TRUE);
+    gtk_label_set_xalign(editor->status, 0);
+    gtk_widget_add_css_class(GTK_WIDGET(editor->status), "tio-caption");
     gtk_box_append(GTK_BOX(root), GTK_WIDGET(editor->status));
     sequence_add_row(editor, NULL);
     sequence_refresh_saved(editor);
+    sequence_sync_pause(editor);
+    sequence_editors = g_slist_prepend(sequence_editors, editor);
     editor->timer = g_timeout_add(100, sequence_ui_tick, editor);
     gtk_window_present(GTK_WINDOW(editor->window));
 }

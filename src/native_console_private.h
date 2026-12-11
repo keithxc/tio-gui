@@ -1,12 +1,13 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #pragma once
 /* Private POSIX console state and cross-module/harness contracts.
- * workspace_ui.h also includes retro_theme.h, whose palette is TU-local.
+ * workspace_ui.h also includes the display-wide console theme.
  * Only native_console_app.c may install CSS or apply/sync that palette. */
 #include <gtk/gtk.h>
 #include <glib/gstdio.h>
 #include <errno.h>
 #include <stdio.h>
+#include "log_io.h"
 #include <stdlib.h>
 #include <string.h>
 #include <glib/gi18n.h>
@@ -68,8 +69,10 @@ typedef struct {
     TioSessionConfig config;
     guint timer, hex_column;
     guint64 rx, tx, shown_rx, shown_tx;
-    gboolean connected, closing, stopping, refreshing, scrolling, pointer_down, shown_counts;
-    FILE *log;
+    gboolean connected, closing, stopping, refreshing, shown_counts;
+    TioLogWriter *log;
+    guint64 connection_generation;
+    gboolean ever_connected, log_error, log_closing, log_started;
     TioSequenceRunner *sequence_runner;
     gboolean sequence_paused;
     guint quick_send_timer;
@@ -80,6 +83,7 @@ typedef struct {
     TioTransfer *transfer;
     TioNativeBridge *bridge;
     gint64 transfer_drain_deadline;
+    gboolean transfer_drain_failed;
     GtkDropDown *transfer_protocol;
     GtkSpinButton *transfer_timeout;
     GtkLabel *transfer_status;
@@ -135,6 +139,7 @@ void tio_native_console_highlight_changed(GtkCheckButton *b, gpointer data);
 gboolean tio_native_console_import_settings(App *app, const char *path, GError **error);
 void tio_native_console_input_focus_enter(GtkEventControllerFocus *controller, gpointer data);
 void tio_native_console_input_focus_leave(GtkEventControllerFocus *controller, gpointer data);
+void tio_native_console_paste_text(GtkWidget *page, guint64 generation, const char *text);
 gboolean tio_native_console_key_pressed(GtkEventControllerKey *controller, guint key, guint code, GdkModifierType state, gpointer data);
 void tio_native_console_line_clicked(GtkButton *b, gpointer data);
 void tio_native_console_log_choose(GtkButton *b, gpointer data);
@@ -168,7 +173,7 @@ void tio_native_console_search_mode_changed(GObject *object, GParamSpec *pspec, 
 void tio_native_console_search_next(GtkWidget *widget, gpointer data);
 void tio_native_console_search_previous(GtkWidget *widget, gpointer data);
 void tio_native_console_selection_changed(GObject *buffer, GParamSpec *spec, gpointer data);
-void tio_native_console_send_bytes(Tab *tab, GBytes *bytes);
+gboolean tio_native_console_send_bytes(Tab *tab, GBytes *bytes);
 void tio_native_console_send_clicked(GtkWidget *widget, gpointer data);
 void tio_native_console_send_literal(Tab *tab, const char *value);
 void tio_native_console_serial_search(Tab *tab, gboolean forward, gboolean reset);
@@ -178,7 +183,7 @@ void tio_native_console_setup_terminal_input(Tab *tab, GtkTextView *view);
 void tio_native_console_show_search(GtkButton *button, gpointer data);
 void tio_native_console_snapshot(Tab *tab);
 void tio_native_console_snapshot_settings(App *app);
-void tio_native_console_stop_tab(Tab *tab);
+gboolean tio_native_console_stop_tab(Tab *tab);
 void tio_native_console_tab_free(Tab *tab);
 void tio_native_console_tabs_reordered(GtkNotebook *notebook, GtkWidget *child, guint page, gpointer data);
 void tio_native_console_terminal_output(const char *data, gsize length, gpointer user);

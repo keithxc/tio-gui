@@ -6,12 +6,62 @@
 #include "macos_window.h"
 #endif
 
+/* Resolve actions at dispatch time, including after reparenting. */
+static inline GtkWindow *tio_chrome_window(GtkWidget *widget)
+{
+    GtkRoot *root = gtk_widget_get_root(widget);
+    return GTK_IS_WINDOW(root) ? GTK_WINDOW(root) : NULL;
+}
+static inline void tio_chrome_refresh(GObject *obj, GParamSpec *pspec, gpointer data)
+{
+    (void)obj; (void)pspec;
+    GtkWidget *widget = data;
+    GtkWindow *window = tio_chrome_window(widget);
+    gtk_widget_set_visible(widget, !window || !gtk_window_is_fullscreen(window));
+    gtk_widget_queue_draw(widget);
+}
+typedef struct {
+    GWeakRef window;
+    gulong active_id, fullscreen_id;
+} TioChromeWatch;
+
+static inline void tio_chrome_watch_free(gpointer data)
+{
+    TioChromeWatch *watch = data;
+    g_weak_ref_clear(&watch->window);
+    g_free(watch);
+}
+static inline void tio_chrome_root_changed(GObject *obj, GParamSpec *pspec, gpointer data)
+{
+    (void)pspec;
+    TioChromeWatch *watch = data;
+    g_autoptr(GObject) old = g_weak_ref_get(&watch->window);
+    if (old) {
+        g_signal_handler_disconnect(old, watch->active_id);
+        g_signal_handler_disconnect(old, watch->fullscreen_id);
+    }
+    GtkWindow *window = tio_chrome_window(GTK_WIDGET(obj));
+    g_weak_ref_set(&watch->window, window);
+    if (window) {
+        watch->active_id = g_signal_connect_object(window, "notify::is-active", G_CALLBACK(tio_chrome_refresh), obj, 0);
+        watch->fullscreen_id = g_signal_connect_object(window, "notify::fullscreened", G_CALLBACK(tio_chrome_refresh), obj, 0);
+    }
+    tio_chrome_refresh(NULL, NULL, obj);
+}
+static inline void tio_chrome_watch_root(GtkWidget *widget)
+{
+    TioChromeWatch *watch = g_new0(TioChromeWatch, 1);
+    g_weak_ref_init(&watch->window, NULL);
+    g_object_set_data_full(G_OBJECT(widget), "tio-chrome-window", watch, tio_chrome_watch_free);
+    g_signal_connect(widget, "notify::root", G_CALLBACK(tio_chrome_root_changed), watch);
+    tio_chrome_root_changed(G_OBJECT(widget), NULL, watch);
+}
+
 /* Cross-platform unified top-left macOS-style traffic-light controls.
  * macOS embeds real AppKit traffic lights via tio_macos_unified_titlebar();
  * Linux and Windows draw matching Red/Yellow/Green circular controls with
  * unison hover symbols, pressed darkening, and unfocused muted styling. */
 typedef struct {
-    GtkWindow *window;
     GtkWidget *area;
     gboolean hovered;
     int pressed_idx;
@@ -31,14 +81,15 @@ static inline int tio_tl_hit_test(double x, double y, int height)
 static inline void tio_tl_draw(GtkDrawingArea *area, cairo_t *cr, int width, int height, gpointer data)
 {
     (void)area; (void)width;
-    TioTrafficLights *tl = data;
+    TioTrafficLights *tl = g_object_get_data(G_OBJECT(data), "tio-traffic-state");
     static const double centers_x[3] = {12.0, 32.0, 52.0};
     static const double rgb[3][3] = {
         {1.000, 0.373, 0.341}, /* #FF5F57 Close */
         {0.996, 0.737, 0.180}, /* #FEBC2E Minimize */
         {0.157, 0.784, 0.251}, /* #28C840 Maximize / Restore */
     };
-    gboolean active = tl->window && gtk_window_is_active(tl->window);
+    GtkWindow *window = tio_chrome_window(tl->area);
+    gboolean active = window && gtk_window_is_active(window);
     double cy = height * 0.5;
     double r = 6.1;
 
@@ -88,17 +139,17 @@ static inline void tio_tl_draw(GtkDrawingArea *area, cairo_t *cr, int width, int
 static inline void tio_tl_enter(GtkEventControllerMotion *c, double x, double y, gpointer data)
 {
     (void)c; (void)x; (void)y;
-    TioTrafficLights *tl = data; tl->hovered = TRUE; gtk_widget_queue_draw(tl->area);
+    TioTrafficLights *tl = g_object_get_data(G_OBJECT(data), "tio-traffic-state"); tl->hovered = TRUE; gtk_widget_queue_draw(tl->area);
 }
 static inline void tio_tl_leave(GtkEventControllerMotion *c, gpointer data)
 {
     (void)c;
-    TioTrafficLights *tl = data; tl->hovered = FALSE; tl->pressed_idx = -1; gtk_widget_queue_draw(tl->area);
+    TioTrafficLights *tl = g_object_get_data(G_OBJECT(data), "tio-traffic-state"); tl->hovered = FALSE; tl->pressed_idx = -1; gtk_widget_queue_draw(tl->area);
 }
 static inline void tio_tl_pressed(GtkGestureClick *g, int n, double x, double y, gpointer data)
 {
     (void)n;
-    TioTrafficLights *tl = data;
+    TioTrafficLights *tl = g_object_get_data(G_OBJECT(data), "tio-traffic-state");
     tl->pressed_idx = tio_tl_hit_test(x, y, gtk_widget_get_height(tl->area));
     if (tl->pressed_idx >= 0) gtk_gesture_set_state(GTK_GESTURE(g), GTK_EVENT_SEQUENCE_CLAIMED);
     gtk_widget_queue_draw(tl->area);
@@ -106,29 +157,28 @@ static inline void tio_tl_pressed(GtkGestureClick *g, int n, double x, double y,
 static inline void tio_tl_released(GtkGestureClick *g, int n, double x, double y, gpointer data)
 {
     (void)g; (void)n;
-    TioTrafficLights *tl = data;
+    TioTrafficLights *tl = g_object_get_data(G_OBJECT(data), "tio-traffic-state");
     int released = tio_tl_hit_test(x, y, gtk_widget_get_height(tl->area));
     int act = (released == tl->pressed_idx) ? released : -1;
     tl->pressed_idx = -1;
     gtk_widget_queue_draw(tl->area);
-    if (!tl->window || act < 0) return;
-    if (act == 0) gtk_window_close(tl->window);
-    else if (act == 1) gtk_window_minimize(tl->window);
+    GtkWindow *window = tio_chrome_window(tl->area);
+    if (!window || act < 0) return;
+    g_autoptr(GtkWindow) hold = g_object_ref(window);
+    if (act == 0) gtk_window_close(window);
+    else if (act == 1) gtk_window_minimize(window);
     else if (act == 2) {
-        if (gtk_window_is_maximized(tl->window)) gtk_window_unmaximize(tl->window);
-        else gtk_window_maximize(tl->window);
+        if (gtk_window_is_maximized(window)) gtk_window_unmaximize(window);
+        else gtk_window_maximize(window);
     }
 }
-static inline void tio_tl_active_changed(GObject *obj, GParamSpec *pspec, gpointer data)
-{
-    (void)obj; (void)pspec;
-    gtk_widget_queue_draw(GTK_WIDGET(data));
-}
+static inline void tio_tl_cancel(GtkGesture *g, GdkEventSequence *seq, gpointer data)
+{ (void)g; (void)seq; tio_tl_leave(NULL, data); }
 
 static inline GtkWidget *tio_ui_traffic_lights_new(GtkWindow *window)
 {
     TioTrafficLights *tl = g_new0(TioTrafficLights, 1);
-    tl->window = window; tl->pressed_idx = -1;
+    (void)window; tl->pressed_idx = -1;
     GtkWidget *area = gtk_drawing_area_new();
     tl->area = area;
     gtk_drawing_area_set_content_width(GTK_DRAWING_AREA(area), 66);
@@ -137,32 +187,37 @@ static inline GtkWidget *tio_ui_traffic_lights_new(GtkWindow *window)
     gtk_widget_set_margin_start(area, 4);
     gtk_widget_set_margin_end(area, 4);
     gtk_widget_add_css_class(area, "tio-traffic-lights");
-    gtk_drawing_area_set_draw_func(GTK_DRAWING_AREA(area), tio_tl_draw, tl, g_free);
+    g_object_set_data_full(G_OBJECT(area), "tio-traffic-state", tl, g_free);
+    gtk_drawing_area_set_draw_func(GTK_DRAWING_AREA(area), tio_tl_draw, area, NULL);
 
     GtkEventController *motion = gtk_event_controller_motion_new();
-    g_signal_connect(motion, "enter", G_CALLBACK(tio_tl_enter), tl);
-    g_signal_connect(motion, "leave", G_CALLBACK(tio_tl_leave), tl);
+    g_signal_connect_object(motion, "enter", G_CALLBACK(tio_tl_enter), area, 0);
+    g_signal_connect_object(motion, "leave", G_CALLBACK(tio_tl_leave), area, 0);
     gtk_widget_add_controller(area, motion);
 
     GtkGesture *click = gtk_gesture_click_new();
     gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(click), GDK_BUTTON_PRIMARY);
-    g_signal_connect(click, "pressed", G_CALLBACK(tio_tl_pressed), tl);
-    g_signal_connect(click, "released", G_CALLBACK(tio_tl_released), tl);
+    g_signal_connect_object(click, "pressed", G_CALLBACK(tio_tl_pressed), area, 0);
+    g_signal_connect_object(click, "released", G_CALLBACK(tio_tl_released), area, 0);
     gtk_widget_add_controller(area, GTK_EVENT_CONTROLLER(click));
 
-    g_signal_connect_object(window, "notify::is-active", G_CALLBACK(tio_tl_active_changed), area, 0);
-    g_object_bind_property(window, "fullscreened", area, "visible",
-                           G_BINDING_SYNC_CREATE | G_BINDING_INVERT_BOOLEAN);
+    g_signal_connect_object(click, "cancel", G_CALLBACK(tio_tl_cancel), area, 0);
+    tio_chrome_watch_root(area);
     return area;
 }
 
 typedef struct {
-    GtkWindow *window;
     GtkWidget *header;
     GtkGesture *drag;
     GtkGesture *click;
     gboolean dragging_allowed;
 } TioHeaderDrag;
+
+static inline void tio_hd_free(gpointer data)
+{
+    TioHeaderDrag *hd = data;
+    g_clear_object(&hd->drag); g_clear_object(&hd->click); g_free(hd);
+}
 
 static inline GtkWidget *tio_chrome_find_header(GtkWidget *notebook)
 {
@@ -192,9 +247,12 @@ static inline void tio_hd_titlebar_action(TioHeaderDrag *hd, GtkGestureClick *ge
                                           GdkTitlebarGesture kind, const char *setting_prop,
                                           const char *fallback_action)
 {
-    GtkNative *native = gtk_widget_get_native(hd->header);
+    GtkWindow *window = tio_chrome_window(hd->header);
+    g_autoptr(GtkWindow) window_hold = window ? g_object_ref(window) : NULL;
+    GtkNative *native = window ? GTK_NATIVE(window) : NULL;
     GdkSurface *surface = native ? gtk_native_get_surface(native) : NULL;
     if (!GDK_IS_TOPLEVEL(surface)) return;
+    g_autoptr(GdkSurface) surface_hold = g_object_ref(surface);
     if (gdk_toplevel_titlebar_gesture(GDK_TOPLEVEL(surface), kind)) return;
 
     g_autofree gchar *action = NULL;
@@ -205,12 +263,12 @@ static inline void tio_hd_titlebar_action(TioHeaderDrag *hd, GtkGestureClick *ge
     if (!act || g_str_equal(act, "none")) return;
 
     if (g_str_has_prefix(act, "toggle-maximize")) {
-        if (hd->window && gtk_window_get_resizable(hd->window)) {
-            if (gtk_window_is_maximized(hd->window)) gtk_window_unmaximize(hd->window);
-            else gtk_window_maximize(hd->window);
+        if (window && gtk_window_get_resizable(window)) {
+            if (gtk_window_is_maximized(window)) gtk_window_unmaximize(window);
+            else gtk_window_maximize(window);
         }
     } else if (g_str_equal(act, "minimize")) {
-        if (hd->window) gtk_window_minimize(hd->window);
+        if (window) gtk_window_minimize(window);
     } else if (g_str_equal(act, "lower")) {
         gdk_toplevel_lower(GDK_TOPLEVEL(surface));
     } else if (g_str_equal(act, "menu")) {
@@ -221,7 +279,7 @@ static inline void tio_hd_titlebar_action(TioHeaderDrag *hd, GtkGestureClick *ge
 
 static inline void tio_hd_drag_begin(GtkGestureDrag *gesture, double start_x, double start_y, gpointer data)
 {
-    TioHeaderDrag *hd = data;
+    TioHeaderDrag *hd = g_object_get_data(G_OBJECT(data), "tio-header-drag");
     GdkDevice *device = gtk_gesture_get_device(GTK_GESTURE(gesture));
     hd->dragging_allowed =
         (!device || !gdk_display_device_is_grabbed(gtk_widget_get_display(hd->header), device)) &&
@@ -232,7 +290,7 @@ static inline void tio_hd_drag_begin(GtkGestureDrag *gesture, double start_x, do
 
 static inline void tio_hd_drag_update(GtkGestureDrag *gesture, double offset_x, double offset_y, gpointer data)
 {
-    TioHeaderDrag *hd = data;
+    TioHeaderDrag *hd = g_object_get_data(G_OBJECT(data), "tio-header-drag");
     if (!hd->dragging_allowed) return;
     if (!gtk_drag_check_threshold(hd->header, 0, 0, (int)round(offset_x), (int)round(offset_y)))
         return;
@@ -240,9 +298,12 @@ static inline void tio_hd_drag_update(GtkGestureDrag *gesture, double offset_x, 
     double start_x = 0.0, start_y = 0.0;
     if (!gtk_gesture_drag_get_start_point(gesture, &start_x, &start_y)) return;
 
-    GtkNative *native = gtk_widget_get_native(hd->header);
+    GtkWindow *window = tio_chrome_window(hd->header);
+    g_autoptr(GtkWindow) window_hold = window ? g_object_ref(window) : NULL;
+    GtkNative *native = window ? GTK_NATIVE(window) : NULL;
     GdkSurface *surface = native ? gtk_native_get_surface(native) : NULL;
     if (!GDK_IS_TOPLEVEL(surface)) return;
+    g_autoptr(GdkSurface) surface_hold = g_object_ref(surface);
 
     graphene_point_t src = GRAPHENE_POINT_INIT((float)start_x, (float)start_y);
     graphene_point_t dst;
@@ -251,16 +312,19 @@ static inline void tio_hd_drag_update(GtkGestureDrag *gesture, double offset_x, 
     double nx = 0.0, ny = 0.0;
     gtk_native_get_surface_transform(native, &nx, &ny);
 
+    GdkDevice *device = gtk_gesture_get_device(GTK_GESTURE(gesture));
+    if (!device) return;
     gtk_gesture_set_state(GTK_GESTURE(gesture), GTK_EVENT_SEQUENCE_CLAIMED);
+    if (tio_chrome_window(hd->header) != window) return;
     if (GTK_IS_WINDOW(native) && gtk_window_is_fullscreen(GTK_WINDOW(native)))
         gtk_window_unfullscreen(GTK_WINDOW(native));
 
     gdk_toplevel_begin_move(
         GDK_TOPLEVEL(surface),
-        gtk_gesture_get_device(GTK_GESTURE(gesture)),
+        device,
         (int)gtk_gesture_single_get_current_button(GTK_GESTURE_SINGLE(gesture)),
-        (double)dst.x + nx,
-        (double)dst.y + ny,
+        (double)dst.x - nx,
+        (double)dst.y - ny,
         gtk_event_controller_get_current_event_time(GTK_EVENT_CONTROLLER(gesture)));
 
     hd->dragging_allowed = FALSE;
@@ -271,12 +335,13 @@ static inline void tio_hd_drag_update(GtkGestureDrag *gesture, double offset_x, 
 static inline void tio_hd_drag_end(GtkGestureDrag *gesture, double offset_x, double offset_y, gpointer data)
 {
     (void)gesture; (void)offset_x; (void)offset_y;
-    ((TioHeaderDrag *)data)->dragging_allowed = FALSE;
+    TioHeaderDrag *hd = g_object_get_data(G_OBJECT(data), "tio-header-drag");
+    hd->dragging_allowed = FALSE;
 }
 
 static inline void tio_hd_click_pressed(GtkGestureClick *gesture, int n_press, double x, double y, gpointer data)
 {
-    TioHeaderDrag *hd = data;
+    TioHeaderDrag *hd = g_object_get_data(G_OBJECT(data), "tio-header-drag");
     GdkDevice *device = gtk_gesture_get_device(GTK_GESTURE(gesture));
     if ((device && gdk_display_device_is_grabbed(gtk_widget_get_display(hd->header), device)) ||
         !tio_chrome_header_is_empty(hd->header, x, y)) {
@@ -305,28 +370,34 @@ static inline void tio_hd_click_pressed(GtkGestureClick *gesture, int n_press, d
     }
 }
 
+static inline void tio_hd_cancel(GtkGesture *g, GdkEventSequence *seq, gpointer data)
+{ (void)g; (void)seq; tio_hd_drag_end(NULL, 0, 0, data); }
+
 static inline void tio_ui_attach_header_drag(GtkWindow *window, GtkWidget *notebook)
 {
     GtkWidget *header = tio_chrome_find_header(notebook);
-    if (!header) return;
+    if (!header || g_object_get_data(G_OBJECT(header), "tio-header-drag")) return;
 
     TioHeaderDrag *hd = g_new0(TioHeaderDrag, 1);
-    hd->window = window;
+    (void)window;
     hd->header = header;
+    g_object_set_data_full(G_OBJECT(header), "tio-header-drag", hd, tio_hd_free);
 
     hd->drag = gtk_gesture_drag_new();
     gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(hd->drag), GDK_BUTTON_PRIMARY);
-    g_signal_connect(hd->drag, "drag-begin", G_CALLBACK(tio_hd_drag_begin), hd);
-    g_signal_connect(hd->drag, "drag-update", G_CALLBACK(tio_hd_drag_update), hd);
-    g_signal_connect(hd->drag, "drag-end", G_CALLBACK(tio_hd_drag_end), hd);
+    g_signal_connect_object(hd->drag, "drag-begin", G_CALLBACK(tio_hd_drag_begin), header, 0);
+    g_signal_connect_object(hd->drag, "drag-update", G_CALLBACK(tio_hd_drag_update), header, 0);
+    g_signal_connect_object(hd->drag, "drag-end", G_CALLBACK(tio_hd_drag_end), header, 0);
+    g_object_ref(hd->drag); /* state and widget independently own controllers */
     gtk_widget_add_controller(header, GTK_EVENT_CONTROLLER(hd->drag));
 
     hd->click = gtk_gesture_click_new();
     gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(hd->click), 0);
-    g_signal_connect(hd->click, "pressed", G_CALLBACK(tio_hd_click_pressed), hd);
+    g_signal_connect_object(hd->click, "pressed", G_CALLBACK(tio_hd_click_pressed), header, 0);
+    g_object_ref(hd->click);
     gtk_widget_add_controller(header, GTK_EVENT_CONTROLLER(hd->click));
 
-    g_object_set_data_full(G_OBJECT(header), "tio-header-drag", hd, g_free);
+    g_signal_connect_object(hd->drag, "cancel", G_CALLBACK(tio_hd_cancel), header, 0);
 }
 
 /* Attach unified frameless chrome across macOS, Linux, and Windows:
@@ -342,23 +413,34 @@ static inline void tio_ui_attach_unified_chrome(GtkWindow *window, GtkWidget *ro
     gtk_widget_set_overflow(root, GTK_OVERFLOW_HIDDEN);
 
     gtk_widget_set_vexpand(notebook, TRUE);
-    gtk_box_append(GTK_BOX(root), notebook);
+    /* Refuse foreign parents; attachment must never silently steal widgets. */
+    GtkWidget *parent = gtk_widget_get_parent(notebook);
+    if (parent && parent != root) return;
+    if (!parent) gtk_box_append(GTK_BOX(root), notebook);
     tio_ui_attach_header_drag(window, notebook);
 
 #ifdef __APPLE__
-    if (tio_macos_unified_titlebar(window)) {
+    if (!g_object_get_data(G_OBJECT(window), "tio-chrome-window-attached")) {
+        if (!tio_macos_unified_titlebar(window)) return;
+        g_object_set_data(G_OBJECT(window), "tio-chrome-window-attached", GINT_TO_POINTER(1));
+        gtk_widget_add_css_class(GTK_WIDGET(window), "macos-unified");
+    }
+    if (!g_object_get_data(G_OBJECT(actions), "tio-chrome-attached")) {
         GtkWidget *lights = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
         gtk_widget_set_size_request(lights, 72, -1);
         gtk_box_prepend(GTK_BOX(actions), lights);
-        g_object_bind_property(window, "fullscreened", lights, "visible",
-                               G_BINDING_SYNC_CREATE | G_BINDING_INVERT_BOOLEAN);
-        gtk_widget_add_css_class(GTK_WIDGET(window), "macos-unified");
+        tio_chrome_watch_root(lights);
     }
 #else
-    GtkWidget *hidden_titlebar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
-    gtk_widget_add_css_class(hidden_titlebar, "tio-hidden-titlebar");
-    gtk_window_set_titlebar(window, hidden_titlebar);
+    if (!g_object_get_data(G_OBJECT(window), "tio-chrome-window-attached")) {
+        GtkWidget *hidden_titlebar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+        gtk_widget_add_css_class(hidden_titlebar, "tio-hidden-titlebar");
+        gtk_window_set_titlebar(window, hidden_titlebar);
+        g_object_set_data(G_OBJECT(window), "tio-chrome-window-attached", GINT_TO_POINTER(1));
+    }
+    if (g_object_get_data(G_OBJECT(actions), "tio-chrome-attached")) return;
     GtkWidget *lights = tio_ui_traffic_lights_new(window);
     gtk_box_prepend(GTK_BOX(actions), lights);
 #endif
+    g_object_set_data(G_OBJECT(actions), "tio-chrome-attached", GINT_TO_POINTER(1));
 }

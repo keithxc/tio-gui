@@ -1,14 +1,46 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "native_console_private.h"
 #include "serial_tools.h"
+#include "session_request.h"
 static void transfer_update(Tab *tab);
+
+static GtkScrolledWindow *visible_console(Tab *tab)
+{
+    return GTK_SCROLLED_WINDOW(gtk_stack_get_visible_child(tab->console_stack));
+}
 
 void tio_native_console_follow_bottom(Tab *tab)
 {
-    if (!tio_native_console_checked(tab->follow) || tab->pointer_down) return;
-    GtkTextView *view = tio_native_console_checked(tab->highlight_toggle) ? tab->view : tio_terminal_view(tab->terminal);
-    if (gtk_text_buffer_get_has_selection(gtk_text_view_get_buffer(view))) return;
-    tio_ui_scroll_text_to_bottom(view, &tab->scrolling);
+    if (tio_native_console_checked(tab->follow))
+        tio_ui_console_scroll_to_bottom(visible_console(tab));
+}
+typedef struct { GtkWidget *page; GApplication *application; } LogCompletion;
+/* The page can outlive its tab. Resolve it again only on the GTK context. */
+static void log_closed(GObject *source, GAsyncResult *result, gpointer data)
+{
+    (void)source; LogCompletion *completion = data;
+    g_autoptr(GtkWidget) page = completion->page;
+    g_application_release(completion->application);
+    g_object_unref(completion->application); g_free(completion);
+    g_autoptr(GError) error = NULL;
+    gboolean ok = tio_log_finish(result, &error);
+    Tab *tab = g_object_get_data(G_OBJECT(page), "tab");
+    if (!tab) return;
+    tab->log_closing = FALSE;
+    tab->log_error |= !ok;
+    if (tab->closing) return;
+    tio_native_console_set_status(tab, tab->log_error ? _("Could not finish writing the log") : _("Disconnected"));
+}
+static void start_log(Tab *tab)
+{
+    if (tab->log && !tab->log_started) {
+        tab->log_started = TRUE;
+        LogCompletion *completion = g_new(LogCompletion, 1);
+        completion->page = g_object_ref(tab->page);
+        completion->application = g_object_ref(G_APPLICATION(tab->app->application));
+        g_application_hold(completion->application);
+        tio_log_start(tab->log, tio_native_console_checked(tab->log_append), log_closed, completion);
+    }
 }
 static void display(Tab *tab, const guint8 *bytes, gsize length, gboolean received)
 {
@@ -35,18 +67,23 @@ gboolean tio_native_console_tick(gpointer data)
     tio_ui_set_sensitive_if_changed(GTK_WIDGET(tab->send), can_send);
     tio_ui_set_sensitive_if_changed(GTK_WIDGET(tab->send_button), can_send);
     for (guint i = 0; i < 4; i++) tio_ui_set_sensitive_if_changed(GTK_WIDGET(tab->quick.buttons[i]), can_send);
-    if (!tab->serial) { tio_terminal_render(tab->terminal, tio_native_console_checked(tab->follow) && !tab->pointer_down); return G_SOURCE_CONTINUE; }
+    if (!tab->serial) { tio_terminal_render(tab->terminal, tio_native_console_checked(tab->follow) && !tio_ui_console_pointer_down(visible_console(tab))); return G_SOURCE_CONTINUE; }
     TioNativeEvent *event;
     /* Bound work per frame; backend has an explicit queue-overflow disconnect. */
-    gsize budget = 0; gboolean log_failed = FALSE, ended = FALSE, displayed = FALSE;
-    while (budget < 256 * 1024 && (event = tio_native_poll(tab->serial))) {
+    gsize budget = 0; guint events = 0; gboolean log_failed = FALSE, ended = FALSE, displayed = FALSE;
+    while (events++ < 256 && budget < 256 * 1024 && (event = tio_native_poll(tab->serial))) {
         if (event->kind == TIO_NATIVE_DONE) { ended = TRUE; tio_native_event_free(event); continue; }
         if (event->kind == TIO_NATIVE_STATUS) {
             gboolean was_connected = tab->connected;
+            if (was_connected != event->connected) ++tab->connection_generation;
             tab->connected = event->connected;
+            if (tab->connected) start_log(tab);
             tio_ui_set_connected_visual(tab->connect, tab->status_led, tab->connected);
+            if (!tab->connected && (tab->config.reconnect || tab->config.auto_connect))
+                gtk_widget_add_css_class(tab->status_led, "is-reconnecting");
             if (event->connected && !was_connected) {
-                if (tab->rx || tab->tx) ++tab->reconnect_count;
+                if (tab->ever_connected) ++tab->reconnect_count;
+                tab->ever_connected = TRUE;
                 tio_native_console_text(tab->device, event->device); tio_native_console_refresh_clicked(NULL, tab);
                 tio_ui_set_label_if_changed(tab->title, *tab->config.tab_name ? tab->config.tab_name : event->device);
                 if (tab->config.connection_sound) gtk_widget_error_bell(tab->page);
@@ -62,8 +99,7 @@ gboolean tio_native_console_tick(gpointer data)
                 tio_capture_record(tab->capture, event->connected ? TIO_CAPTURE_CONNECT : TIO_CAPTURE_DISCONNECT,
                     (const guint8 *)event->message, strlen(event->message), g_get_real_time());
             if (!event->connected && !tab->config.reconnect && !tab->config.auto_connect) ended = TRUE;
-            g_autofree gchar *message = g_strdup_printf("%s — %s", tio_native_console_entry(tab->device), !g_strcmp0(event->message, "Connected") ? _("Connected") : !g_strcmp0(event->message, "Disconnected") ? _("Disconnected") : event->message);
-            tio_native_console_set_status(tab, message);
+            tio_ui_device_status(tab->status, tio_native_console_entry(tab->device), event->message);
         } else {
             gsize length; const guint8 *bytes = g_bytes_get_data(event->bytes, &length); budget += length;
             if (tab->capture) tio_capture_record(tab->capture,
@@ -74,8 +110,7 @@ gboolean tio_native_console_tick(gpointer data)
                 if (tab->log) {
                     g_autoptr(GBytes) formatted = tio_serial_format(&tab->log_format, bytes, length,
                         tab->config.timestamps, tab->config.timestamp_format, tab->config.log_strip, g_get_real_time());
-                    gsize count; const guint8 *data = g_bytes_get_data(formatted, &count);
-                    if (fwrite(data, 1, count, tab->log) != count) log_failed = TRUE;
+                    if (!tio_log_enqueue(tab->log, formatted)) log_failed = TRUE;
                 }
                 if (tab->bridge) {
                     g_autoptr(GError) error = NULL;
@@ -87,9 +122,10 @@ gboolean tio_native_console_tick(gpointer data)
         }
         tio_native_event_free(event);
     }
-    tio_terminal_render(tab->terminal, tio_native_console_checked(tab->follow) && !tab->pointer_down);
+    tio_terminal_render(tab->terminal, tio_native_console_checked(tab->follow) && !tio_ui_console_pointer_down(visible_console(tab)));
     if (displayed && tio_native_console_checked(tab->highlight_toggle)) tio_native_console_follow_bottom(tab);
-    if (tab->log && fflush(tab->log) != 0) log_failed = TRUE;
+    log_failed |= tio_log_failed(tab->log);
+    tab->log_error |= log_failed;
     if (!tab->shown_counts || tab->rx != tab->shown_rx || tab->tx != tab->shown_tx) {
         tab->shown_counts = TRUE; tab->shown_rx = tab->rx; tab->shown_tx = tab->tx;
         g_autofree gchar *rx = g_strdup_printf("%" G_GUINT64_FORMAT, tab->rx), *tx = g_strdup_printf("%" G_GUINT64_FORMAT, tab->tx);
@@ -99,13 +135,14 @@ gboolean tio_native_console_tick(gpointer data)
     if (log_failed && !tab->stopping) { tio_native_console_stop_tab(tab); tio_native_console_set_status(tab, _("Log write failed; session stopped. Check free space and permissions.")); }
     else if (ended && !tab->stopping) {
         g_autofree gchar *message = g_strdup(gtk_label_get_text(tab->status));
-        tio_native_console_stop_tab(tab); tio_native_console_set_status(tab, message);
+        if (tio_native_console_stop_tab(tab) && !tab->log_closing) tio_native_console_set_status(tab, message);
     }
     return G_SOURCE_CONTINUE;
 }
-void tio_native_console_stop_tab(Tab *tab)
+gboolean tio_native_console_stop_tab(Tab *tab)
 {
     tab->stopping = TRUE;
+    ++tab->connection_generation;
     tio_native_console_cancel_sends(tab);
     if (tab->modbus_window) gtk_window_destroy(GTK_WINDOW(tab->modbus_window));
     g_clear_pointer(&tab->transfer, tio_transfer_free);
@@ -117,18 +154,26 @@ void tio_native_console_stop_tab(Tab *tab)
         while (tio_native_pending(s)) tio_native_console_tick(tab);
         tab->serial = NULL; tio_native_stop(s);
     }
-    if (tab->log) { if (fclose(tab->log)) tio_native_console_set_status(tab, _("Could not finish writing the log")); tab->log = NULL; }
+    if (tab->log) {
+        tab->log_error |= tio_log_failed(tab->log);
+        if (tab->log_started) { tab->log_closing = TRUE; tio_log_close(tab->log); }
+        tio_log_unref(tab->log); tab->log = NULL; tab->log_started = FALSE;
+    }
     if (tab->capture) tio_capture_stop(tab->capture);
     tab->connected = FALSE;
     tio_ui_set_connected_visual(tab->connect, tab->status_led, FALSE);
     tio_native_console_connection_sensitive(tab, TRUE);
-    gtk_button_set_label(tab->connect, _("Connect"));
+    tio_ui_connection_label(tab->connect, FALSE);
     tab->stopping = FALSE;
+    if (tab->log_error) tio_native_console_set_status(tab, _("Could not finish writing the log"));
+    else if (tab->log_closing) tio_native_console_set_status(tab, _("Finishing log…"));
+    return !tab->log_error;
 }
 void tio_native_console_connect_clicked(GtkButton *button_, gpointer data)
 {
     (void)button_; Tab *tab = data;
-    if (tab->serial) { tio_native_console_stop_tab(tab); tio_native_console_set_status(tab, _("Disconnected")); return; }
+    if (tab->serial) { if (tio_native_console_stop_tab(tab) && !tab->log_closing) tio_native_console_set_status(tab, _("Disconnected")); return; }
+    if (tab->log_closing) { tio_native_console_set_status(tab, _("Finishing log…")); return; }
     tio_native_console_snapshot(tab);
     for (guint i = 0; i < tab->app->tabs->len; i++) {
         Tab *other = g_ptr_array_index(tab->app->tabs, i);
@@ -145,8 +190,8 @@ void tio_native_console_connect_clicked(GtkButton *button_, gpointer data)
         if (!*tio_native_console_entry(tab->log_path)) { tio_native_console_set_status(tab, _("Choose a log file first")); return; }
         g_autofree gchar *directory = g_path_get_dirname(tio_native_console_entry(tab->log_path));
         g_mkdir_with_parents(directory, 0700);
-        tab->log = g_fopen(tio_native_console_entry(tab->log_path), tio_native_console_checked(tab->log_append) ? "ab" : "wb");
-        if (!tab->log) { tio_native_console_set_status(tab, g_strerror(errno)); return; }
+        tab->log = tio_log_open(tio_native_console_entry(tab->log_path), &error);
+        if (!tab->log) { tio_native_console_set_status(tab, error->message); return; }
     }
     config.auto_connect = tio_native_console_choice(tab->auto_connect); config.exclude_devices = tio_native_console_entry(tab->exclude_devices); config.device_id = tab->config.device_id;
     config.dtr_default = tab->config.dtr_default; config.rts_default = tab->config.rts_default;
@@ -154,40 +199,44 @@ void tio_native_console_connect_clicked(GtkButton *button_, gpointer data)
     tio_serial_format_init(&tab->display_format, g_get_real_time()); tio_serial_format_init(&tab->log_format, g_get_real_time());
     tab->started_us = g_get_real_time(); tab->last_line_us = tab->started_us; tab->display_line_start = TRUE;
     tab->serial = tio_native_start(&config, &error);
-    if (!tab->serial) { if (tab->log) fclose(tab->log); tab->log = NULL; tio_native_console_set_status(tab, error->message); return; }
-    tio_native_console_connection_sensitive(tab, FALSE); gtk_button_set_label(tab->connect, _("Disconnect"));
-    tio_ui_set_connected_visual(tab->connect, tab->status_led, TRUE);
+    if (!tab->serial) { if (tab->log) tio_log_unref(tab->log); tab->log = NULL; tio_native_console_set_status(tab, error->message); return; }
+    ++tab->connection_generation; tab->ever_connected = FALSE; tab->reconnect_count = 0;
+    tab->log_error = FALSE;
+
+    tio_native_console_connection_sensitive(tab, FALSE); tio_ui_connection_label(tab->connect, TRUE);
+    tio_ui_set_connected_visual(tab->connect, tab->status_led, FALSE);
+    gtk_widget_add_css_class(tab->status_led, "is-reconnecting");
     gtk_label_set_text(tab->title, *tab->config.tab_name ? tab->config.tab_name : tio_native_console_entry(tab->device)); tio_native_console_set_status(tab, _("Connecting…"));
     if (!tio_native_console_save(tab->app, &error)) tio_native_console_set_status(tab, error->message);
 }
-void tio_native_console_send_bytes(Tab *tab, GBytes *bytes)
+gboolean tio_native_console_send_bytes(Tab *tab, GBytes *bytes)
 {
     if (tab->bridge || tio_sequence_runner_active(tab->sequence_runner) || tab->quick_send_timer) {
-        tio_native_console_set_status(tab, _("Stop the current send before starting another")); return;
+        tio_native_console_set_status(tab, _("Stop the current send before starting another")); return FALSE;
     }
     g_autoptr(GError) error = NULL;
-    if (!tio_native_send(tab->serial, bytes, &error)) tio_native_console_set_status(tab, error->message);
+    if (!tio_native_send(tab->serial, bytes, &error)) { tio_native_console_set_status(tab, error->message); return FALSE; }
     else if (tab->capture) {
         gsize length; const guint8 *data = g_bytes_get_data(bytes, &length);
         tio_capture_record(tab->capture, TIO_CAPTURE_INPUT, data, length, g_get_real_time());
     }
+    return TRUE;
 }
 void tio_native_console_send_literal(Tab *tab, const char *value)
 {
     g_autoptr(GBytes) bytes = g_bytes_new(value, strlen(value)); tio_native_console_send_bytes(tab, bytes);
 }
-static void send_text(Tab *tab, const char *value, gboolean hex, guint ending)
+static gboolean send_text(Tab *tab, const char *value, gboolean hex, guint ending)
 {
     g_autoptr(GError) error = NULL;
     g_autoptr(GByteArray) payload = tio_payload_build(value, hex, ending, 0, &error);
-    if (!payload) { tio_native_console_set_status(tab, error->message); return; }
-    g_autoptr(GBytes) bytes = g_bytes_new(payload->data, payload->len); tio_native_console_send_bytes(tab, bytes);
+    if (!payload) { tio_native_console_set_status(tab, error->message); return FALSE; }
+    g_autoptr(GBytes) bytes = g_bytes_new(payload->data, payload->len); return tio_native_console_send_bytes(tab, bytes);
 }
 void tio_native_console_send_clicked(GtkWidget *widget, gpointer data)
 {
     (void)widget; Tab *tab = data;
-    send_text(tab, tio_native_console_entry(tab->send), tio_native_console_checked(tab->hex_tx), tio_native_console_choice(tab->ending));
-    if (tab->connected) tio_settings_push_history(&tab->app->settings, tio_native_console_entry(tab->send));
+    if (send_text(tab, tio_native_console_entry(tab->send), tio_native_console_checked(tab->hex_tx), tio_native_console_choice(tab->ending))) tio_settings_push_history(&tab->app->settings, tio_native_console_entry(tab->send));
 }
 void tio_native_console_line_clicked(GtkButton *b, gpointer data)
 {
@@ -290,20 +339,30 @@ static void transfer_update(Tab *tab)
         g_autoptr(GError) error = NULL;
         if (!tio_native_bridge_tick(tab->bridge, &error)) tio_transfer_cancel(tab->transfer);
     }
-    tio_ui_set_label_if_changed(tab->transfer_status, tio_transfer_status(tab->transfer));
+    if (!tab->transfer_drain_failed && (tio_transfer_active(tab->transfer) || !tab->bridge))
+        tio_ui_set_label_if_changed(tab->transfer_status, tio_transfer_status(tab->transfer));
     if (!tio_transfer_active(tab->transfer) && tab->bridge) {
         if (!tab->transfer_drain_deadline) tab->transfer_drain_deadline = g_get_monotonic_time() + 2 * G_TIME_SPAN_SECOND;
-        if (tio_native_bridge_drained(tab->bridge) || !tab->connected || g_get_monotonic_time() > tab->transfer_drain_deadline)
+        gboolean drained = tio_native_bridge_drained(tab->bridge);
+        if (drained || !tab->connected || g_get_monotonic_time() > tab->transfer_drain_deadline) {
+            if (!drained) {
+                tab->transfer_drain_failed = TRUE;
+                tio_transfer_cancel(tab->transfer);
+                tio_ui_set_label_if_changed(tab->transfer_status, _("Transfer delivery incomplete; pending bytes were aborted"));
+            }
+            if (drained) tio_ui_set_label_if_changed(tab->transfer_status, tio_transfer_status(tab->transfer));
             g_clear_pointer(&tab->bridge, tio_native_bridge_free);
+        } else tio_ui_set_label_if_changed(tab->transfer_status, _("Finishing transfer…"));
     }
 }
-static gboolean start_transfer(Tab *tab, const char *path, gboolean receive, GError **error)
+gboolean tio_native_console_start_transfer(Tab *tab, const char *path, gboolean receive, GError **error)
 {
-    if (!tab->connected || !tio_native_idle(tab->serial) || tio_transfer_active(tab->transfer) ||
+    if (!tab->connected || tab->bridge || !tio_native_idle(tab->serial) || tio_transfer_active(tab->transfer) ||
         tio_sequence_runner_active(tab->sequence_runner) || tab->quick_send_timer) {
         g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_BUSY, "Connect and stop pending sends before transferring files"); return FALSE;
     }
-    g_clear_pointer(&tab->transfer, tio_transfer_free); g_clear_pointer(&tab->bridge, tio_native_bridge_free);
+    g_clear_pointer(&tab->transfer, tio_transfer_free);
+    tab->transfer_drain_failed = FALSE;
     tab->transfer_drain_deadline = 0;
     tab->bridge = tio_native_bridge_new(tab->serial, error); if (!tab->bridge) return FALSE;
     tab->transfer = tio_transfer_start(tio_native_bridge_path(tab->bridge), path, tio_native_console_choice(tab->transfer_protocol), receive,
@@ -313,20 +372,22 @@ static gboolean start_transfer(Tab *tab, const char *path, gboolean receive, GEr
 }
 static void transfer_selected(GObject *source, GAsyncResult *result, gpointer data)
 {
-    g_autoptr(GtkWidget) page = data; Tab *tab = g_object_get_data(G_OBJECT(page), "tab");
+    g_autoptr(TioSessionRequest) request = data; Tab *tab = g_object_get_data(G_OBJECT(request->page), "tab");
     gboolean receive = GPOINTER_TO_INT(g_object_get_data(source, "receive"));
     g_autoptr(GFile) file = receive ? gtk_file_dialog_select_folder_finish(GTK_FILE_DIALOG(source), result, NULL)
         : gtk_file_dialog_open_finish(GTK_FILE_DIALOG(source), result, NULL);
-    if (!tab || !file) return;
+    if (!tab || tab->closing || !file || !tab->connected || request->generation != tab->connection_generation) return;
     g_autofree gchar *path = g_file_get_path(file); g_autoptr(GError) error = NULL;
-    if (!start_transfer(tab, path, receive, &error)) gtk_label_set_text(tab->transfer_status, error->message);
+    if (!path) { gtk_label_set_text(tab->transfer_status, _("Choose a local file")); return; }
+    if (!tio_native_console_start_transfer(tab, path, receive, &error)) gtk_label_set_text(tab->transfer_status, error->message);
 }
 void tio_native_console_transfer_choose(GtkButton *b, gpointer data)
 {
     Tab *tab = data; gboolean receive = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(b), "receive"));
+    if (!tab->connected || tab->closing) return;
     g_autoptr(GtkFileDialog) dialog = gtk_file_dialog_new(); g_object_set_data(G_OBJECT(dialog), "receive", GINT_TO_POINTER(receive));
-    if (receive) gtk_file_dialog_select_folder(dialog, tab->app->window, NULL, transfer_selected, g_object_ref(tab->page));
-    else gtk_file_dialog_open(dialog, tab->app->window, NULL, transfer_selected, g_object_ref(tab->page));
+    if (receive) gtk_file_dialog_select_folder(dialog, tab->app->window, NULL, transfer_selected, tio_session_request_new(tab->page, tab->connection_generation));
+    else gtk_file_dialog_open(dialog, tab->app->window, NULL, transfer_selected, tio_session_request_new(tab->page, tab->connection_generation));
 }
 void tio_native_console_transfer_cancel(GtkButton *b, gpointer data) { (void)b; Tab *tab = data; tio_transfer_cancel(tab->transfer); }
 void tio_native_console_modbus_rtu(GtkButton *b, gpointer data)
