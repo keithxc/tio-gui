@@ -49,6 +49,19 @@ if(BUILD_TESTING AND NOT WIN32)
   add_test(NAME packaging-safety COMMAND ${Python3_EXECUTABLE} -B
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/packaging_security_test.py" ${package_fixture_args})
 endif()
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(GTK4 REQUIRED IMPORTED_TARGET gtk4>=4.12)
+add_library(tio-adaptive-ui STATIC
+  src/ui_adaptive_metrics.c
+  src/ui_adaptive_bar.c
+  src/ui_adaptive_controls.c
+)
+target_include_directories(tio-adaptive-ui PUBLIC src)
+target_link_libraries(tio-adaptive-ui PUBLIC PkgConfig::GTK4)
+target_compile_options(tio-adaptive-ui PRIVATE
+  $<$<C_COMPILER_ID:GNU,Clang,AppleClang>:-Wall;-Wextra;-Wpedantic>)
+
+include(cmake/AdaptiveComponents.cmake)
 if(TIO_GUI_SERIAL_ONLY)
   include(cmake/SerialOnly.cmake)
   include(cmake/SerialWorkspaceTests.cmake)
@@ -56,9 +69,7 @@ if(TIO_GUI_SERIAL_ONLY)
 endif()
 
 include(GNUInstallDirs)
-find_package(PkgConfig REQUIRED)
 find_package(Gettext REQUIRED)
-pkg_check_modules(GTK4 REQUIRED IMPORTED_TARGET gtk4>=4.12)
 include(cmake/UiTextAuditTest.cmake)
 include(cmake/LogWriterTests.cmake)
 pkg_check_modules(VTE REQUIRED IMPORTED_TARGET vte-2.91-gtk4>=0.74)
@@ -119,6 +130,7 @@ add_library(tio-gui-desktop STATIC
 add_dependencies(tio-gui-desktop native-catalog)
 target_include_directories(tio-gui-desktop PUBLIC src PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 target_link_libraries(tio-gui-desktop PUBLIC
+  tio-adaptive-ui
   m
   tio-ui-language
   PkgConfig::GIO_UNIX
@@ -157,10 +169,10 @@ if(BUILD_TESTING)
   add_test(NAME modbus COMMAND modbus-test)
   add_executable(modbus-ui-test tests/modbus_ui_test.c src/modbus.c src/payload.c)
   target_include_directories(modbus-ui-test PRIVATE src)
-  target_link_libraries(modbus-ui-test PRIVATE tio-ui-language PkgConfig::GTK4)
+  target_link_libraries(modbus-ui-test PRIVATE tio-adaptive-ui tio-ui-language PkgConfig::GTK4)
   add_executable(plugin-ui-test tests/plugin_ui_test.c src/plugin.c)
   target_include_directories(plugin-ui-test PRIVATE src)
-  target_link_libraries(plugin-ui-test PRIVATE tio-ui-language PkgConfig::GTK4)
+  target_link_libraries(plugin-ui-test PRIVATE tio-adaptive-ui tio-ui-language PkgConfig::GTK4)
   add_executable(plugin-test tests/plugin_test.c src/plugin.c)
   target_include_directories(plugin-test PRIVATE src)
   target_link_libraries(plugin-test PRIVATE PkgConfig::GTK4)
@@ -173,7 +185,7 @@ if(BUILD_TESTING)
   add_test(NAME capture COMMAND capture-test)
   add_executable(analyzer-test tests/analyzer_test.c src/log_model.c src/capture.c src/capture_retention.c src/plugin.c src/plugin_ui.c)
   target_include_directories(analyzer-test PRIVATE src)
-  target_link_libraries(analyzer-test PRIVATE tio-ui-language PkgConfig::GIO_UNIX PkgConfig::GTK4 PkgConfig::PCRE2 PkgConfig::JSON_GLIB)
+  target_link_libraries(analyzer-test PRIVATE tio-adaptive-ui tio-ui-language PkgConfig::GIO_UNIX PkgConfig::GTK4 PkgConfig::PCRE2 PkgConfig::JSON_GLIB)
   add_executable(log-model-test tests/log_model_test.c src/log_model.c)
   target_include_directories(log-model-test PRIVATE src)
   target_link_libraries(log-model-test PRIVATE PkgConfig::GTK4 PkgConfig::PCRE2 PkgConfig::JSON_GLIB)

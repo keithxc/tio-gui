@@ -26,7 +26,11 @@ static inline int tio_wrap_child_width(GtkWidget *child, int width)
 {
     int minimum, natural;
     gtk_widget_measure(child, GTK_ORIENTATION_HORIZONTAL, -1, &minimum, &natural, NULL, NULL);
-    return MAX(minimum, MIN(natural, width));
+    /* A nested wrap row or prose label can request more height at a narrow
+     * width. Atomic controls such as action buttons require their full width. */
+    if (gtk_widget_get_request_mode(child) == GTK_SIZE_REQUEST_HEIGHT_FOR_WIDTH)
+        return MAX(minimum, MIN(natural, width));
+    return natural;
 }
 
 static inline int tio_wrap_lines(GtkWidget *widget, int width, gboolean allocate)
@@ -84,7 +88,9 @@ static inline void tio_wrap_measure(GtkWidget *widget, GtkOrientation orientatio
         if (!gtk_widget_should_layout(child)) continue;
         int child_min, child_nat;
         gtk_widget_measure(child, GTK_ORIENTATION_HORIZONTAL, -1, &child_min, &child_nat, NULL, NULL);
-        min_width = MAX(min_width, child_min);
+        int full_min = gtk_widget_get_request_mode(child) == GTK_SIZE_REQUEST_HEIGHT_FOR_WIDTH
+            ? child_min : child_nat;
+        min_width = MAX(min_width, full_min);
         nat_width += (count++ ? spacing : 0) + child_nat;
     }
     if (orientation == GTK_ORIENTATION_HORIZONTAL) {
@@ -111,7 +117,8 @@ static inline void tio_wrap_measure(GtkWidget *widget, GtkOrientation orientatio
         for (GtkWidget *child = gtk_widget_get_first_child(widget); child; child = gtk_widget_get_next_sibling(child)) {
             if (!gtk_widget_should_layout(child)) continue;
             int child_min;
-            gtk_widget_measure(child, GTK_ORIENTATION_VERTICAL, -1, &child_min, NULL, NULL, NULL);
+            int child_width = tio_wrap_child_width(child, G_MAXINT);
+            gtk_widget_measure(child, GTK_ORIENTATION_VERTICAL, child_width, &child_min, NULL, NULL, NULL);
             min_height = MAX(min_height, child_min);
         }
         *minimum = min_height;
@@ -129,7 +136,7 @@ static inline void tio_wrap_allocate(GtkWidget *widget, int width, int height, i
 
 static inline void tio_ui_wrap(GtkWidget *row, int spacing)
 {
-    g_object_set_data(G_OBJECT(row), "tio-wrap-spacing", GINT_TO_POINTER(spacing));
+    g_object_set_data(G_OBJECT(row), "tio-wrap-spacing", GINT_TO_POINTER(MAX(0, spacing)));
     gtk_widget_set_layout_manager(row,
         gtk_custom_layout_new(tio_wrap_request_mode, tio_wrap_measure, tio_wrap_allocate));
 }
@@ -147,7 +154,11 @@ static inline void tio_ui_wrap_label(GtkLabel *label, int natural_chars)
     gtk_label_set_ellipsize(label, PANGO_ELLIPSIZE_NONE);
     gtk_label_set_wrap(label, TRUE);
     gtk_label_set_wrap_mode(label, PANGO_WRAP_WORD_CHAR);
-    gtk_label_set_max_width_chars(label, natural_chars);
+    /* width-chars is a minimum, and must not defeat character wrapping.
+     * max-width-chars only provides an optional natural-size hint. */
+    gtk_label_set_width_chars(label, -1);
+    gtk_label_set_max_width_chars(label, natural_chars > 0 ? natural_chars : -1);
+    gtk_label_set_single_line_mode(label, FALSE);
 }
 
 /* Keep a caption beside its control when the surrounding row wraps. */

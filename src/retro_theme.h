@@ -2,6 +2,7 @@
 #pragma once
 #include <gtk/gtk.h>
 #include <string.h>
+#include "ui_adaptive_metrics.h"
 
 /* Keep one palette per display, including when the native console and a tool
  * window install their style from separate translation units. */
@@ -157,7 +158,11 @@ static inline void tio_retro_settings_theme_notify(GObject *obj, GParamSpec *psp
 static inline void tio_retro_install_css(void)
 {
     GdkDisplay *display = gdk_display_get_default();
-    if (!display || g_object_get_data(G_OBJECT(display), "tio-widget-style")) return;
+    if (!display) return;
+    if (g_object_get_data(G_OBJECT(display), "tio-widget-style")) {
+        tio_ui_adaptive_metrics_install(display);
+        return;
+    }
     GtkSettings *settings = gtk_settings_get_default();
     if (settings) {
         g_signal_connect(settings, "notify::gtk-application-prefer-dark-theme",
@@ -166,8 +171,7 @@ static inline void tio_retro_install_css(void)
                          G_CALLBACK(tio_retro_settings_theme_notify), NULL);
     }
     tio_retro_refresh_palette();
-    /* No fixed or maximum text heights: retain natural Pango requisitions,
-     * including CJK ascenders/descenders, without changing workspace row order. */
+    /* Text dimensions come from the runtime Pango provider installed below. */
     static const char *const chunks[] = {
         /* Chassis and the existing unified notebook chrome. */
         "@define-color tio_hairline alpha(@tio_ink, 0.16);\n"
@@ -187,9 +191,9 @@ static inline void tio_retro_install_css(void)
         "  color: @tio_ink; border-bottom: 1px solid @tio_seam;\n"
         "  box-shadow: inset 0 1px @tio_glint, 0 1px @tio_glint;\n"
         "}\n"
-        "window.tio-unified notebook > header.top { min-height: 36px; padding: 0 8px; }\n"
+        "window.tio-unified notebook > header.top { padding: 0 8px; }\n"
         "window.tio-unified notebook > header.top tab {\n"
-        "  min-height: 26px; margin: 4px 2px; padding: 2px 5px 2px 11px;\n"
+        "  margin: 0 2px; padding: 0 5px 0 11px;\n"
         "  border: 1px solid transparent; border-radius: 6px;\n"
         "  background: alpha(@tio_seam, 0.26); color: @tio_muted;\n"
         "  box-shadow: inset 0 1px 2px @tio_well_shadow;\n"
@@ -203,13 +207,12 @@ static inline void tio_retro_install_css(void)
         "window notebook > stack { background: transparent; }\n",
         /* Keycaps have a one-pixel skirt; padding lets Pango measure CJK naturally. */
         "window button {\n"
-        "  min-height: 24px; min-width: 16px; padding: 3px 9px;\n"
+        "  min-width: 16px; padding: 0 9px;\n"
         "  border: 1px solid @tio_key_border; border-bottom-color: @tio_key_skirt; border-radius: 6px;\n"
         "  background: linear-gradient(to bottom, @tio_key_top, @tio_key_bottom);\n"
         "  color: @tio_ink; text-shadow: none;\n"
         "  box-shadow: inset 0 1px @tio_key_glint, inset 0 -1px alpha(@tio_key_skirt, 0.30), 0 1px 1px @tio_shadow;\n"
         "}\n"
-        "window button label, window checkbutton label { padding: 2px 0; }\n"
         "window button:hover:not(:disabled) {\n"
         "  background: linear-gradient(to bottom, @tio_key_hover_top, @tio_key_hover_bottom);\n"
         "}\n"
@@ -227,7 +230,7 @@ static inline void tio_retro_install_css(void)
         "  background: @tio_selected; box-shadow: inset 0 -2px @tio_accent;\n"
         "}\n"
         "window button.tio-macro-key, window button.tio-hex-latch {\n"
-        "  min-height: 23px; padding: 3px 8px; border-radius: 6px;\n"
+        "  padding: 0 8px; border-radius: 6px;\n"
         "  font-family: monospace; font-weight: 600;\n"
         "}\n"
         "window button.tio-hex-latch:checked:not(:disabled) {\n"
@@ -236,7 +239,7 @@ static inline void tio_retro_install_css(void)
         "  box-shadow: inset 0 1px @tio_key_glint, inset 0 -1px alpha(@tio_on_accent, 0.25);\n"
         "}\n"
         "window.tio-unified notebook > header.top button {\n"
-        "  min-width: 22px; min-height: 24px; padding: 3px 6px;\n"
+        "  min-width: 22px; padding: 0 6px;\n"
         "  background: transparent; border-color: transparent; box-shadow: none;\n"
         "}\n"
         "window.tio-unified notebook > header.top button:hover:not(:disabled) {\n"
@@ -247,12 +250,12 @@ static inline void tio_retro_install_css(void)
         "  background: @tio_key_active; border-color: @tio_key_border; box-shadow: inset 0 1px 2px @tio_well_shadow;\n"
         "}\n"
         "window.tio-unified notebook > header.top tab button {\n"
-        "  min-width: 18px; min-height: 18px; margin: 0; padding: 2px;\n"
+        "  min-width: 18px; margin: 0; padding: 0 2px;\n"
         "  color: @tio_muted; border-radius: 4px;\n"
         "}\n",
         /* Braun orange action caps use dark legends for contrast in both palettes. */
         "window button.connect-button, window button.tio-send-button, window button.tio-primary, window button.suggested-action {\n"
-        "  min-width: 52px; padding: 3px 13px; font-weight: 600;\n"
+        "  min-width: 52px; padding: 0 13px; font-weight: 600;\n"
         "  background: linear-gradient(to bottom, @tio_accent, @tio_accent_bottom);\n"
         "  color: @tio_on_accent; border-color: @tio_accent_border;\n"
         "  box-shadow: inset 0 1px rgba(255, 255, 255, 0.50), inset 0 -1px alpha(@tio_accent_border, 0.45), 0 1px 1px @tio_shadow;\n"
@@ -273,14 +276,14 @@ static inline void tio_retro_install_css(void)
         "window button.destructive-action:not(.connect-button):hover:not(:disabled) { background: alpha(@tio_error, 0.12); }\n",
         /* Recessed input wells and actual GTK button/check/switch CSS nodes. */
         "window entry, window spinbutton, window searchentry {\n"
-        "  min-height: 24px; padding: 3px 7px; border: 1px solid @tio_well_border; border-radius: 6px;\n"
+        "  padding: 0 7px; border: 1px solid @tio_well_border; border-radius: 6px;\n"
         "  background: @tio_well; color: @tio_ink; box-shadow: inset 0 1px 2px @tio_well_shadow;\n"
         "}\n"
         "window entry > text > placeholder, window searchentry > text > placeholder { color: @tio_muted; }\n"
         "window entry.error, window searchentry.error { border-color: @tio_error; }\n"
         "window spinbutton { padding: 0; }\n"
-        "window spinbutton > text { min-height: 24px; padding: 3px 6px; }\n"
-        "window spinbutton > button { min-height: 24px; min-width: 16px; padding: 3px 5px; border: none; background: transparent; box-shadow: none; }\n"
+        "window spinbutton > text { padding: 0 6px; }\n"
+        "window spinbutton > button { min-width: 16px; padding: 0 5px; border: none; background: transparent; box-shadow: none; }\n"
         "window spinbutton > button:hover:not(:disabled) { background: @tio_hover; }\n"
         "window spinbutton > button:active:not(:disabled) { background: @tio_tone; box-shadow: inset 0 1px 2px @tio_well_shadow; }\n"
         "window textview, window textview text { background-color: @tio_well; color: @tio_ink; }\n"
@@ -356,7 +359,7 @@ static inline void tio_retro_install_css(void)
         "  background: linear-gradient(to bottom, @tio_card, @tio_base); color: @tio_ink;\n"
         "  box-shadow: inset 0 1px @tio_glint, 0 4px 12px @tio_shadow;\n"
         "}\n"
-        "popover .menu-item { min-height: 24px; padding: 4px 10px; color: @tio_ink; }\n"
+        "popover .menu-item { padding: 0 10px; color: @tio_ink; }\n"
         "popover modelbutton, popover listview, popover listview row { background: transparent; color: @tio_ink; }\n"
         "popover modelbutton { padding: 4px 8px; }\n"
         "popover listview row { padding: 4px 6px; }\n"
@@ -398,4 +401,5 @@ static inline void tio_retro_install_css(void)
     gtk_style_context_add_provider_for_display(display, GTK_STYLE_PROVIDER(provider),
                                                GTK_STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
     g_object_set_data_full(G_OBJECT(display), "tio-widget-style", provider, g_object_unref);
+    tio_ui_adaptive_metrics_install(display);
 }
