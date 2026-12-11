@@ -1582,3 +1582,48 @@ msgstr "重连"
 
 msgid "Recording"
 msgstr "录制"
+
+msgid "Could not save sequences"
+msgstr "无法保存序列"
+
+msgid "Finishing log…"
+msgstr "正在完成日志写入…"
+
+msgid "Name"
+msgstr "名称"
+
+msgid "Paste"
+msgstr "粘贴"
+
+msgid "Paste multiple lines to the terminal?"
+msgstr "将多行内容粘贴到终端？"
+
+msgid "Sequence exceeds storage limits"
+msgstr "序列超出存储限制"
+
+msgid "Transfer delivery incomplete; pending bytes were aborted"
+msgstr "传输未完成；待发送的字节已取消"
+
+msgid "Finishing transfer…"
+msgstr "正在完成传输…"
+
+msgid "Operation failed"
+msgstr "操作失败"
+
+msgid "Unknown"
+msgstr "未知"
+
+msgid "No local echo"
+msgstr "无本地回显"
+
+msgid "Request is echoed"
+msgstr "请求会被回显"
+
+msgid "Matching write frames are evidence only; the device write is not confirmed."
+msgstr "匹配的帧可能是本地回显，无法确认设备是否已写入。"
+
+msgid "A validated matching response confirms the write when local echo is disabled."
+msgstr "禁用本地回显后，匹配且通过校验的响应可确认设备已写入。"
+
+msgid "The echoed request is discarded; a second validated response confirms the write."
+msgstr "程序会略过回显的请求，收到第二个通过校验的响应后确认写入。"

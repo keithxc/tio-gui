@@ -64,19 +64,37 @@ static inline gboolean tio_retro_detect_system_dark(void)
     return FALSE;
 }
 
+/* Display-owned state is shared by every translation unit that installs CSS.
+ * 0 follows GTK; 1/2 are explicit light/dark; 3/4 retain a native OS result. */
+static inline void tio_retro_refresh_palette(void)
+{
+    GdkDisplay *display = gdk_display_get_default();
+    if (!display) return;
+    int mode = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(display), "tio-theme-preference"));
+    tio_retro_apply_palette(mode ? mode == 2 || mode == 4 : tio_retro_detect_system_dark());
+}
+
 static inline void tio_retro_sync_palette(const char *theme_pref)
 {
-    gboolean dark = FALSE;
-    if (!g_strcmp0(theme_pref, "dark")) dark = TRUE;
-    else if (!g_strcmp0(theme_pref, "light")) dark = FALSE;
-    else dark = tio_retro_detect_system_dark();
-    tio_retro_apply_palette(dark);
+    GdkDisplay *display = gdk_display_get_default();
+    if (!display) return;
+    int mode = !g_strcmp0(theme_pref, "dark") ? 2 : !g_strcmp0(theme_pref, "light") ? 1 : 0;
+    g_object_set_data(G_OBJECT(display), "tio-theme-preference", GINT_TO_POINTER(mode));
+    tio_retro_refresh_palette();
+}
+
+static inline void tio_retro_sync_native_palette(gboolean dark)
+{
+    GdkDisplay *display = gdk_display_get_default();
+    if (!display) return;
+    g_object_set_data(G_OBJECT(display), "tio-theme-preference", GINT_TO_POINTER(dark ? 4 : 3));
+    tio_retro_refresh_palette();
 }
 
 static inline void tio_retro_settings_theme_notify(GObject *obj, GParamSpec *pspec, gpointer data)
 {
     (void)obj; (void)pspec; (void)data;
-    tio_retro_apply_palette(tio_retro_detect_system_dark());
+    tio_retro_refresh_palette();
 }
 static inline void tio_retro_install_css(void)
 {
@@ -86,8 +104,10 @@ static inline void tio_retro_install_css(void)
     if (settings) {
         g_signal_connect(settings, "notify::gtk-application-prefer-dark-theme",
                          G_CALLBACK(tio_retro_settings_theme_notify), NULL);
+        g_signal_connect(settings, "notify::gtk-theme-name",
+                         G_CALLBACK(tio_retro_settings_theme_notify), NULL);
     }
-    tio_retro_apply_palette(tio_retro_detect_system_dark());
+    tio_retro_refresh_palette();
     static const char *const chunks[] = {
         "@define-color tio_hairline alpha(@tio_ink, 0.13);\n"
         "@define-color tio_tone alpha(@tio_ink, 0.065);\n"

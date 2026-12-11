@@ -1384,3 +1384,248 @@ msgstr "検索上限に達しました。パターンを絞り込んでくださ
 
 msgid "Open recording / replay…"
 msgstr "記録を開く／再生…"
+
+msgid "Append log"
+msgstr "ログに追記"
+
+msgid "Auto reconnect"
+msgstr "自動再接続"
+
+msgid "Auto-connect"
+msgstr "自動接続"
+
+msgid "Break"
+msgstr "Break 信号"
+
+msgid "Browse…"
+msgstr "参照…"
+
+msgid "Byte delay (ms)"
+msgstr "バイト間隔 (ms)"
+
+msgid "Choose a log file first"
+msgstr "先にログファイルを選択してください"
+
+msgid "Choose an empty receive directory to protect existing files"
+msgstr "既存ファイルを保護するため空の受信フォルダーを選択してください"
+
+msgid "Command or HEX bytes"
+msgstr "コマンドまたは HEX バイト"
+
+msgid "Connection"
+msgstr "接続"
+
+msgid "Could not finish writing the log"
+msgstr "ログの書き込みを完了できません"
+
+#, c-format
+msgid "Could not save settings: %s"
+msgstr "設定を保存できません: %s"
+
+msgid "DTR high"
+msgstr "DTR High"
+
+msgid "DTR low"
+msgstr "DTR Low"
+
+msgid "DTR pulse"
+msgstr "DTR パルス"
+
+msgid "Defaults and output delays apply on the next connection. RS-485 automatic direction requires an adapter with hardware auto-direction on macOS."
+msgstr "既定値と出力遅延は次の接続から適用します。macOS で RS-485 の自動方向制御を使うには、ハードウェア自動方向制御に対応したアダプターが必要です。"
+
+msgid "Detected serial ports"
+msgstr "検出されたシリアルポート"
+
+msgid "Direct"
+msgstr "直接"
+
+msgid "Disconnect all serial sessions and quit?"
+msgstr "すべてのシリアルセッションを切断して終了しますか？"
+
+msgid "Disconnect and close"
+msgstr "切断して閉じる"
+
+msgid "Disconnect and close this session?"
+msgstr "切断してこのセッションを閉じますか？"
+
+msgid "Disconnect and quit"
+msgstr "切断して終了"
+
+msgid "Ending"
+msgstr "行末"
+
+msgid "Enter a baud rate between 1 and 12000000"
+msgstr "1 から 12000000 の範囲でボーレートを入力してください"
+
+msgid "Even"
+msgstr "偶数パリティ"
+
+msgid "Exclude devices (regex)"
+msgstr "除外するデバイス (正規表現)"
+
+msgid "Export portable configuration…"
+msgstr "ポータブル設定をエクスポート…"
+
+msgid "Flow"
+msgstr "フロー制御"
+
+msgid "Font size"
+msgstr "文字サイズ"
+
+msgid "HEX receive"
+msgstr "受信を HEX 表示"
+
+msgid "HEX send"
+msgstr "HEX 送信"
+
+msgid "Language changes take effect after restarting."
+msgstr "言語の変更は再起動後に反映されます。"
+
+msgid "Line control"
+msgstr "制御線"
+
+msgid "Log received bytes"
+msgstr "受信バイトを記録"
+
+msgid "Log write failed; session stopped. Check free space and permissions."
+msgstr "ログの書き込みに失敗したためセッションを停止しました。空き容量とアクセス権を確認してください。"
+
+msgid "New device"
+msgstr "新しいデバイス"
+
+msgid "Odd"
+msgstr "奇数パリティ"
+
+msgid "Open in new tab"
+msgstr "新しいタブで開く"
+
+msgid "Profile not found; enter its saved name"
+msgstr "プロファイルが見つかりません。保存時の名前を入力してください"
+
+msgid "Profile saved"
+msgstr "プロファイルを保存しました"
+
+msgid "Protocol"
+msgstr "プロトコル"
+
+msgid "Quick sends and profiles"
+msgstr "クイック送信とプロファイル"
+
+msgid "RTS high"
+msgstr "RTS High"
+
+msgid "RTS low"
+msgstr "RTS Low"
+
+msgid "RTS pulse"
+msgstr "RTS パルス"
+
+#, c-format
+msgid "RX %s bytes   TX %s bytes"
+msgstr "RX %s バイト   TX %s バイト"
+
+msgid "RX 0 bytes   TX 0 bytes"
+msgstr "RX 0 バイト   TX 0 バイト"
+
+msgid "Receive into folder…"
+msgstr "フォルダーに受信…"
+
+msgid "Receive log"
+msgstr "受信ログ"
+
+msgid "Receive log (raw bytes, append)"
+msgstr "受信ログ (生バイト、追記)"
+
+msgid "Reconnect"
+msgstr "再接続"
+
+msgid "Reconnect and device selection"
+msgstr "再接続とデバイス選択"
+
+msgid "Recording"
+msgstr "記録"
+
+msgid "Restore tabs on startup"
+msgstr "起動時にタブを復元"
+
+msgid "Retry the same port once per second; pending sends are discarded after disconnect"
+msgstr "同じポートへの接続を毎秒再試行します。切断後は保留中の送信を破棄します"
+
+msgid "Search"
+msgstr "検索"
+
+msgid "Serial"
+msgstr "シリアル"
+
+msgid "Serial line defaults"
+msgstr "シリアル制御線の既定値"
+
+msgid "Serial lines"
+msgstr "シリアル制御線"
+
+msgid "Session defaults"
+msgstr "セッションの既定値"
+
+msgid "Strip ANSI escapes in log"
+msgstr "ログから ANSI エスケープシーケンスを除去"
+
+msgid "This port is already open in another tab"
+msgstr "このポートは別のタブで開いています"
+
+msgid "Time"
+msgstr "時刻"
+
+msgid "Time since previous line"
+msgstr "前の行からの経過時間"
+
+msgid "Time since start"
+msgstr "開始からの経過時間"
+
+msgid "USB adapters with a unique serial number reconnect by identity. Others retry the same path. New/latest selects a device when Connect is pressed."
+msgstr "固有のシリアル番号を持つ USB アダプターは識別情報で再接続します。それ以外は同じパスで再試行します。新規・最新の設定では「接続」を押したときにデバイスを選択します。"
+
+msgid "Could not save sequences"
+msgstr "シーケンスを保存できません"
+
+msgid "Finishing log…"
+msgstr "ログの書き込みを完了中…"
+
+msgid "Name"
+msgstr "名前"
+
+msgid "Paste"
+msgstr "貼り付け"
+
+msgid "Paste multiple lines to the terminal?"
+msgstr "複数行を端末に貼り付けますか？"
+
+msgid "Sequence exceeds storage limits"
+msgstr "シーケンスが保存上限を超えています"
+
+msgid "Transfer delivery incomplete; pending bytes were aborted"
+msgstr "転送が完了していません。保留中のバイト送信を中止しました"
+
+msgid "Finishing transfer…"
+msgstr "転送を完了しています…"
+
+msgid "Operation failed"
+msgstr "操作に失敗しました"
+
+msgid "Unknown"
+msgstr "不明"
+
+msgid "No local echo"
+msgstr "ローカルエコーなし"
+
+msgid "Request is echoed"
+msgstr "要求がエコーバックされる"
+
+msgid "Matching write frames are evidence only; the device write is not confirmed."
+msgstr "一致するフレームはローカルエコーの可能性があり、機器への書き込みは未確認です。"
+
+msgid "A validated matching response confirms the write when local echo is disabled."
+msgstr "ローカルエコーが無効なら、一致する応答の検証に成功すると書き込みが確認されます。"
+
+msgid "The echoed request is discarded; a second validated response confirms the write."
+msgstr "要求のエコーを読み飛ばし、次の応答を検証して書き込みを確認します。"

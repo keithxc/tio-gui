@@ -27,6 +27,7 @@
 #include "highlighter.h"
 
 #include <glib/gi18n.h>
+#include "ui_language.h"
 #include "workspace_ui.h"
 
 #define TIO_GUI_HISTORY_MENU_LIMIT 25

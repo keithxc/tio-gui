@@ -11,8 +11,7 @@
 #ifdef TIO_NATIVE_I18N
 #include "native_i18n.h"
 #else
-#include <libintl.h>
-#define _(s) gettext(s)
+#include "ui_language.h"
 #endif
 typedef struct {
     GtkWidget *window, *run;

@@ -1387,3 +1387,248 @@ msgstr "Suchgrenze erreicht; Muster eingrenzen"
 
 msgid "Open recording / replay…"
 msgstr "Aufzeichnung öffnen / wiedergeben…"
+
+msgid "Append log"
+msgstr "Log anhängen"
+
+msgid "Auto reconnect"
+msgstr "Automatisch neu verbinden"
+
+msgid "Auto-connect"
+msgstr "Automatisch verbinden"
+
+msgid "Break"
+msgstr "Break-Signal"
+
+msgid "Browse…"
+msgstr "Durchsuchen…"
+
+msgid "Byte delay (ms)"
+msgstr "Byte-Verzögerung (ms)"
+
+msgid "Choose a log file first"
+msgstr "Zuerst eine Logdatei auswählen"
+
+msgid "Choose an empty receive directory to protect existing files"
+msgstr "Zum Schutz vorhandener Dateien einen leeren Empfangsordner auswählen"
+
+msgid "Command or HEX bytes"
+msgstr "Befehl oder HEX-Bytes"
+
+msgid "Connection"
+msgstr "Verbindung"
+
+msgid "Could not finish writing the log"
+msgstr "Schreiben der Logdatei konnte nicht abgeschlossen werden"
+
+#, c-format
+msgid "Could not save settings: %s"
+msgstr "Einstellungen konnten nicht gespeichert werden: %s"
+
+msgid "DTR high"
+msgstr "DTR High"
+
+msgid "DTR low"
+msgstr "DTR Low"
+
+msgid "DTR pulse"
+msgstr "DTR-Impuls"
+
+msgid "Defaults and output delays apply on the next connection. RS-485 automatic direction requires an adapter with hardware auto-direction on macOS."
+msgstr "Standardwerte und Ausgabeverzögerungen gelten ab der nächsten Verbindung. Die automatische RS-485-Richtungssteuerung unter macOS erfordert einen Adapter mit entsprechender Hardwareunterstützung."
+
+msgid "Detected serial ports"
+msgstr "Erkannte serielle Schnittstellen"
+
+msgid "Direct"
+msgstr "Direkt"
+
+msgid "Disconnect all serial sessions and quit?"
+msgstr "Alle seriellen Sitzungen trennen und beenden?"
+
+msgid "Disconnect and close"
+msgstr "Trennen und schließen"
+
+msgid "Disconnect and close this session?"
+msgstr "Diese Sitzung trennen und schließen?"
+
+msgid "Disconnect and quit"
+msgstr "Trennen und beenden"
+
+msgid "Ending"
+msgstr "Zeilenende"
+
+msgid "Enter a baud rate between 1 and 12000000"
+msgstr "Eine Baudrate zwischen 1 und 12000000 eingeben"
+
+msgid "Even"
+msgstr "Gerade"
+
+msgid "Exclude devices (regex)"
+msgstr "Geräte ausschließen (Regex)"
+
+msgid "Export portable configuration…"
+msgstr "Portable Konfiguration exportieren…"
+
+msgid "Flow"
+msgstr "Flusssteuerung"
+
+msgid "Font size"
+msgstr "Schriftgröße"
+
+msgid "HEX receive"
+msgstr "Empfang als HEX"
+
+msgid "HEX send"
+msgstr "Als HEX senden"
+
+msgid "Language changes take effect after restarting."
+msgstr "Sprachänderungen werden nach einem Neustart wirksam."
+
+msgid "Line control"
+msgstr "Leitungssteuerung"
+
+msgid "Log received bytes"
+msgstr "Empfangene Bytes protokollieren"
+
+msgid "Log write failed; session stopped. Check free space and permissions."
+msgstr "Schreiben der Logdatei fehlgeschlagen; Sitzung gestoppt. Freien Speicherplatz und Berechtigungen prüfen."
+
+msgid "New device"
+msgstr "Neues Gerät"
+
+msgid "Odd"
+msgstr "Ungerade"
+
+msgid "Open in new tab"
+msgstr "In neuem Tab öffnen"
+
+msgid "Profile not found; enter its saved name"
+msgstr "Profil nicht gefunden; gespeicherten Namen eingeben"
+
+msgid "Profile saved"
+msgstr "Profil gespeichert"
+
+msgid "Protocol"
+msgstr "Protokoll"
+
+msgid "Quick sends and profiles"
+msgstr "Schnellsenden und Profile"
+
+msgid "RTS high"
+msgstr "RTS High"
+
+msgid "RTS low"
+msgstr "RTS Low"
+
+msgid "RTS pulse"
+msgstr "RTS-Impuls"
+
+#, c-format
+msgid "RX %s bytes   TX %s bytes"
+msgstr "RX %s Bytes   TX %s Bytes"
+
+msgid "RX 0 bytes   TX 0 bytes"
+msgstr "RX 0 Bytes   TX 0 Bytes"
+
+msgid "Receive into folder…"
+msgstr "In Ordner empfangen…"
+
+msgid "Receive log"
+msgstr "Empfangslog"
+
+msgid "Receive log (raw bytes, append)"
+msgstr "Empfangslog (Rohbytes, anhängen)"
+
+msgid "Reconnect"
+msgstr "Neu verbinden"
+
+msgid "Reconnect and device selection"
+msgstr "Neuverbindung und Geräteauswahl"
+
+msgid "Recording"
+msgstr "Aufzeichnung"
+
+msgid "Restore tabs on startup"
+msgstr "Tabs beim Start wiederherstellen"
+
+msgid "Retry the same port once per second; pending sends are discarded after disconnect"
+msgstr "Verbindung zum selben Port jede Sekunde erneut versuchen; ausstehende Sendungen werden nach dem Trennen verworfen"
+
+msgid "Search"
+msgstr "Suchen"
+
+msgid "Serial"
+msgstr "Seriell"
+
+msgid "Serial line defaults"
+msgstr "Standardwerte der seriellen Steuerleitungen"
+
+msgid "Serial lines"
+msgstr "Serielle Steuerleitungen"
+
+msgid "Session defaults"
+msgstr "Sitzungsstandardwerte"
+
+msgid "Strip ANSI escapes in log"
+msgstr "ANSI-Escapesequenzen aus dem Log entfernen"
+
+msgid "This port is already open in another tab"
+msgstr "Dieser Port ist bereits in einem anderen Tab geöffnet"
+
+msgid "Time"
+msgstr "Zeit"
+
+msgid "Time since previous line"
+msgstr "Zeit seit vorheriger Zeile"
+
+msgid "Time since start"
+msgstr "Zeit seit dem Start"
+
+msgid "USB adapters with a unique serial number reconnect by identity. Others retry the same path. New/latest selects a device when Connect is pressed."
+msgstr "USB-Adapter mit eindeutiger Seriennummer werden anhand ihrer Identität erneut verbunden. Andere versuchen denselben Pfad erneut. Neu/Neueste wählt beim Drücken von „Verbinden“ ein Gerät aus."
+
+msgid "Could not save sequences"
+msgstr "Sequenzen konnten nicht gespeichert werden"
+
+msgid "Finishing log…"
+msgstr "Log wird fertig geschrieben…"
+
+msgid "Name"
+msgstr "Name"
+
+msgid "Paste"
+msgstr "Einfügen"
+
+msgid "Paste multiple lines to the terminal?"
+msgstr "Mehrere Zeilen in das Terminal einfügen?"
+
+msgid "Sequence exceeds storage limits"
+msgstr "Sequenz überschreitet die Speichergrenzen"
+
+msgid "Transfer delivery incomplete; pending bytes were aborted"
+msgstr "Übertragung unvollständig; ausstehende Bytes wurden verworfen"
+
+msgid "Finishing transfer…"
+msgstr "Übertragung wird abgeschlossen…"
+
+msgid "Operation failed"
+msgstr "Vorgang fehlgeschlagen"
+
+msgid "Unknown"
+msgstr "Unbekannt"
+
+msgid "No local echo"
+msgstr "Kein lokales Echo"
+
+msgid "Request is echoed"
+msgstr "Anfrage wird lokal zurückgesendet"
+
+msgid "Matching write frames are evidence only; the device write is not confirmed."
+msgstr "Ein passender Frame kann das lokale Echo sein. Der Schreibvorgang ist unbestätigt."
+
+msgid "A validated matching response confirms the write when local echo is disabled."
+msgstr "Bei deaktiviertem lokalem Echo bestätigt eine geprüfte, passende Antwort den Schreibvorgang."
+
+msgid "The echoed request is discarded; a second validated response confirms the write."
+msgstr "Das Echo der Anfrage wird verworfen. Eine zweite geprüfte Antwort bestätigt den Schreibvorgang."

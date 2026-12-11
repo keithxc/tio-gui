@@ -189,7 +189,7 @@ void refresh_devices(TioTab *tab)
     g_object_unref(model);
 
     if (devices->len > 0) {
-        const char *format = ngettext("Found %u serial device",
+        const char *format = ui_ntranslate("Found %u serial device",
                                      "Found %u serial devices",
                                      devices->len);
         g_autofree gchar *message = g_strdup_printf(format, detected);

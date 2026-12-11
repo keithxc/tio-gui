@@ -53,15 +53,6 @@ void on_export_settings_clicked(GtkButton *button, gpointer user_data)
 static void apply_imported_settings(TioTab *tab)
 {
     tio_highlighter_rules(tab->highlighter, tab->app->settings.highlight_rules, NULL);
-    apply_theme(tab->app->settings.theme);
-    apply_console_fonts(tab->app);
-    gtk_drop_down_set_selected(tab->app->theme_dropdown,
-                               value_index(theme_values, tab->app->settings.theme, 0));
-    gtk_drop_down_set_selected(tab->app->language_dropdown,
-                               value_index(language_values, tab->app->settings.language, 0));
-    gtk_check_button_set_active(tab->app->show_all_ttys_check, tab->app->settings.show_all_ttys);
-    gtk_check_button_set_active(tab->app->restore_tabs_check, tab->app->settings.restore_tabs);
-    gtk_spin_button_set_value(tab->app->log_warning_spin, tab->app->settings.log_warning_mb);
     /* An imported file replaces the defaults; the open session adopts them. */
     tio_session_config_copy(&tab->config, &tab->app->settings.defaults);
     apply_session_config(tab, &tab->config);
@@ -69,10 +60,6 @@ static void apply_imported_settings(TioTab *tab)
     refresh_profile_ui(tab);
     refresh_history_ui(tab);
     refresh_devices(tab);
-    g_unsetenv("TIO_GUI_LANGUAGE");
-    if (apply_language(tab->app->settings.language)) {
-        retranslate_ui(tab);
-    }
 }
 
 static void on_import_finished(GObject *source, GAsyncResult *result, gpointer user_data)
@@ -128,6 +115,21 @@ static void on_import_finished(GObject *source, GAsyncResult *result, gpointer u
         if (other->sequence_window) gtk_window_destroy(GTK_WINDOW(other->sequence_window));
         apply_imported_settings(other);
     }
+    /* Set window-level controls once, after every session has adopted the
+       import. Suppress preference callbacks while restoring the saved rows. */
+    gboolean retranslating = app->retranslating;
+    app->retranslating = TRUE;
+    apply_theme(app->settings.theme);
+    apply_console_fonts(app);
+    gtk_drop_down_set_selected(app->theme_dropdown,
+                              value_index(theme_values, app->settings.theme, 0));
+    gtk_drop_down_set_selected(app->language_dropdown,
+                              value_index(language_values, app->settings.language, 0));
+    gtk_check_button_set_active(app->show_all_ttys_check, app->settings.show_all_ttys);
+    gtk_check_button_set_active(app->restore_tabs_check, app->settings.restore_tabs);
+    gtk_spin_button_set_value(app->log_warning_spin, app->settings.log_warning_mb);
+    if (apply_language(app->settings.language)) retranslate_ui(tab);
+    app->retranslating = retranslating;
     set_status(tab, _("Settings imported"));
 }
 

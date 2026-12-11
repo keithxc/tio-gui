@@ -33,6 +33,16 @@ if(WIN32 OR APPLE)
   set(TIO_GUI_SERIAL_DEFAULT ON)
 endif()
 option(TIO_GUI_SERIAL_ONLY "Build the standalone native serial console" ${TIO_GUI_SERIAL_DEFAULT})
+include(CTest)
+if(BUILD_TESTING AND NOT WIN32)
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  add_test(NAME appimage-offset COMMAND ${Python3_EXECUTABLE} -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_appimage_extract.py")
+  if(DEFINED ENV{MYGIT_TESTS_DIR} AND NOT "$ENV{MYGIT_TESTS_DIR}" STREQUAL "")
+    set(package_fixture_args --scratch "$ENV{MYGIT_TESTS_DIR}/packaging-regressions")
+  endif()
+  add_test(NAME packaging-safety COMMAND ${Python3_EXECUTABLE} -B
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/packaging_security_test.py" ${package_fixture_args})
+endif()
 if(TIO_GUI_SERIAL_ONLY)
   include(cmake/SerialOnly.cmake)
   return()
@@ -42,13 +52,15 @@ include(GNUInstallDirs)
 find_package(PkgConfig REQUIRED)
 find_package(Gettext REQUIRED)
 pkg_check_modules(GTK4 REQUIRED IMPORTED_TARGET gtk4>=4.12)
-pkg_check_modules(GIO_UNIX REQUIRED IMPORTED_TARGET gio-unix-2.0)
 pkg_check_modules(VTE REQUIRED IMPORTED_TARGET vte-2.91-gtk4>=0.74)
 # VteRegex compile flags are PCRE2 compile flags; take them from the header
 # rather than hard-coding the numeric values.
 pkg_check_modules(PCRE2 REQUIRED IMPORTED_TARGET libpcre2-8)
+pkg_check_modules(GIO_UNIX REQUIRED IMPORTED_TARGET gio-unix-2.0)
 pkg_check_modules(SOUP REQUIRED IMPORTED_TARGET libsoup-3.0>=3.0)
 pkg_check_modules(JSON_GLIB REQUIRED IMPORTED_TARGET json-glib-1.0>=1.6)
+
+include(cmake/Catalogs.cmake)
 
 set(TIO_GUI_DESKTOP_SOURCES
   src/desktop_about.c
@@ -93,10 +105,12 @@ add_library(tio-gui-desktop STATIC
   src/modbus.c
   src/modbus_ui.c
 )
-target_include_directories(tio-gui-desktop PUBLIC src)
+add_dependencies(tio-gui-desktop native-catalog)
+target_include_directories(tio-gui-desktop PUBLIC src PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 target_link_libraries(tio-gui-desktop PUBLIC
-  PkgConfig::GIO_UNIX
   m
+  tio-ui-language
+  PkgConfig::GIO_UNIX
   PkgConfig::GTK4
   PkgConfig::VTE
   PkgConfig::PCRE2
@@ -118,7 +132,6 @@ target_compile_options(tio-gui PRIVATE
   $<$<C_COMPILER_ID:GNU,Clang>:-Wall -Wextra -Wpedantic -Wconversion>
 )
 
-include(CTest)
 if(BUILD_TESTING)
   add_executable(settings-store-test tests/settings_store_test.c ${TIO_SETTINGS_SOURCES})
   target_include_directories(settings-store-test PRIVATE src)
@@ -133,10 +146,10 @@ if(BUILD_TESTING)
   add_test(NAME modbus COMMAND modbus-test)
   add_executable(modbus-ui-test tests/modbus_ui_test.c src/modbus.c src/payload.c)
   target_include_directories(modbus-ui-test PRIVATE src)
-  target_link_libraries(modbus-ui-test PRIVATE PkgConfig::GTK4)
+  target_link_libraries(modbus-ui-test PRIVATE tio-ui-language PkgConfig::GTK4)
   add_executable(plugin-ui-test tests/plugin_ui_test.c src/plugin.c)
   target_include_directories(plugin-ui-test PRIVATE src)
-  target_link_libraries(plugin-ui-test PRIVATE PkgConfig::GTK4)
+  target_link_libraries(plugin-ui-test PRIVATE tio-ui-language PkgConfig::GTK4)
   add_executable(plugin-test tests/plugin_test.c src/plugin.c)
   target_include_directories(plugin-test PRIVATE src)
   target_link_libraries(plugin-test PRIVATE PkgConfig::GTK4)
@@ -149,7 +162,7 @@ if(BUILD_TESTING)
   add_test(NAME capture COMMAND capture-test)
   add_executable(analyzer-test tests/analyzer_test.c src/log_model.c src/capture.c src/capture_retention.c src/plugin.c src/plugin_ui.c)
   target_include_directories(analyzer-test PRIVATE src)
-  target_link_libraries(analyzer-test PRIVATE PkgConfig::GIO_UNIX PkgConfig::GTK4 PkgConfig::PCRE2 PkgConfig::JSON_GLIB)
+  target_link_libraries(analyzer-test PRIVATE tio-ui-language PkgConfig::GIO_UNIX PkgConfig::GTK4 PkgConfig::PCRE2 PkgConfig::JSON_GLIB)
   add_executable(log-model-test tests/log_model_test.c src/log_model.c)
   target_include_directories(log-model-test PRIVATE src)
   target_link_libraries(log-model-test PRIVATE PkgConfig::GTK4 PkgConfig::PCRE2 PkgConfig::JSON_GLIB)
@@ -214,48 +227,3 @@ foreach(TIO_GUI_ICON_SIZE 16 32 48 64 128 256 512)
       ${CMAKE_INSTALL_DATADIR}/icons/hicolor/${TIO_GUI_ICON_SIZE}x${TIO_GUI_ICON_SIZE}/apps
   )
 endforeach()
-
-set(TIO_GUI_TRANSLATIONS zh_CN zh_TW ja de)
-set(TIO_GUI_MO_FILES)
-foreach(TIO_GUI_LANGUAGE IN LISTS TIO_GUI_TRANSLATIONS)
-  set(TIO_GUI_MO
-      "${CMAKE_CURRENT_BINARY_DIR}/locale/${TIO_GUI_LANGUAGE}/LC_MESSAGES/tio-gui.mo")
-  add_custom_command(
-    OUTPUT "${TIO_GUI_MO}"
-    COMMAND ${CMAKE_COMMAND} -E make_directory
-            "${CMAKE_CURRENT_BINARY_DIR}/locale/${TIO_GUI_LANGUAGE}/LC_MESSAGES"
-    COMMAND ${GETTEXT_MSGFMT_EXECUTABLE}
-            --check --output-file=${TIO_GUI_MO}
-            "${CMAKE_CURRENT_SOURCE_DIR}/po/${TIO_GUI_LANGUAGE}.po"
-    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/po/${TIO_GUI_LANGUAGE}.po"
-    VERBATIM
-  )
-  list(APPEND TIO_GUI_MO_FILES "${TIO_GUI_MO}")
-  install(FILES "${TIO_GUI_MO}"
-          DESTINATION "${CMAKE_INSTALL_LOCALEDIR}/${TIO_GUI_LANGUAGE}/LC_MESSAGES")
-endforeach()
-add_custom_target(translations ALL DEPENDS ${TIO_GUI_MO_FILES})
-
-# Not part of ALL: run `cmake --build build --target update-pot` after adding or
-# changing translatable strings, then merge po/tio-gui.pot into each catalogue.
-find_program(TIO_GUI_XGETTEXT xgettext)
-if(TIO_GUI_XGETTEXT)
-  add_custom_target(update-pot
-    COMMAND ${TIO_GUI_XGETTEXT}
-            --from-code=UTF-8 --language=C --keyword=_ --keyword=ngettext:1,2
-            --package-name=tio-gui --package-version=${PROJECT_VERSION}
-            --copyright-holder="tio-gui contributors"
-            --msgid-bugs-address=https://github.com/keithxc/tio-gui/issues
-            --no-location
-            -o "${CMAKE_CURRENT_SOURCE_DIR}/po/tio-gui.pot"
-            src/main.c ${TIO_GUI_DESKTOP_SOURCES} ${TIO_SETTINGS_SOURCES}
-            src/serial_main.c src/native_console_app.c src/native_console_settings.c
-            src/native_console_quick.c src/native_console_controls.c src/native_console_session.c
-            src/native_console_workspace.c src/native_console_dialogs.c
-            src/console_search.h src/workspace_ui.h src/sequence_ui.h
-            src/analyzer.c src/plugin_ui.c src/modbus_ui.c
-    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
-    COMMENT "Regenerating po/tio-gui.pot"
-    VERBATIM
-  )
-endif()

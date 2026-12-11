@@ -4,19 +4,7 @@
 
 gboolean apply_language(const char *language)
 {
-    g_unsetenv("LANGUAGE");
-    if (g_strcmp0(language, "system") == 0) {
-        return setlocale(LC_MESSAGES, "") != NULL;
-    }
-
-    /* GNU gettext uses LANGUAGE for catalogue selection, but ignores it in
-       the C locale. Toggling through C also invalidates its public locale
-       state so an already-open window can be translated again safely. */
-    if (setlocale(LC_MESSAGES, "C") == NULL) {
-        return FALSE;
-    }
-    g_setenv("LANGUAGE", language, TRUE);
-    return setlocale(LC_MESSAGES, "en_US.UTF-8") != NULL;
+    return ui_language_select(language);
 }
 
 /* Replacing one row of a GtkStringList makes GtkDropDown drop its selection,
@@ -30,15 +18,21 @@ static void replace_dropdown_row(GtkDropDown *dropdown, guint position, const ch
     }
 
     guint selected = gtk_drop_down_get_selected(dropdown);
+    guint notify = g_signal_lookup("notify", G_OBJECT_TYPE(dropdown));
+    GQuark detail = g_quark_from_static_string("selected");
+    /* Model replacement is not a user selection: callbacks can overwrite a
+       custom filename or move focus while GTK temporarily clears the row. */
+    g_signal_handlers_block_matched(dropdown, G_SIGNAL_MATCH_ID | G_SIGNAL_MATCH_DETAIL,
+                                   notify, detail, NULL, NULL, NULL);
     const char *rows[] = {text, NULL};
     gtk_string_list_splice(GTK_STRING_LIST(model), position, 1, rows);
     gtk_drop_down_set_selected(dropdown, selected);
+    g_signal_handlers_unblock_matched(dropdown, G_SIGNAL_MATCH_ID | G_SIGNAL_MATCH_DETAIL,
+                                     notify, detail, NULL, NULL, NULL);
 }
 
-void retranslate_ui(TioTab *tab)
+static void retranslate_tab(TioTab *tab)
 {
-    /* Re-splicing translated dropdown rows re-emits notify::selected. */
-    tab->app->retranslating = TRUE;
     gtk_label_set_text(tab->device_label, _("Device"));
     gtk_widget_set_tooltip_text(GTK_WIDGET(tab->app->settings_button), _("Application settings"));
     gtk_label_set_text(tab->app->settings_title_label, _("Settings"));
@@ -152,7 +146,21 @@ void retranslate_ui(TioTab *tab)
     refresh_history_ui(tab);
     update_session_label(tab);
     update_settings_previews(tab);
-    tab->app->retranslating = FALSE;
+}
+
+void retranslate_ui(TioTab *tab)
+{
+    TioApp *app = tab->app;
+    gboolean retranslating = app->retranslating;
+    app->retranslating = TRUE;
+    for (guint i = 0; i < app->tabs->len; ++i) {
+        TioTab *other = g_ptr_array_index(app->tabs, i);
+        if (other != app->active) retranslate_tab(other);
+    }
+    /* Shared controls must finish in the visible session's state. No notebook
+       selection or tab creation is needed to update an inactive session. */
+    if (app->active) retranslate_tab(app->active);
+    app->retranslating = retranslating;
 }
 
 void on_language_changed(GtkDropDown *dropdown, GParamSpec *pspec, gpointer user_data)
@@ -174,7 +182,6 @@ void on_language_changed(GtkDropDown *dropdown, GParamSpec *pspec, gpointer user
         return;
     }
 
-    g_unsetenv("TIO_GUI_LANGUAGE");
     if (!apply_language(language_values[selected])) {
         g_warning("Locale is unavailable for language: %s", language_values[selected]);
         return;
@@ -188,6 +195,7 @@ void apply_theme(const char *theme)
     if (settings == NULL) {
         return;
     }
+    tio_retro_sync_palette(theme);
     if (g_strcmp0(theme, "system") == 0) {
         gtk_settings_reset_property(settings, "gtk-application-prefer-dark-theme");
     } else {

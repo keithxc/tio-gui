@@ -6,22 +6,13 @@
 #elif defined(G_OS_WIN32)
 #include <windows.h>
 #endif
-#include "native_catalog.h"
+#include "native_i18n.h"
 
-static gboolean native_chinese = TRUE;
 gchar *windows_console_native_font_path;
 
 const char *windows_console_native_translate(const char *id)
 {
-    if (!native_chinese) return id;
-    gsize low = 0, high = G_N_ELEMENTS(native_catalog);
-    while (low < high) {
-        gsize mid = low + (high - low) / 2;
-        int order = strcmp(id, native_catalog[mid].id);
-        if (!order) return native_catalog[mid].value;
-        if (order < 0) high = mid; else low = mid + 1;
-    }
-    return id;
+    return native_translate(id);
 }
 void windows_console_bundled_runtime(void)
 {
@@ -103,7 +94,7 @@ gboolean windows_console_save(App *app, GError **error)
 }
 void windows_console_native_language(const char *language)
 {
-    native_chinese = g_strcmp0(language, "en") != 0;
+    native_set_language(native_language_normalize(language));
 }
 void windows_console_native_theme(App *app)
 {
@@ -114,15 +105,18 @@ void windows_console_native_theme(App *app)
         if (RegGetValueW(HKEY_CURRENT_USER,
                 L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
                 L"AppsUseLightTheme", RRF_RT_REG_DWORD, NULL, &light, &size) == ERROR_SUCCESS) {
+            tio_retro_sync_native_palette(light == 0);
             gboolean current = FALSE;
             g_object_get(settings, "gtk-application-prefer-dark-theme", &current, NULL);
             if (current != (light == 0)) g_object_set(settings, "gtk-application-prefer-dark-theme", light == 0, NULL);
             tio_retro_apply_palette(light == 0); return;
         }
 #endif
+        tio_retro_sync_palette("system");
         gtk_settings_reset_property(settings, "gtk-application-prefer-dark-theme"); tio_retro_sync_palette("system");
     } else {
         gboolean dark = !g_strcmp0(app->settings.theme, "dark");
+        tio_retro_sync_palette(app->settings.theme);
         g_object_set(settings, "gtk-application-prefer-dark-theme", dark, NULL); tio_retro_apply_palette(dark);
     }
 }
@@ -134,71 +128,33 @@ gboolean windows_console_poll_system_theme(gpointer data)
     return G_SOURCE_CONTINUE;
 }
 #endif
-static const char *translated_label(const char *value)
-{
-    if (!value) return NULL;
-    for (guint i = 0; i < G_N_ELEMENTS(native_catalog); i++)
-        if (!g_strcmp0(value, native_catalog[i].id) || !g_strcmp0(value, native_catalog[i].value))
-            return windows_console_native_translate(native_catalog[i].id);
-    return value;
-}
-static void translate_widgets(GtkWidget *widget)
-{
-    if (g_object_get_data(G_OBJECT(widget), "user-content")) return;
-    const char *tooltip = gtk_widget_get_tooltip_text(widget);
-    if (tooltip) { g_autofree gchar *copy = g_strdup(translated_label(tooltip)); gtk_widget_set_tooltip_text(widget, copy); }
-    if (GTK_IS_DROP_DOWN(widget)) {
-        GListModel *model = gtk_drop_down_get_model(GTK_DROP_DOWN(widget));
-        if (GTK_IS_STRING_LIST(model)) {
-            guint selected = choice(GTK_DROP_DOWN(widget));
-            guint count = g_list_model_get_n_items(model); gchar **items = g_new0(gchar *, count + 1);
-            for (guint i = 0; i < count; i++) items[i] = g_strdup(translated_label(gtk_string_list_get_string(GTK_STRING_LIST(model), i)));
-            GtkStringList *replacement = gtk_string_list_new((const char *const *)items);
-            gtk_drop_down_set_model(GTK_DROP_DOWN(widget), G_LIST_MODEL(replacement));
-            gtk_drop_down_set_selected(GTK_DROP_DOWN(widget), selected); g_object_unref(replacement); g_strfreev(items);
-        }
-        return;
-    }
-    if (GTK_IS_ENTRY(widget)) {
-        const char *placeholder = gtk_entry_get_placeholder_text(GTK_ENTRY(widget));
-        if (placeholder) { g_autofree gchar *copy = g_strdup(translated_label(placeholder)); gtk_entry_set_placeholder_text(GTK_ENTRY(widget), copy); }
-        return;
-    }
-    if (GTK_IS_SEARCH_ENTRY(widget)) {
-        gtk_search_entry_set_placeholder_text(GTK_SEARCH_ENTRY(widget), _("Search terminal…")); return;
-    }
-    if (GTK_IS_LABEL(widget)) {
-        g_autofree gchar *copy = g_strdup(translated_label(gtk_label_get_text(GTK_LABEL(widget))));
-        gtk_label_set_text(GTK_LABEL(widget), copy); return;
-    }
-    if (GTK_IS_BUTTON(widget) && gtk_button_get_label(GTK_BUTTON(widget))) {
-        g_autofree gchar *copy = g_strdup(translated_label(gtk_button_get_label(GTK_BUTTON(widget))));
-        gtk_button_set_label(GTK_BUTTON(widget), copy); return;
-    }
-    if (GTK_IS_CHECK_BUTTON(widget)) {
-        g_autofree gchar *copy = g_strdup(translated_label(gtk_check_button_get_label(GTK_CHECK_BUTTON(widget))));
-        gtk_check_button_set_label(GTK_CHECK_BUTTON(widget), copy); return;
-    }
-    for (GtkWidget *child = gtk_widget_get_first_child(widget); child; child = gtk_widget_get_next_sibling(child)) translate_widgets(child);
-}
+#include "native_widget_i18n.h"
+
 static void preferences_changed(GtkDropDown *dropdown, GParamSpec *pspec, gpointer data)
 {
     (void)pspec; App *app = data;
     if (app->translating) return;
     const char *themes[] = {"system", "light", "dark"};
-    const char *languages[] = {"zh_CN", "en"};
     guint selected = choice(dropdown);
     if (dropdown == app->theme && selected < G_N_ELEMENTS(themes)) {
         replace(&app->settings.theme, themes[selected]); windows_console_native_theme(app);
-    } else if (dropdown == app->language && selected < G_N_ELEMENTS(languages)) {
-        if (!g_strcmp0(app->settings.language, languages[selected])) return;
-        replace(&app->settings.language, languages[selected]); windows_console_native_language(app->settings.language);
+    } else if (dropdown == app->language && native_language_id(selected) != NULL) {
+        if (!g_strcmp0(app->settings.language, native_language_id(selected))) return;
+        replace(&app->settings.language, native_language_id(selected)); windows_console_native_language(app->settings.language);
         app->translating = TRUE;
-        translate_widgets(GTK_WIDGET(app->window));
+        native_translate_widgets(GTK_WIDGET(app->window));
         for (guint i = 0; i < app->tabs->len; i++) {
             Tab *tab = g_ptr_array_index(app->tabs, i);
-            translate_widgets(GTK_WIDGET(tab->quick_window));
+            native_translate_widgets(GTK_WIDGET(tab->quick_window));
             gtk_window_set_title(tab->quick_window, _("Customize quick buttons"));
+        }
+        GListModel *windows = gtk_window_get_toplevels();
+        for (guint i = 0; i < g_list_model_get_n_items(windows); i++) {
+            g_autoptr(GtkWindow) window = g_list_model_get_item(windows, i);
+            if (gtk_window_get_transient_for(window) == app->window) {
+                native_translate_widgets(GTK_WIDGET(window));
+                gtk_window_set_title(window, translated_label(GTK_WIDGET(window), "i18n-title", gtk_window_get_title(window)));
+            }
         }
         app->translating = FALSE;
     }
@@ -210,8 +166,7 @@ static void preferences_changed(GtkDropDown *dropdown, GParamSpec *pspec, gpoint
 }
 GtkWidget *windows_console_preferences(App *app)
 {
-    const char *languages[] = {"简体中文", "English", NULL};
-    TioAppearanceUi ui = tio_appearance_ui_new(languages, !g_strcmp0(app->settings.language, "en"),
+    TioAppearanceUi ui = tio_appearance_ui_new(native_language_names(), native_language_index(app->settings.language),
         !g_strcmp0(app->settings.theme, "dark") ? 2 : !g_strcmp0(app->settings.theme, "light") ? 1 : 0);
     app->theme = ui.theme; app->language = ui.language;
     g_object_set_data(G_OBJECT(app->language), "user-content", GINT_TO_POINTER(1));

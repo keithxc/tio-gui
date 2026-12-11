@@ -1477,3 +1477,162 @@ msgstr ""
 
 msgid "Loading BlueZ…"
 msgstr ""
+
+msgid "Append log"
+msgstr ""
+
+msgid "Auto-connect"
+msgstr ""
+
+msgid "Byte delay (ms)"
+msgstr ""
+
+msgid "Choose an empty receive directory to protect existing files"
+msgstr ""
+
+msgid "Command or HEX bytes"
+msgstr ""
+
+msgid "Connection"
+msgstr ""
+
+msgid "Could not save sequences"
+msgstr ""
+
+msgid "DTR pulse"
+msgstr ""
+
+msgid "Defaults and output delays apply on the next connection. RS-485 automatic direction requires an adapter with hardware auto-direction on macOS."
+msgstr ""
+
+msgid "Detected serial ports"
+msgstr ""
+
+msgid "Direct"
+msgstr ""
+
+msgid "Ending"
+msgstr ""
+
+msgid "Exclude devices (regex)"
+msgstr ""
+
+msgid "Export portable configuration…"
+msgstr ""
+
+msgid "Finishing log…"
+msgstr ""
+
+msgid "Font size"
+msgstr ""
+
+msgid "HEX receive"
+msgstr ""
+
+msgid "Language changes take effect after restarting."
+msgstr ""
+
+msgid "Line control"
+msgstr ""
+
+msgid "Log received bytes"
+msgstr ""
+
+msgid "Name"
+msgstr ""
+
+msgid "New device"
+msgstr ""
+
+msgid "Open recording / replay…"
+msgstr ""
+
+msgid "Paste"
+msgstr ""
+
+msgid "Paste multiple lines to the terminal?"
+msgstr ""
+
+msgid "Protocol"
+msgstr ""
+
+msgid "Quick sends and profiles"
+msgstr ""
+
+msgid "RTS pulse"
+msgstr ""
+
+msgid "RX 0 bytes   TX 0 bytes"
+msgstr ""
+
+msgid "Receive into folder…"
+msgstr ""
+
+msgid "Receive log"
+msgstr ""
+
+msgid "Reconnect"
+msgstr ""
+
+msgid "Reconnect and device selection"
+msgstr ""
+
+msgid "Recording"
+msgstr ""
+
+msgid "Restore tabs on startup"
+msgstr ""
+
+msgid "Search"
+msgstr ""
+
+msgid "Sequence exceeds storage limits"
+msgstr ""
+
+msgid "Serial line defaults"
+msgstr ""
+
+msgid "Session defaults"
+msgstr ""
+
+msgid "Strip ANSI escapes in log"
+msgstr ""
+
+msgid "Time"
+msgstr ""
+
+msgid "Time since previous line"
+msgstr ""
+
+msgid "Time since start"
+msgstr ""
+
+msgid "Transfer delivery incomplete; pending bytes were aborted"
+msgstr ""
+
+msgid "USB adapters with a unique serial number reconnect by identity. Others retry the same path. New/latest selects a device when Connect is pressed."
+msgstr ""
+
+msgid "Finishing transfer…"
+msgstr ""
+
+msgid "Operation failed"
+msgstr ""
+
+msgid "Unknown"
+msgstr ""
+
+msgid "No local echo"
+msgstr ""
+
+msgid "Request is echoed"
+msgstr ""
+
+msgid "Matching write frames are evidence only; the device write is not confirmed."
+msgstr ""
+
+msgid "A validated matching response confirms the write when local echo is disabled."
+msgstr ""
+
+msgid "The echoed request is discarded; a second validated response confirms the write."
+msgstr ""

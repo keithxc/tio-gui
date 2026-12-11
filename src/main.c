@@ -24,14 +24,12 @@ int main(int argc, char **argv)
                                ? TIO_GUI_BUILD_LOCALE_DIR
                                : TIO_GUI_LOCALE_DIR;
     }
-    bindtextdomain("tio-gui", locale_directory);
-    bind_textdomain_codeset("tio-gui", "UTF-8");
-    textdomain("tio-gui");
+    ui_language_init(locale_directory);
     if (!apply_language(startup_language)) {
         g_warning("Locale is unavailable for language: %s", startup_language);
     }
-    /* GTK otherwise calls setlocale(LC_ALL, "") during initialization and
-       discards our explicit LC_MESSAGES selection (notably under LC_ALL=C). */
+    /* Initialize libc once, before GTK or workers. Runtime language changes
+       select immutable application catalogs and never change this locale. */
     gtk_disable_setlocale();
 
     GApplicationFlags application_flags = G_APPLICATION_HANDLES_COMMAND_LINE;

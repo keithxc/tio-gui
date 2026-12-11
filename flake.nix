@@ -54,6 +54,7 @@
             gettext
             ninja
             pkg-config
+            python3
             wrapGAppsHook4
           ];
 

@@ -2,6 +2,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "windows_console_private.h"
 #include "windows_console_runtime.h"
+#include "native_i18n.h"
 #include "windows_console_session.h"
 #include "windows_console_input.h"
 #include "windows_console_tabs.h"
@@ -100,7 +101,7 @@ int main(int argc, char **argv)
             g_printerr("Settings: %s\n", error->message);
     }
     /* Earlier native builds saved an unused system language preference. */
-    if (g_strcmp0(app.settings.language, "en")) replace(&app.settings.language, "zh_CN");
+    replace(&app.settings.language, native_language_normalize(app.settings.language));
     windows_console_native_language(app.settings.language);
     app.application = gtk_application_new("io.github.keithxc.tio_gui.serial", G_APPLICATION_NON_UNIQUE);
     g_signal_connect(app.application, "activate", G_CALLBACK(activate), &app);
