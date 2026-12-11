@@ -93,7 +93,8 @@ static void tio_audit_add_offender(TioUiAudit *audit, const char *kind, const ch
 
 static gboolean tio_audit_widget_is_data(GtkWidget *widget)
 {
-    for (GtkWidget *p = widget; p; p = gtk_widget_get_parent(p)) {
+    GtkNative *surface = gtk_widget_get_native(widget);
+    for (GtkWidget *p = widget; p && gtk_widget_get_native(p) == surface; p = gtk_widget_get_parent(p)) {
         if (GTK_IS_TEXT_VIEW(p)) return TRUE;
         /* VTE is optional for the native harness. Identify its actual runtime
          * ancestry rather than adding a VTE build dependency to this utility. */
@@ -164,18 +165,20 @@ static void tio_audit_widgets(TioUiAudit *audit, GtkWidget *widget, const char *
     /* GtkViewport/ScrolledWindow clip data by design. Record the viewport
      * relationship; partial UI rows remain visible in the topology/report. */
     GtkWidget *control = NULL;
-    for (GtkWidget *p = widget; p; p = gtk_widget_get_parent(p)) {
+    GtkNative *surface = gtk_widget_get_native(audit->target);
+    for (GtkWidget *p = widget; p && gtk_widget_get_native(p) == surface; p = gtk_widget_get_parent(p)) {
         if (GTK_IS_BUTTON(p) || GTK_IS_CHECK_BUTTON(p)) control = p;
-        if ((GTK_IS_SCROLLED_WINDOW(p) || GTK_IS_VIEWPORT(p)) && owner->has_bounds) {
+        if ((GTK_IS_SCROLLED_WINDOW(p) || GTK_IS_VIEWPORT(p)) && owner->has_bounds && gtk_widget_get_mapped(p)) {
             graphene_rect_t viewport;
+            if (!gtk_widget_compute_bounds(p, audit->target, &viewport) ||
+                viewport.size.width <= 0 || viewport.size.height <= 0) continue;
             if (GTK_IS_SCROLLED_WINDOW(p)) {
                 GtkPolicyType horizontal, vertical;
                 gtk_scrolled_window_get_policy(GTK_SCROLLED_WINDOW(p), &horizontal, &vertical);
                 owner->horizontal_policy = horizontal; owner->vertical_policy = vertical;
             }
-            if (gtk_widget_compute_bounds(p, audit->target, &viewport) &&
-                !tio_audit_contains(&viewport, &owner->bounds)) owner->partial_viewport = TRUE;
-            if (control && gtk_widget_compute_bounds(p, audit->target, &viewport)) {
+            if (!tio_audit_contains(&viewport, &owner->bounds)) owner->partial_viewport = TRUE;
+            if (control) {
                 graphene_rect_t control_bounds;
                 if (gtk_widget_compute_bounds(control, audit->target, &control_bounds) &&
                     (control_bounds.size.height > viewport.size.height + .5f ||

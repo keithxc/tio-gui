@@ -138,5 +138,41 @@ int main(int argc, char **argv)
         if (oversized) g_assert_cmpuint(result, >, 0); else g_assert_cmpuint(result, ==, 0);
         gtk_window_destroy(GTK_WINDOW(window));
     }
+    /* A popup's anchor can live in a much smaller scrolled surface. Those
+     * ancestors do not clip the separate popup native; its OWN viewport does. */
+    for (guint internal_clip = 0; internal_clip < 2; ++internal_clip) {
+        GtkWidget *anchor_scroll = gtk_scrolled_window_new();
+        gtk_widget_set_size_request(anchor_scroll, 48, 48);
+        gtk_widget_set_halign(anchor_scroll, GTK_ALIGN_START);
+        GtkWidget *anchor_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+        gtk_box_append(GTK_BOX(anchor_box), anchor_scroll);
+        menu = gtk_menu_button_new(); gtk_menu_button_set_label(GTK_MENU_BUTTON(menu), "Anchor");
+        popover = gtk_popover_new();
+        GtkWidget *popup_rows = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
+        if (internal_clip) {
+            GtkWidget *popup_scroll = gtk_scrolled_window_new();
+            gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(popup_scroll), 64);
+            gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(popup_scroll), 64);
+            gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(popup_scroll), TRUE);
+            GtkWidget *button = gtk_button_new_with_label("Oversized popup control\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15");
+            gtk_widget_set_size_request(button, 240, -1); gtk_box_append(GTK_BOX(popup_rows), button);
+            gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(popup_scroll), popup_rows);
+            gtk_popover_set_child(GTK_POPOVER(popover), popup_scroll);
+        } else {
+            const char *captions[] = {"Save", "Update", "Duplicate", "Delete"};
+            for (guint i = 0; i < G_N_ELEMENTS(captions); ++i) {
+                GtkWidget *button = gtk_button_new_with_label(captions[i]);
+                gtk_widget_set_size_request(button, 240, -1); gtk_box_append(GTK_BOX(popup_rows), button);
+            }
+            gtk_popover_set_child(GTK_POPOVER(popover), popup_rows);
+        }
+        gtk_menu_button_set_popover(GTK_MENU_BUTTON(menu), popover);
+        gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(anchor_scroll), menu);
+        window = window_for(anchor_box); gtk_menu_button_popup(GTK_MENU_BUTTON(menu)); settle(popover);
+        guint result = tio_ui_audit_capture(popover, directory, internal_clip
+            ? "negative-popup-own-viewport" : "positive-popup-scrolled-anchor");
+        if (internal_clip) g_assert_cmpuint(result, >, 0); else g_assert_cmpuint(result, ==, 0);
+        gtk_window_destroy(GTK_WINDOW(window));
+    }
     return 0;
 }
