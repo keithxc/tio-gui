@@ -80,6 +80,7 @@ jobs:
           name: macos-test-diagnostics
           path: |
             ${{ env.MYGIT_WORK_DIR }}/native.noindex/cmake/Testing/Temporary/LastTest.log
+            ${{ env.MYGIT_WORK_DIR }}/native.noindex/cmake/Testing/Temporary/ui-adaptive-matrix.log
             ${{ env.MYGIT_LOGS_DIR }}/cairo-functional-last-test.log
             ${{ env.MYGIT_LOGS_DIR }}/opengl-diagnostics.log
           if-no-files-found: warn

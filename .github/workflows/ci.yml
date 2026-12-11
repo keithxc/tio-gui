@@ -16,8 +16,10 @@ permissions:
 
 jobs:
   linux:
+    name: Linux CTest and ui-adaptive-matrix
     uses: ./.github/workflows/linux.yml
   macos:
+    name: macOS CTest and ui-adaptive-matrix
     uses: ./.github/workflows/macos.yml
     with:
       diagnose_default_renderer: ${{ inputs.diagnose_default_renderer || false }}

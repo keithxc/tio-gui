@@ -92,7 +92,7 @@ optional() {
     else run "$optional_label" "$@" || :; fi
 }
 ctest_suite() {
-    suite_label=$1; suite_build=$2; suite_native=$3; exclude='^$'
+    suite_label=$1; suite_build=$2; suite_native=$3; exclude='^ui-adaptive-matrix$'
     if [ "$suite_native" -eq 1 ]; then
         if ! have_tools rz sz; then
             skip "$suite_label/native-transfer (missing optional dependencies: $absent)"
@@ -107,8 +107,18 @@ ctest_suite() {
         fi
     fi
     if [ "$gui_ready" -eq 1 ]; then
+        run "$suite_label/ui-adaptive-matrix" gui_command ctest --test-dir "$suite_build" \
+            --output-on-failure --no-tests=error -R '^ui-adaptive-matrix$' || :
+        # The remaining CTest suite replaces LastTest.log. Preserve every
+        # measured allocation and ratio for the CI diagnostic artifact.
+        matrix_log="$suite_build/Testing/Temporary/LastTest.log"
+        if [ -f "$matrix_log" ]; then
+            cp "$matrix_log" "$suite_build/Testing/Temporary/ui-adaptive-matrix.log" || return 1
+        fi
         run "$suite_label" gui_command ctest --test-dir "$suite_build" --output-on-failure --no-tests=error -E "$exclude" || :
     else
+        printf 'FAIL: %s/ui-adaptive-matrix (%s)\n' "$suite_label" "$gui_reason" >&2
+        failed=$((failed + 1))
         if [ "$system" = Darwin ]; then
             skip "$suite_label/serial-ui, native-tools-ui, native-terminal ($gui_reason)"
             exclude="$exclude|^(serial-ui|native-tools-ui|native-terminal)$"

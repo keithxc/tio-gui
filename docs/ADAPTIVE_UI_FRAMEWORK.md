@@ -62,7 +62,7 @@ Run the production gate against a configured native or VTE build with a display 
 ctest --test-dir "$build" --output-on-failure -R '^ui-adaptive-matrix$'
 ```
 
-The matrix draws its locales from the PO catalogs plus English. Each backend exercises a serial session over an owned PTY in light and dark themes at 10, 13, 17 and 22 points. Widths are 680, 960 and 1280 logical pixels at a height of 760. `ui-text-audit` contains negative controls for clipped glyphs and actual Pango ellipsization. `ui-adaptive-components` exercises the reusable widgets themselves. Add each new dialog or disclosure to the corresponding backend fixture so its open state is represented.
+The matrix draws its locales from the PO catalogs plus English. Each backend exercises a serial session over an owned PTY in light and dark themes at 10, 13, 17 and 22 points. Each width (680, 960 and 1280 logical pixels) is checked at both 720 and 760 pixels tall with optional panels collapsed. At 760 it also inspects the highlighted terminal, popovers and dialogs. `ui-text-audit` contains negative controls for clipped glyphs and actual Pango ellipsization. `ui-adaptive-components` exercises the reusable widgets themselves. Add each new dialog or disclosure to the corresponding backend fixture so its open state is represented.
 
 For one diagnostic cell, use the same isolated test runner as CTest. The proof command additionally records 2× renderings at 13 and 20 points.
 

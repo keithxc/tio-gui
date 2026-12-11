@@ -5,10 +5,27 @@ endif()
 if(TIO_GUI_SERIAL_ONLY)
   set(workspace_test_library native-console)
   set(workspace_backend_tests composer_native)
+  set(adaptive_fixture native)
 else()
   set(workspace_test_library tio-gui-desktop)
   set(workspace_backend_tests instrument_desktop)
+  set(adaptive_fixture desktop)
 endif()
+file(GLOB adaptive_catalogs CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/po/*.po")
+set(adaptive_locales en)
+foreach(catalog IN LISTS adaptive_catalogs)
+  get_filename_component(locale "${catalog}" NAME_WE)
+  list(APPEND adaptive_locales "${locale}")
+endforeach()
+list(REMOVE_DUPLICATES adaptive_locales)
+add_executable(ui-adaptive-matrix-test tests/ui_adaptive_matrix_test.c
+  tests/ui_adaptive_${adaptive_fixture}.c)
+target_link_libraries(ui-adaptive-matrix-test PRIVATE ${workspace_test_library})
+add_test(NAME ui-adaptive-matrix COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui_adaptive_runner.py
+  $<TARGET_FILE:ui-adaptive-matrix-test> ${adaptive_locales})
+set_tests_properties(ui-adaptive-matrix PROPERTIES TIMEOUT 900
+  ENVIRONMENT "GSK_RENDERER=cairo;GTK_A11Y=none;GSETTINGS_BACKEND=memory")
 foreach(component groups groups_gtk composer composer_ui sequence_runner
                   display_frames display_ui instrument_lines instrument_mouse ${workspace_backend_tests})
   string(REPLACE "_" "-" test_name "serial-${component}")

@@ -47,7 +47,7 @@ jobs:
             build-essential cmake ninja-build pkg-config gettext \
             libgtk-4-dev libvte-2.91-gtk4-dev libpcre2-dev libvterm-dev \
             libsoup-3.0-dev libjson-glib-dev \
-            appstream desktop-file-utils dbus-x11 xvfb xauth python3 \
+            appstream desktop-file-utils dbus-x11 xvfb xauth python3 fonts-noto-cjk \
             xdotool lrzsz bash lua5.4 bubblewrap openssl meson liblua5.4-dev libyaml-dev
           # QuickJS is optional: acceptance reports a reasoned SKIP when qjs
           # is unavailable, and fails if an installed runtime actually fails.
@@ -104,5 +104,7 @@ jobs:
           path: |
             ${{ env.MYGIT_WORK_DIR }}/linux-vte/Testing/Temporary/LastTest.log
             ${{ env.MYGIT_WORK_DIR }}/linux-native/Testing/Temporary/LastTest.log
+            ${{ env.MYGIT_WORK_DIR }}/linux-vte/Testing/Temporary/ui-adaptive-matrix.log
+            ${{ env.MYGIT_WORK_DIR }}/linux-native/Testing/Temporary/ui-adaptive-matrix.log
           if-no-files-found: warn
           retention-days: 14

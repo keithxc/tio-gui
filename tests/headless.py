@@ -10,7 +10,7 @@ import subprocess
 import sys
 
 server = subprocess.Popen(
-    ["Xvfb", "-displayfd", "1", "-screen", "0", "1280x900x24", "-nolisten", "tcp"],
+    ["Xvfb", "-displayfd", "1", "-screen", "0", "1600x1000x24", "-nolisten", "tcp"],
     stdout=subprocess.PIPE, text=True,
 )
 try:

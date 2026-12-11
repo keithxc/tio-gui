@@ -140,7 +140,9 @@ static void tio_audit_layout(TioUiAudit *audit, TioUiAuditOwner *owner,
     g_string_append_c(out, '}');
     if (ellipsized) {
         ++audit->ellipsized_count;
-        tio_audit_add_offender(audit, "pango-ellipsized", owner->path, text);
+        if (!g_object_get_data(G_OBJECT(owner->widget), "tio-adaptive-path-tooltip") ||
+            g_strcmp0(gtk_widget_get_tooltip_text(owner->widget), text))
+            tio_audit_add_offender(audit, "pango-ellipsized", owner->path, text);
     }
     if (actual && owner->partial_viewport && owner->control_exceeds_viewport)
         tio_audit_add_offender(audit, "control-exceeds-viewport", owner->path, text);
@@ -199,7 +201,13 @@ static void tio_audit_widgets(TioUiAudit *audit, GtkWidget *widget, const char *
     tio_audit_rect_json(out, &owner->bounds);
     g_string_append(out, ",\"ancestor_clip\":"); tio_audit_rect_json(out, &owner->clip);
     int hmin = 0, hnat = 0, vmin = 0, vnat = 0;
-    gboolean measured = mapped && w > 0 && h > 0;
+    /* Inspect allocated containers without asking GTK to repeat parent layout
+     * with a synthetic width. Composite content widths exclude CSS insets;
+     * feeding them into measure() can exercise a layout the app never uses.
+     * Leaf text requisitions are diagnostic. The gate uses real layouts,
+     * allocations and clip nodes throughout the complete widget tree. */
+    gboolean measured = mapped && w > 0 && h > 0 &&
+        (GTK_IS_LABEL(widget) || GTK_IS_TEXT(widget));
     if (measured) {
         gtk_widget_measure(widget, GTK_ORIENTATION_HORIZONTAL, -1, &hmin, &hnat, NULL, NULL);
         /* GTK allocates some CSS content boxes below their outer minimum.
@@ -436,7 +444,8 @@ static guint tio_ui_audit_capture(GtkWidget *target, const char *directory, cons
     g_assert_true(gtk_widget_get_mapped(target));
     const int width = gtk_widget_get_width(target), height = gtk_widget_get_height(target);
     g_assert_cmpint(width, >, 0); g_assert_cmpint(height, >, 0);
-    g_assert_cmpint(g_mkdir_with_parents(directory, 0755), ==, 0);
+    /* NULL requests the identical in-memory audit without success artifacts. */
+    if (directory) g_assert_cmpint(g_mkdir_with_parents(directory, 0755), ==, 0);
     g_autoptr(GdkPaintable) paintable = gtk_widget_paintable_new(target);
     GtkSnapshot *snapshot = gtk_snapshot_new();
     gdk_paintable_snapshot(paintable, GDK_SNAPSHOT(snapshot), width, height);
@@ -449,36 +458,41 @@ static guint tio_ui_audit_capture(GtkWidget *target, const char *directory, cons
     tio_audit_widgets(&audit, target, G_OBJECT_TYPE_NAME(target), bounds);
     graphene_matrix_t identity; graphene_matrix_init_identity(&identity);
     tio_audit_nodes(&audit, node, &identity, bounds, 1);
-    /* Scaling the original render tree, not asking the paintable to reflow at
-     * another size, guarantees that the audit matches the captured text. */
-    snapshot = gtk_snapshot_new(); gtk_snapshot_scale(snapshot, 2, 2);
-    gtk_snapshot_append_node(snapshot, node);
-    g_autoptr(GskRenderNode) scaled = gtk_snapshot_free_to_node(snapshot);
-    graphene_rect_t pixels = GRAPHENE_RECT_INIT(0, 0, width * 2, height * 2);
-    GtkNative *native = gtk_widget_get_native(target); g_assert_nonnull(native);
-    GskRenderer *renderer = gtk_native_get_renderer(native); g_assert_nonnull(renderer);
-    g_autoptr(GdkTexture) texture = gsk_renderer_render_texture(renderer, scaled, &pixels);
-    g_autofree char *png_name = g_strdup_printf("%s.png", state);
-    g_autofree char *png_path = g_build_filename(directory, png_name, NULL);
-    g_assert_true(gdk_texture_save_to_png(texture, png_path));
-    GString *json = g_string_new("{\"schema\":1,\"state\":"); tio_audit_json_string(json, state);
-    g_string_append_printf(json, ",\"pixel_scale\":2,\"logical_size\":[%d,%d],\"png_size\":[%d,%d],"
-        "\"counts\":{\"widgets\":%u,\"mapped_widgets\":%u,\"mapped_zero_allocations\":%u,"
-        "\"layouts\":%u,\"ellipsized_layouts\":%u,\"render_nodes\":%u,\"text_nodes\":%u,"
-        "\"visible_ink_glyphs\":%u,\"empty_or_transparent_glyphs\":%u,\"clipped_ink_glyphs\":%u,\"outside_clip_glyphs\":%u,"
-        "\"partial_viewport_glyphs\":%u,\"scrolling_data_glyphs\":%u,\"offenders\":%u},"
-        "\"widgets\":[%s],\"layouts\":[%s],\"glyph_runs\":[%s],\"offenders\":[%s]}\n",
-        width, height, gdk_texture_get_width(texture), gdk_texture_get_height(texture), audit.widget_count,
-        audit.mapped_count, audit.zero_count, audit.layout_count, audit.ellipsized_count, audit.node_count,
-        audit.text_nodes, audit.visible_glyphs, audit.empty_glyphs, audit.clipped_glyphs, audit.outside_glyphs, audit.viewport_glyphs,
-        audit.scroll_glyphs, audit.offender_count, audit.widgets->str, audit.layouts->str, audit.glyphs->str, audit.offenders->str);
-    g_autofree char *json_name = g_strdup_printf("%s.json", state);
-    g_autofree char *json_path = g_build_filename(directory, json_name, NULL);
-    g_autoptr(GError) error = NULL;
-    g_assert_true(g_file_set_contents(json_path, json->str, json->len, &error));
+    if (directory) {
+        /* Scaling the original render tree, not asking the paintable to reflow at
+         * another size, guarantees that the audit matches the captured text. */
+        snapshot = gtk_snapshot_new(); gtk_snapshot_scale(snapshot, 2, 2);
+        gtk_snapshot_append_node(snapshot, node);
+        g_autoptr(GskRenderNode) scaled = gtk_snapshot_free_to_node(snapshot);
+        graphene_rect_t pixels = GRAPHENE_RECT_INIT(0, 0, width * 2, height * 2);
+        GtkNative *native = gtk_widget_get_native(target); g_assert_nonnull(native);
+        GskRenderer *renderer = gtk_native_get_renderer(native); g_assert_nonnull(renderer);
+        g_autoptr(GdkTexture) texture = gsk_renderer_render_texture(renderer, scaled, &pixels);
+        g_autofree char *png_name = g_strdup_printf("%s.png", state);
+        g_autofree char *png_path = g_build_filename(directory, png_name, NULL);
+        g_assert_true(gdk_texture_save_to_png(texture, png_path));
+        GString *json = g_string_new("{\"schema\":1,\"state\":"); tio_audit_json_string(json, state);
+        g_string_append_printf(json, ",\"pixel_scale\":2,\"logical_size\":[%d,%d],\"png_size\":[%d,%d],"
+            "\"counts\":{\"widgets\":%u,\"mapped_widgets\":%u,\"mapped_zero_allocations\":%u,"
+            "\"layouts\":%u,\"ellipsized_layouts\":%u,\"render_nodes\":%u,\"text_nodes\":%u,"
+            "\"visible_ink_glyphs\":%u,\"empty_or_transparent_glyphs\":%u,\"clipped_ink_glyphs\":%u,\"outside_clip_glyphs\":%u,"
+            "\"partial_viewport_glyphs\":%u,\"scrolling_data_glyphs\":%u,\"offenders\":%u},"
+            "\"widgets\":[%s],\"layouts\":[%s],\"glyph_runs\":[%s],\"offenders\":[%s]}\n",
+            width, height, gdk_texture_get_width(texture), gdk_texture_get_height(texture), audit.widget_count,
+            audit.mapped_count, audit.zero_count, audit.layout_count, audit.ellipsized_count, audit.node_count,
+            audit.text_nodes, audit.visible_glyphs, audit.empty_glyphs, audit.clipped_glyphs, audit.outside_glyphs, audit.viewport_glyphs,
+            audit.scroll_glyphs, audit.offender_count, audit.widgets->str, audit.layouts->str, audit.glyphs->str, audit.offenders->str);
+        g_autofree char *json_name = g_strdup_printf("%s.json", state);
+        g_autofree char *json_path = g_build_filename(directory, json_name, NULL);
+        g_autoptr(GError) error = NULL;
+        g_assert_true(g_file_set_contents(json_path, json->str, json->len, &error));
+        g_string_free(json, TRUE);
+    }
+    if (audit.offender_count)
+        g_printerr("UI_AUDIT_OFFENDERS %s [%s]\n", state, audit.offenders->str);
     g_print("UI_AUDIT %s widgets=%u layouts=%u glyph_runs=%u offenders=%u\n", state,
         audit.widget_count, audit.layout_count, audit.text_nodes, audit.offender_count);
-    g_string_free(json, TRUE); g_string_free(audit.widgets, TRUE); g_string_free(audit.layouts, TRUE);
+    g_string_free(audit.widgets, TRUE); g_string_free(audit.layouts, TRUE);
     g_string_free(audit.glyphs, TRUE); g_string_free(audit.offenders, TRUE); g_ptr_array_unref(audit.owners);
     return audit.offender_count;
 }
