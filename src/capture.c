@@ -1,22 +1,36 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+#define _POSIX_C_SOURCE 200809L
 #include "capture.h"
+#include "capture_retention.h"
 #include <json-glib/json-glib.h>
 #include <glib/gstdio.h>
 #include <math.h>
 #include <string.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#ifdef G_OS_WIN32
+#include <io.h>
+#else
+#include <unistd.h>
+#include <gio/gunixoutputstream.h>
+#endif
+#define FORMAT_LINE_LIMIT 100000
+#define FORMAT_EVENT_LIMIT 1000000
 #define QUEUE_LIMIT (8 * 1024 * 1024)
 #define REPLAY_LIMIT (128 * 1024 * 1024)
 
-typedef struct { gchar *path; guint64 size; } Part;
+typedef struct { gchar *path; guint64 size; guint records; } Part;
 struct _TioCapture {
     guint refs;
     gchar *base, *header, *error;
     GOutputStream *output;
+    TioCaptureRetention *retention;
     GQueue pending, parts;
     guint64 queued, part_bytes, disk_limit, total_bytes;
     guint part_seconds, keep_files, serial;
     gint64 opened, last_stamp;
-    gboolean busy, stopped;
+    gboolean busy, stopped, stream_failed, retention_failed;
 };
 static void part_free(gpointer data) { Part *part = data; g_free(part->path); g_free(part); }
 TioCapture *tio_capture_ref(TioCapture *capture) { ++capture->refs; return capture; }
@@ -24,6 +38,7 @@ void tio_capture_unref(TioCapture *capture)
 {
     if (!capture || --capture->refs) return;
     g_clear_object(&capture->output);
+    tio_capture_retention_free(capture->retention);
     g_queue_clear_full(&capture->pending, (GDestroyNotify)g_bytes_unref);
     g_queue_clear_full(&capture->parts, part_free);
     g_free(capture->base); g_free(capture->header); g_free(capture->error); g_free(capture);
@@ -35,14 +50,21 @@ static void fail(TioCapture *capture, const char *message)
 }
 static gboolean open_part(TioCapture *capture, GError **error)
 {
-    g_autofree gchar *path = capture->serial == 0 ? g_strdup(capture->base)
-        : g_strdup_printf("%s.part%04u", capture->base, capture->serial);
-    g_autoptr(GFile) file = g_file_new_for_path(path);
-    GFileOutputStream *output = g_file_create(file, G_FILE_CREATE_PRIVATE, NULL, error);
-    if (!output) return FALSE;
-    capture->output = G_OUTPUT_STREAM(output);
+    g_autofree gchar *path = NULL;
+    int fd;
+    if (!tio_capture_retention_create(capture->retention, capture->serial, &fd, &path, error))
+        return FALSE;
+#ifndef G_OS_WIN32
+    capture->output = g_unix_output_stream_new(fd, TRUE);
+#else
+    _close(fd);
+    g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED, "Safe capture output unavailable");
+    return FALSE;
+#endif
     Part *part = g_new0(Part, 1);
     part->path = g_strdup(path);
+    /* Retention owns historical identities; the writer needs only this part. */
+    g_queue_clear_full(&capture->parts, part_free);
     g_queue_push_tail(&capture->parts, part);
     capture->opened = g_get_monotonic_time();
     ++capture->serial;
@@ -63,14 +85,16 @@ static void written(GObject *source, GAsyncResult *result, gpointer data)
     Part *part = g_queue_peek_tail(&capture->parts);
     part->size += count; capture->total_bytes += count;
     capture->busy = FALSE;
-    if (!ok) fail(capture, error->message);
-    /* Only delete files this capture created, after rotating away from them. */
-    while (capture->parts.length > 1 &&
-           (capture->parts.length > capture->keep_files || capture->total_bytes > capture->disk_limit)) {
-        Part *old = g_queue_peek_head(&capture->parts);
-        if (g_unlink(old->path) != 0) { fail(capture, "Could not remove an expired capture part"); break; }
-        capture->total_bytes -= old->size;
-        part_free(g_queue_pop_head(&capture->parts));
+    if (!ok) { capture->stream_failed = TRUE; fail(capture, error->message); }
+    else {
+        tio_capture_retention_written(capture->retention, count, part->records > 0);
+        ++part->records;
+        if (!capture->retention_failed &&
+            !tio_capture_retention_prune(capture->retention, capture->keep_files,
+                                         capture->disk_limit, &error)) {
+            capture->retention_failed = TRUE;
+            fail(capture, error->message);
+        }
     }
     pump(capture);
     tio_capture_unref(capture);
@@ -78,7 +102,7 @@ static void written(GObject *source, GAsyncResult *result, gpointer data)
 static void pump(TioCapture *capture)
 {
     if (capture->busy) return;
-    if (capture->error) {
+    if (capture->stream_failed) {
         g_queue_clear_full(&capture->pending, (GDestroyNotify)g_bytes_unref);
         capture->queued = 0;
     }
@@ -87,6 +111,7 @@ static void pump(TioCapture *capture)
             g_autoptr(GError) error = NULL;
             if (!g_output_stream_close(capture->output, NULL, &error)) fail(capture, error->message);
             g_clear_object(&capture->output);
+            g_clear_pointer(&capture->retention, tio_capture_retention_free);
         }
         return;
     }
@@ -96,13 +121,13 @@ static void pump(TioCapture *capture)
     gboolean time_limit = capture->part_seconds &&
         g_get_monotonic_time() - capture->opened >= (gint64)capture->part_seconds * G_TIME_SPAN_SECOND;
     if (part->size > strlen(capture->header) &&
-        (part->size + length > capture->part_bytes || time_limit)) {
+        (part->size + length > capture->part_bytes || time_limit || part->records > FORMAT_EVENT_LIMIT)) {
         g_autoptr(GError) error = NULL;
         if (!g_output_stream_close(capture->output, NULL, &error)) {
-            fail(capture, error->message); pump(capture); return;
+            capture->stream_failed = TRUE; fail(capture, error->message); pump(capture); return;
         }
         g_clear_object(&capture->output);
-        if (!open_part(capture, &error)) { fail(capture, error->message); pump(capture); return; }
+        if (!open_part(capture, &error)) { capture->stream_failed = TRUE; fail(capture, error->message); pump(capture); return; }
         bytes = g_queue_peek_head(&capture->pending);
         length = g_bytes_get_size(bytes);
     }
@@ -129,8 +154,12 @@ TioCapture *tio_capture_new(const char *path, guint64 part_bytes, guint part_sec
     g_autoptr(JsonGenerator) generator = json_generator_new(); json_generator_set_root(generator, root);
     g_autofree gchar *header = json_generator_to_data(generator, NULL);
     capture->header = g_strconcat(header, "\n", NULL);
-    if (strlen(capture->header) + 104 >= part_bytes || !open_part(capture, error)) {
+    if (strlen(capture->header) - 1 > FORMAT_LINE_LIMIT || strlen(capture->header) + 104 >= part_bytes) {
         if (error && !*error) g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT, "Capture metadata exceeds part size");
+        tio_capture_unref(capture); return NULL;
+    }
+    capture->retention = tio_capture_retention_new(path, error);
+    if (!capture->retention || !open_part(capture, error)) {
         tio_capture_unref(capture); return NULL;
     }
     pump(capture);
@@ -139,7 +168,7 @@ TioCapture *tio_capture_new(const char *path, guint64 part_bytes, guint part_sec
 gboolean tio_capture_record(TioCapture *capture, TioCaptureKind kind, const guint8 *data, gsize length, gint64 time_us)
 {
     if (!capture || capture->stopped || capture->error) return FALSE;
-    if (kind > TIO_CAPTURE_INPUT || (length && !data) || time_us < 0) { fail(capture, "Invalid capture event"); pump(capture); return FALSE; }
+    if (kind < TIO_CAPTURE_RX || kind > TIO_CAPTURE_INPUT || (length && !data) || time_us < 0) { fail(capture, "Invalid capture event"); pump(capture); return FALSE; }
     /* Preserve large writes as adjacent chunks with identical timestamps. */
     gsize chunk = MIN((gsize)65536, ((capture->part_bytes - strlen(capture->header) - 100) / 4) * 3);
     if (length > chunk) {
@@ -179,7 +208,8 @@ struct _TioReplay {
     GPtrArray *events;
     TioReplayEvent event;
     gpointer data;
-    guint index, timer;
+    guint refs, index, timer;
+    gboolean cancelled;
     double speed, virtual_us;
     gint64 anchored;
     gboolean paused;
@@ -189,21 +219,29 @@ static double replay_time(TioReplay *replay)
 {
     return replay->virtual_us + (replay->paused ? 0 : (double)(g_get_monotonic_time() - replay->anchored) * replay->speed);
 }
+static void replay_unref(TioReplay *replay)
+{
+    if (--replay->refs) return;
+    g_ptr_array_unref(replay->events);
+    g_free(replay);
+}
 static gboolean replay_tick(gpointer data)
 {
     TioReplay *replay = data;
-    if (replay->paused) return G_SOURCE_CONTINUE;
+    ++replay->refs;
     double time = replay_time(replay);
     guint budget = 256;
-    while (replay->index < replay->events->len && budget--) {
+    while (!replay->cancelled && !replay->paused && replay->index < replay->events->len && budget--) {
         Event *event = g_ptr_array_index(replay->events, replay->index);
         if ((double)event->time > time) break;
         gsize length; const guint8 *bytes = g_bytes_get_data(event->bytes, &length);
-        replay->event(event->kind, bytes, length, event->time, replay->data);
         ++replay->index;
+        replay->event(event->kind, bytes, length, event->time, replay->data);
     }
-    if (replay->index == replay->events->len) { replay->timer = 0; return G_SOURCE_REMOVE; }
-    return G_SOURCE_CONTINUE;
+    gboolean keep = !replay->cancelled && !replay->paused && replay->index < replay->events->len;
+    if (!keep) replay->timer = 0;
+    replay_unref(replay);
+    return keep ? G_SOURCE_CONTINUE : G_SOURCE_REMOVE;
 }
 static gboolean shallow_json(const char *text)
 {
@@ -219,21 +257,60 @@ static gboolean shallow_json(const char *text)
 }
 TioReplay *tio_replay_load(const char *path, TioReplayEvent callback, gpointer data, GError **error)
 {
-    GStatBuf info;
-    if (g_stat(path, &info) != 0 || !S_ISREG(info.st_mode) || info.st_size > REPLAY_LIMIT) {
-        g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT, "Choose a regular capture file up to 128 MiB"); return NULL;
+    if (!callback || !path) {
+        g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT, "A capture path and event callback are required");
+        return NULL;
+    }
+    int flags = O_RDONLY;
+#ifdef G_OS_WIN32
+    flags |= O_BINARY;
+#else
+    flags |= O_NONBLOCK;
+#endif
+    int fd = g_open(path, flags, 0);
+    if (fd < 0) {
+        g_set_error(error, G_FILE_ERROR, g_file_error_from_errno(errno), "Could not open capture: %s", g_strerror(errno));
+        return NULL;
+    }
+#ifdef G_OS_WIN32
+    struct _stat64 info;
+    gboolean regular = _fstat64(fd, &info) == 0 && (info.st_mode & _S_IFMT) == _S_IFREG;
+    FILE *input = _fdopen(fd, "rb");
+#else
+    struct stat info;
+    gboolean regular = fstat(fd, &info) == 0 && S_ISREG(info.st_mode);
+    FILE *input = fdopen(fd, "rb");
+#endif
+    if (!input) {
+#ifdef G_OS_WIN32
+        _close(fd);
+#else
+        close(fd);
+#endif
+        g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_FAILED, "Could not read capture");
+        return NULL;
+    }
+    if (!regular || info.st_size < 0 || info.st_size > REPLAY_LIMIT) {
+        fclose(input);
+        g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT, "Choose a regular capture file up to 128 MiB");
+        return NULL;
     }
     g_autofree gchar *contents = NULL; gsize length;
-    g_autoptr(GFile) file = g_file_new_for_path(path);
-    g_autoptr(GFileInputStream) input = g_file_read(file, NULL, error);
-    if (!input) return NULL;
     g_autoptr(GByteArray) loaded = g_byte_array_new();
     guint8 block[65536];
     while (TRUE) {
-        gssize count = g_input_stream_read(G_INPUT_STREAM(input), block, sizeof block, NULL, error);
-        if (count < 0) return NULL;
-        if (!count) break;
+        gsize count = fread(block, 1, sizeof block, input);
+        if (!count) {
+            gboolean failed = ferror(input);
+            fclose(input);
+            if (failed) {
+                g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_FAILED, "Could not read capture");
+                return NULL;
+            }
+            break;
+        }
         if ((gsize)count + loaded->len > REPLAY_LIMIT) {
+            fclose(input);
             g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_INVALID_DATA, "Capture exceeds 128 MiB"); return NULL;
         }
         g_byte_array_append(loaded, block, (guint)count);
@@ -245,12 +322,13 @@ TioReplay *tio_replay_load(const char *path, TioReplayEvent callback, gpointer d
         g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_INVALID_DATA, "Invalid capture file size or NUL byte"); return NULL;
     }
     TioReplay *replay = g_new0(TioReplay, 1);
+    replay->refs = 1;
     replay->events = g_ptr_array_new_with_free_func(event_free); replay->event = callback; replay->data = data; replay->speed = 1;
     char *cursor = contents; guint line_number = 0; gint64 previous = 0;
     while (*cursor) {
         g_autoptr(JsonParser) parser = NULL;
         char *newline = strchr(cursor, '\n');
-        if (!newline || newline - cursor > 100000) goto invalid;
+        if (!newline || newline - cursor > FORMAT_LINE_LIMIT) goto invalid;
         *newline = 0;
         if (!shallow_json(cursor)) goto invalid;
         parser = json_parser_new();
@@ -271,7 +349,7 @@ TioReplay *tio_replay_load(const char *path, TioReplayEvent callback, gpointer d
                 json_node_get_value_type(payload) != G_TYPE_STRING) goto invalid;
             gint64 stamp = json_node_get_int(time), type = json_node_get_int(kind);
             const char *base64 = json_node_get_string(payload); gsize size = strlen(base64);
-            if (stamp < previous || type < 0 || type > TIO_CAPTURE_INPUT || size % 4 || size > 87384 || replay->events->len >= 1000000) goto invalid;
+            if (stamp < previous || type < 0 || type > TIO_CAPTURE_INPUT || size % 4 || size > 87384 || replay->events->len >= FORMAT_EVENT_LIMIT) goto invalid;
             for (gsize i = 0; i < size; ++i) {
                 if (g_ascii_isalnum(base64[i]) || base64[i] == '+' || base64[i] == '/') continue;
                 if (base64[i] != '=' || i < size - 2 || (i + 1 < size && base64[i + 1] != '=')) goto invalid;
@@ -304,12 +382,15 @@ void tio_replay_free(TioReplay *replay)
 {
     if (!replay) return;
     if (replay->timer) g_source_remove(replay->timer);
-    g_ptr_array_unref(replay->events); g_free(replay);
+    replay->timer = 0;
+    replay->cancelled = TRUE;
+    replay_unref(replay);
 }
 void tio_replay_pause(TioReplay *replay, gboolean paused)
 {
     if (!replay || replay->paused == paused) return;
     replay->virtual_us = replay_time(replay); replay->anchored = g_get_monotonic_time(); replay->paused = paused;
+    if (paused && replay->timer) { g_source_remove(replay->timer); replay->timer = 0; }
     if (!paused && !replay->timer && replay->index < replay->events->len)
         replay->timer = g_timeout_add(10, replay_tick, replay);
 }

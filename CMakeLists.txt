@@ -42,6 +42,7 @@ include(GNUInstallDirs)
 find_package(PkgConfig REQUIRED)
 find_package(Gettext REQUIRED)
 pkg_check_modules(GTK4 REQUIRED IMPORTED_TARGET gtk4>=4.12)
+pkg_check_modules(GIO_UNIX REQUIRED IMPORTED_TARGET gio-unix-2.0)
 pkg_check_modules(VTE REQUIRED IMPORTED_TARGET vte-2.91-gtk4>=0.74)
 # VteRegex compile flags are PCRE2 compile flags; take them from the header
 # rather than hard-coding the numeric values.
@@ -84,7 +85,7 @@ add_library(tio-gui-desktop STATIC
   src/connection_state.c
   src/log_model.c
   src/analyzer.c
-  src/capture.c
+  src/capture.c src/capture_retention.c
   src/transfer.c
   src/plugin.c
   src/plugin_ui.c
@@ -93,6 +94,7 @@ add_library(tio-gui-desktop STATIC
 )
 target_include_directories(tio-gui-desktop PUBLIC src)
 target_link_libraries(tio-gui-desktop PUBLIC
+  PkgConfig::GIO_UNIX
   m
   PkgConfig::GTK4
   PkgConfig::VTE
@@ -140,13 +142,13 @@ if(BUILD_TESTING)
   add_executable(transfer-test tests/transfer_test.c src/transfer.c)
   target_include_directories(transfer-test PRIVATE src)
   target_link_libraries(transfer-test PRIVATE PkgConfig::GTK4)
-  add_executable(capture-test tests/capture_test.c src/capture.c)
+  add_executable(capture-test tests/capture_test.c src/capture.c src/capture_retention.c)
   target_include_directories(capture-test PRIVATE src)
-  target_link_libraries(capture-test PRIVATE PkgConfig::GTK4 PkgConfig::JSON_GLIB)
+  target_link_libraries(capture-test PRIVATE PkgConfig::GIO_UNIX PkgConfig::GTK4 PkgConfig::JSON_GLIB)
   add_test(NAME capture COMMAND capture-test)
-  add_executable(analyzer-test tests/analyzer_test.c src/log_model.c src/capture.c src/plugin.c src/plugin_ui.c)
+  add_executable(analyzer-test tests/analyzer_test.c src/log_model.c src/capture.c src/capture_retention.c src/plugin.c src/plugin_ui.c)
   target_include_directories(analyzer-test PRIVATE src)
-  target_link_libraries(analyzer-test PRIVATE PkgConfig::GTK4 PkgConfig::PCRE2 PkgConfig::JSON_GLIB)
+  target_link_libraries(analyzer-test PRIVATE PkgConfig::GIO_UNIX PkgConfig::GTK4 PkgConfig::PCRE2 PkgConfig::JSON_GLIB)
   add_executable(log-model-test tests/log_model_test.c src/log_model.c)
   target_include_directories(log-model-test PRIVATE src)
   target_link_libraries(log-model-test PRIVATE PkgConfig::GTK4 PkgConfig::PCRE2 PkgConfig::JSON_GLIB)

@@ -4,6 +4,8 @@
 typedef struct _TioCapture TioCapture;
 typedef enum { TIO_CAPTURE_RX, TIO_CAPTURE_TX, TIO_CAPTURE_CONNECT,
                TIO_CAPTURE_DISCONNECT, TIO_CAPTURE_PARAMETERS, TIO_CAPTURE_INPUT } TioCaptureKind;
+/* Retention expires only parts created by this recording, after a replacement
+ * header and complete event are written. Renamed/replaced files are preserved. */
 TioCapture *tio_capture_new(const char *path, guint64 part_bytes, guint part_seconds,
                             guint keep_files, guint64 disk_limit, const char *metadata, GError **error);
 TioCapture *tio_capture_ref(TioCapture *capture);
