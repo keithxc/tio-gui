@@ -295,6 +295,8 @@ static void real_layout(void)
         c.label = "GPIO status query";
         g_assert_true(tio_quick_command_set(g, 2, &c, NULL));
         for (guint i = 4; i < 25; ++i) g_assert_true(tio_quick_command_set(g, i, &c, NULL));
+        const char *multiword = "Read the transceiver diagnostic register and clear latched status";
+        c.label = (gchar *)multiword; g_assert_true(tio_quick_command_set(g, 3, &c, NULL));
         GtkWidget *window = gtk_window_new(); g_object_ref_sink(window);
         GtkWidget *page = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
         GtkWidget *middle = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
@@ -334,6 +336,11 @@ static void real_layout(void)
         click(deck, "dock"); settle();
         g_assert_cmpint(gtk_widget_get_width(side), <=, 260);
         label = label_text(key(d, 0), long_name); full_label(label);
+        GtkWidget *legend_scroll = gtk_widget_get_ancestor(label, GTK_TYPE_SCROLLED_WINDOW);
+        g_assert_nonnull(legend_scroll); g_assert_true(legend_scroll != d->scroll);
+        GtkAdjustment *legend_h = gtk_scrolled_window_get_hadjustment(GTK_SCROLLED_WINDOW(legend_scroll));
+        g_assert_cmpfloat(gtk_adjustment_get_upper(legend_h), >, gtk_adjustment_get_page_size(legend_h));
+        label = label_text(key(d, 3), multiword); full_label(label);
         g_assert_true(gtk_label_get_wrap(GTK_LABEL(label)));
         g_assert_cmpint(gtk_label_get_wrap_mode(GTK_LABEL(label)), ==, PANGO_WRAP_WORD_CHAR);
         g_assert_cmpint(pango_layout_get_line_count(gtk_label_get_layout(GTK_LABEL(label))), >, 1);

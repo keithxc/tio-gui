@@ -84,7 +84,7 @@ static void rows(TioDeck *d)
         GtkWidget *label = gtk_label_new(c->label);
         g_object_set_data(G_OBJECT(label), "user-content", GINT_TO_POINTER(1));
         gtk_label_set_ellipsize(GTK_LABEL(label), PANGO_ELLIPSIZE_NONE);
-        gboolean scroll_legend = !d->right && g_utf8_strlen(c->label, -1) > 96;
+        gboolean scroll_legend = g_utf8_strlen(c->label, -1) > 96;
         gtk_label_set_wrap(GTK_LABEL(label), !scroll_legend);
         gtk_label_set_wrap_mode(GTK_LABEL(label), PANGO_WRAP_WORD_CHAR);
         gtk_label_set_xalign(GTK_LABEL(label), 0);
@@ -99,7 +99,7 @@ static void rows(TioDeck *d)
             /* A pathological imported label must also leave room for the terminal. */
             GtkWidget *scroll = gtk_scrolled_window_new();
             gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_AUTOMATIC, GTK_POLICY_NEVER);
-            gtk_scrolled_window_set_min_content_width(GTK_SCROLLED_WINDOW(scroll), 180);
+            gtk_scrolled_window_set_min_content_width(GTK_SCROLLED_WINDOW(scroll), d->right ? 140 : 180);
             int width;
             gtk_widget_measure(label, GTK_ORIENTATION_HORIZONTAL, -1, NULL, &width, NULL, NULL);
             gtk_widget_set_size_request(label, width, -1);
