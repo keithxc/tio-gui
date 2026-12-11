@@ -75,6 +75,7 @@ set(TIO_GUI_DESKTOP_SOURCES
 )
 
 add_library(tio-gui-desktop STATIC
+  src/log_io.c
   ${TIO_GUI_DESKTOP_SOURCES}
   ${TIO_SETTINGS_SOURCES}
   src/highlighter.c

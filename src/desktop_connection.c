@@ -2,6 +2,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "desktop_internal.h"
 #include <sys/un.h>
+#include "log_io.h"
 
 static char parity_letter(const char *parity)
 {
@@ -29,6 +30,8 @@ void observe_connection(TioTab *tab)
     tab->connection_checked = TRUE;
     tab->observed_connected = connected;
     tio_ui_set_connected_visual(tab->connect_button, tab->status_led, connected);
+    if (!connected && tab->child_pid > 0 && tab->status_led)
+        gtk_widget_add_css_class(tab->status_led, "is-reconnecting");
     gtk_widget_set_sensitive(GTK_WIDGET(tab->send_entry), connected);
     gtk_widget_set_sensitive(GTK_WIDGET(tab->send_button), connected);
     update_quick_buttons(tab);
@@ -173,6 +176,7 @@ void on_child_exited(VteTerminal *terminal, gint status, gpointer user_data)
     (void)terminal;
     TioTab *tab = user_data;
 
+    g_object_set_data(G_OBJECT(tab->content), "log-reservation", NULL);
     tab->child_pid = -1;
     tab->observed_connected = FALSE;
     g_free(tab->disconnect_reason);
@@ -206,6 +210,7 @@ static void on_spawn_finished(VteTerminal *terminal, GPid pid, GError *error, gp
         g_autofree gchar *message =
             g_strdup_printf(_("Could not start tio: %s"), error->message);
         set_status(tab, message);
+        g_object_set_data(G_OBJECT(tab->content), "log-reservation", NULL);
         tab->child_pid = -1;
         g_clear_pointer(&tab->log_path, g_free);
         raw_tap_stop(tab);
@@ -417,25 +422,15 @@ void connect_tio(TioTab *tab)
 
     g_clear_pointer(&tab->log_path, g_free);
     tab->log_warning_shown = FALSE;
+    int log_fd = -1;
+    const int log_child_fd = 3; /* Dedicated inherited fd, separate from the PTY. */
+    g_autofree gchar *spawn_log_path = NULL;
     if (config->logging) {
         if (config->log_directory[0] == '\0') {
             set_status(tab, _("Choose a log directory first"));
             return;
         }
         tab->log_path = build_log_path(config);
-        /* Two sessions started in the same second, or sharing a custom
-           filename template, would otherwise write to one file. */
-        for (guint suffix = 2; suffix < 1000 &&
-                               log_path_in_use(tab->app, tab->log_path, tab); ++suffix) {
-            g_autofree gchar *taken = g_steal_pointer(&tab->log_path);
-            const char *extension = strrchr(taken, '.');
-            gsize stem = extension != NULL ? (gsize)(extension - taken) : strlen(taken);
-            tab->log_path = g_strdup_printf("%.*s-%u%s",
-                                            (int)stem,
-                                            taken,
-                                            suffix,
-                                            extension != NULL ? extension : "");
-        }
         g_autofree gchar *log_parent = g_path_get_dirname(tab->log_path);
         if (g_mkdir_with_parents(log_parent, 0750) == -1) {
             g_autofree gchar *message =
@@ -444,6 +439,22 @@ void connect_tio(TioTab *tab)
             g_clear_pointer(&tab->log_path, g_free);
             return;
         }
+        g_autoptr(GError) log_error = NULL;
+        TioLogWriter *reservation = tio_log_open(tab->log_path, &log_error);
+        if (!reservation) {
+            set_status(tab, log_error->message); g_clear_pointer(&tab->log_path, g_free); return;
+        }
+        log_fd = tio_log_dup_fd(reservation, &log_error);
+        if (log_fd < 0) {
+            tio_log_unref(reservation); set_status(tab, log_error->message);
+            g_clear_pointer(&tab->log_path, g_free); return;
+        }
+#ifdef __linux__
+        spawn_log_path = g_strdup_printf("/proc/self/fd/%d", log_child_fd);
+#else
+        spawn_log_path = g_strdup_printf("/dev/fd/%d", log_child_fd);
+#endif
+        g_object_set_data_full(G_OBJECT(tab->content), "log-reservation", reservation, (GDestroyNotify)tio_log_unref);
     }
 
     raw_tap_stop(tab);
@@ -464,16 +475,23 @@ void connect_tio(TioTab *tab)
         config->device ? config->device : "auto", config->baud, config->data_bits, config->stop_bits,
         config->parity, config->flow, config->rs485);
     vte_terminal_reset(tab->terminal, TRUE, TRUE);
-    tab->spawn_argv = build_tio_argv(config, tab->log_path, tab->socket_path);
+    /* Keep the selected filename for UI/metadata, but tio must reopen only the
+     * pinned child fd, never the pathname used before identity reservation. */
+    tab->spawn_argv = build_tio_argv(config, spawn_log_path, tab->socket_path);
     set_status(tab, _("Connecting…"));
     gtk_widget_set_sensitive(GTK_WIDGET(tab->connect_button), FALSE);
 
     tab->spawn_pending = TRUE;
-    vte_terminal_spawn_async(tab->terminal,
+    /* VTE owns log_fd from this call onward, including failure/cancellation. */
+    vte_terminal_spawn_with_fds_async(tab->terminal,
                              VTE_PTY_DEFAULT,
                              NULL,
-                             tab->spawn_argv,
+                             (const char *const *)tab->spawn_argv,
                              NULL,
+                             log_fd >= 0 ? &log_fd : NULL,
+                             log_fd >= 0 ? 1 : 0,
+                             log_fd >= 0 ? &log_child_fd : NULL,
+                             log_fd >= 0 ? 1 : 0,
                              G_SPAWN_SEARCH_PATH,
                              NULL,
                              NULL,
