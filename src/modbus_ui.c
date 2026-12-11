@@ -100,7 +100,7 @@ GtkWidget *tio_modbus_window(GtkWindow *parent, const char *socket_path)
     gtk_window_set_transient_for(GTK_WINDOW(view->window), parent); gtk_window_set_destroy_with_parent(GTK_WINDOW(view->window), TRUE);
     gtk_window_set_modal(GTK_WINDOW(view->window), TRUE); gtk_window_set_default_size(GTK_WINDOW(view->window), 720, 500);
     g_object_set_data_full(G_OBJECT(view->window), "modbus-view", view, free_view);
-    GtkWidget *box = tio_ui_vertical(8); gtk_window_set_child(GTK_WINDOW(view->window), box);
+    GtkWidget *box = tio_ui_vertical(8); tio_dialog_scroll_content(GTK_WINDOW(view->window), box);
     gtk_widget_set_margin_start(box, 12); gtk_widget_set_margin_end(box, 12); gtk_widget_set_margin_top(box, 12); gtk_widget_set_margin_bottom(box, 12);
     GtkWidget *hint = gtk_label_new(_("Addresses are zero-based protocol addresses. Functions 1–4 read; 5–6 write one coil/register. Coil write values are 0 or 1. No automatic retries."));
     gtk_widget_add_css_class(hint, "tio-caption");
