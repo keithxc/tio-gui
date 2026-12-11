@@ -21,8 +21,7 @@ static gchar *snapshot(gpointer backend, gint *line)
 static void text_option_changed(GtkCheckButton *button, gpointer backend)
 {
     (void)button; TioTab *tab = backend;
-    GtkTextView *view = tio_crt_display_active_view(tio_crt_display_get(tab->content));
-    if (view) gtk_stack_set_visible_child(tab->terminal_stack, gtk_widget_get_parent(GTK_WIDGET(view)));
+    tio_crt_display_reselect(tio_crt_display_get(tab->content));
 }
 static void live(gpointer backend, guint mode, gboolean bottom)
 {

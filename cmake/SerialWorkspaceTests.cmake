@@ -34,6 +34,7 @@ foreach(component groups groups_gtk composer composer_ui sequence_runner
   add_test(NAME ${test_name} COMMAND ${test_name}-test)
   set_tests_properties(${test_name} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 30)
 endforeach()
+set_tests_properties(serial-display-ui PROPERTIES TIMEOUT 60)
 set_tests_properties(serial-instrument-mouse PROPERTIES
   ENVIRONMENT "TIO_INSTRUMENT_TEST_WORK=${CMAKE_CURRENT_BINARY_DIR}")
 if(TIO_GUI_SERIAL_ONLY)

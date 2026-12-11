@@ -27,6 +27,8 @@ gboolean tio_crt_display_paused(TioCrtDisplay *display);
  * separately; this function does not erase or reset that backend. */
 void tio_crt_display_clear(TioCrtDisplay *display);
 GtkTextView *tio_crt_display_active_view(TioCrtDisplay *display);
+/* Restore the binary or frozen page after a backend toggles its Text view. */
+void tio_crt_display_reselect(TioCrtDisplay *display);
 void tio_crt_display_feed(TioCrtDisplay *display, TioFrameDirection direction,
                         const guint8 *bytes, gsize length, gint64 arrival_us);
 void tio_crt_display_tick(TioCrtDisplay *display, const TioSessionConfig *config, gint64 now);

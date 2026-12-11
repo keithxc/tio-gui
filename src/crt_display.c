@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "crt_display.h"
+#include "crt_scroll.h"
 #include "ui_adaptive_bar.h"
 #include "ui_adaptive_controls.h"
 #include "workspace_ui.h"
@@ -10,7 +11,8 @@ struct _TioCrtDisplay {
     TioSerialFrames frames;
     GtkStack *stack;
     GtkTextView *dual, *snapshot;
-    GtkWidget *dual_scroll, *snapshot_scroll, *controls;
+    GtkAdjustment *follow_adjustment;
+    GtkWidget *dual_scroll, *snapshot_scroll, *dual_page, *snapshot_page, *controls;
     GtkDropDown *mode;
     GtkButton *pause;
     GtkLabel *status, *telemetry;
@@ -153,7 +155,7 @@ static void show_live(TioCrtDisplay *d, gboolean follow)
     d->live(d->backend, d->selected, follow);
     if (d->selected != TIO_DISPLAY_TEXT) {
         if (d->dirty) render(d);
-        gtk_stack_set_visible_child(d->stack, d->dual_scroll);
+        gtk_stack_set_visible_child(d->stack, d->dual_page);
         if (follow) bottom(d);
     }
 }
@@ -176,7 +178,7 @@ void tio_crt_display_pause(TioCrtDisplay *d, gboolean pause)
             g_autofree gchar *text = d->take_snapshot(d->backend, &line);
             gtk_text_buffer_set_text(buffer, text ? text : "", -1);
         }
-        gtk_stack_set_visible_child(d->stack, d->snapshot_scroll);
+        gtk_stack_set_visible_child(d->stack, d->snapshot_page);
         GtkTextIter iter;
         gtk_text_buffer_get_iter_at_line(buffer, &iter, line);
         GtkTextMark *mark = gtk_text_buffer_get_mark(buffer, "display-viewport");
@@ -212,6 +214,12 @@ GtkTextView *tio_crt_display_active_view(TioCrtDisplay *d)
 {
     if (!d) return NULL;
     return d->frames.paused ? d->snapshot : d->selected != TIO_DISPLAY_TEXT ? d->dual : NULL;
+}
+void tio_crt_display_reselect(TioCrtDisplay *d)
+{
+    if (!d) return;
+    if (d->frames.paused) gtk_stack_set_visible_child(d->stack, d->snapshot_page);
+    else if (d->selected != TIO_DISPLAY_TEXT) gtk_stack_set_visible_child(d->stack, d->dual_page);
 }
 static void pause_clicked(GtkButton *button, gpointer data)
 {
@@ -290,14 +298,25 @@ static void adjustment_layout_changed(GtkAdjustment *adjustment, gpointer data)
      * callbacks settled. Only an uninterrupted bottom-follow may retry. */
     if (d->follow_enabled && !d->frames.paused && d->selected != TIO_DISPLAY_TEXT) bottom(d);
 }
-static GtkWidget *view_new(GtkTextView **view)
+static void adjustment_rebind(GObject *scroll, GParamSpec *spec, gpointer data)
+{
+    (void)spec; TioCrtDisplay *d = data;
+    if (d->follow_adjustment) g_signal_handlers_disconnect_by_data(d->follow_adjustment, d);
+    g_set_object(&d->follow_adjustment, gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(scroll)));
+    d->geometry_changed = FALSE;
+    g_signal_connect(d->follow_adjustment, "value-changed", G_CALLBACK(adjustment_changed), d);
+    g_signal_connect(d->follow_adjustment, "changed", G_CALLBACK(adjustment_layout_changed), d);
+    if (d->follow_enabled && !d->frames.paused && d->selected != TIO_DISPLAY_TEXT) bottom(d);
+}
+static GtkWidget *view_new(GtkTextView **view, GtkWidget **scroll)
 {
     *view = GTK_TEXT_VIEW(gtk_text_view_new()); tio_ui_console_text(*view);
     gtk_text_view_set_wrap_mode(*view, GTK_WRAP_NONE);
-    GtkWidget *scroll = gtk_scrolled_window_new();
-    gtk_widget_add_css_class(scroll, "tio-terminal-viewport");
-    gtk_widget_set_hexpand(scroll, TRUE); gtk_widget_set_vexpand(scroll, TRUE);
-    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll), GTK_WIDGET(*view)); return scroll;
+    *scroll = gtk_scrolled_window_new();
+    gtk_widget_add_css_class(*scroll, "tio-terminal-viewport");
+    gtk_widget_set_hexpand(*scroll, TRUE); gtk_widget_set_vexpand(*scroll, TRUE);
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(*scroll), GTK_WIDGET(*view));
+    return tio_crt_scroll_page(GTK_SCROLLED_WINDOW(*scroll));
 }
 static void disconnect_controls(TioCrtDisplay *d)
 {
@@ -321,12 +340,13 @@ static void display_free(gpointer data)
     g_signal_handlers_disconnect_by_data(d->dual, d);
     g_signal_handlers_disconnect_by_data(d->dual_scroll, d);
     g_signal_handlers_disconnect_by_data(gtk_text_view_get_buffer(d->dual), d);
-    g_signal_handlers_disconnect_by_data(gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(d->dual_scroll)), d);
+    g_signal_handlers_disconnect_by_data(d->follow_adjustment, d);
     g_signal_handlers_disconnect_by_data(d->pointer, d);
     g_signal_handlers_disconnect_by_data(d->scroll, d);
     g_signal_handlers_disconnect_by_data(d->key, d);
     tio_serial_frames_clear(&d->frames);
-    g_object_unref(d->dual_scroll);
+    g_clear_object(&d->follow_adjustment);
+    g_object_unref(d->dual_page);
     g_object_unref(d->mode); g_object_unref(d->pause); g_clear_object(&d->telemetry);
     g_free(d->status_prefix); g_free(d->framing); g_free(d);
 }
@@ -337,12 +357,13 @@ TioCrtDisplay *tio_crt_display_attach(GtkWidget *page, GtkStack *stack, GtkBox *
     TioCrtDisplay *d = g_new0(TioCrtDisplay, 1);
     d->stack = stack; d->tr = tr; d->take_snapshot = snapshot; d->live = live; d->backend = backend;
     tio_serial_frames_init(&d->frames, DISPLAY_LIMIT, g_get_monotonic_time());
-    d->dual_scroll = view_new(&d->dual); d->snapshot_scroll = view_new(&d->snapshot);
+    d->dual_page = view_new(&d->dual, &d->dual_scroll);
+    d->snapshot_page = view_new(&d->snapshot, &d->snapshot_scroll);
     /* Page-owned data may finalize after GtkStack has released its children.
      * Keep the live view alive until its pending callbacks are disconnected. */
-    g_object_ref_sink(d->dual_scroll);
-    gtk_stack_add_named(stack, d->dual_scroll, "display-dual");
-    gtk_stack_add_named(stack, d->snapshot_scroll, "display-frozen");
+    g_object_ref_sink(d->dual_page);
+    gtk_stack_add_named(stack, d->dual_page, "display-dual");
+    gtk_stack_add_named(stack, d->snapshot_page, "display-frozen");
     GtkTextBuffer *buffer = gtk_text_view_get_buffer(d->dual);
     gtk_text_buffer_set_enable_undo(buffer, FALSE);
     GtkTextBuffer *frozen = gtk_text_buffer_new(gtk_text_buffer_get_tag_table(buffer));
@@ -358,23 +379,21 @@ TioCrtDisplay *tio_crt_display_attach(GtkWidget *page, GtkStack *stack, GtkBox *
     g_signal_connect(pointer, "stopped", G_CALLBACK(pointer_stopped), d);
     g_signal_connect(pointer, "cancel", G_CALLBACK(pointer_cancel), d);
     g_signal_connect(d->dual, "unmap", G_CALLBACK(pointer_unmap), d);
-    gtk_widget_add_controller(d->dual_scroll, GTK_EVENT_CONTROLLER(pointer));
+    gtk_widget_add_controller(d->dual_page, GTK_EVENT_CONTROLLER(pointer));
     GtkEventController *scroll = gtk_event_controller_scroll_new(GTK_EVENT_CONTROLLER_SCROLL_BOTH_AXES);
     d->scroll = scroll;
     gtk_event_controller_set_propagation_phase(scroll, GTK_PHASE_CAPTURE);
     g_signal_connect(scroll, "scroll", G_CALLBACK(manual_scroll), d);
-    gtk_widget_add_controller(d->dual_scroll, scroll);
+    gtk_widget_add_controller(d->dual_page, scroll);
     g_signal_connect(d->dual_scroll, "scroll-child", G_CALLBACK(scroll_child), d);
     GtkEventController *key = gtk_event_controller_key_new();
     d->key = key;
     gtk_event_controller_set_propagation_phase(key, GTK_PHASE_CAPTURE);
     g_signal_connect(key, "key-pressed", G_CALLBACK(manual_key), d);
-    gtk_widget_add_controller(d->dual_scroll, key);
+    gtk_widget_add_controller(d->dual_page, key);
     g_signal_connect(buffer, "notify::has-selection", G_CALLBACK(selection_changed), d);
-    g_signal_connect(gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(d->dual_scroll)),
-        "value-changed", G_CALLBACK(adjustment_changed), d);
-    g_signal_connect(gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(d->dual_scroll)),
-        "changed", G_CALLBACK(adjustment_layout_changed), d);
+    g_signal_connect(d->dual_scroll, "notify::vadjustment", G_CALLBACK(adjustment_rebind), d);
+    adjustment_rebind(G_OBJECT(d->dual_scroll), NULL, d);
     d->controls = tio_ui_wrap_row(6); gtk_box_append(controls, d->controls);
     const char *modes[] = {tr("Text"), tr("HEX"), tr("HEX + ASCII"), NULL};
     d->mode = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(modes));
@@ -430,8 +449,8 @@ void tio_crt_display_detach(GtkWidget *page)
     disconnect_controls(d);
     cancel_follow(d);
     g_signal_handlers_disconnect_by_data(gtk_text_view_get_buffer(d->dual), d);
-    g_signal_handlers_disconnect_by_data(gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(d->dual_scroll)), d);
-    gtk_stack_remove(d->stack, d->dual_scroll); gtk_stack_remove(d->stack, d->snapshot_scroll);
+    g_signal_handlers_disconnect_by_data(d->follow_adjustment, d);
+    gtk_stack_remove(d->stack, d->dual_page); gtk_stack_remove(d->stack, d->snapshot_page);
     gtk_box_remove(GTK_BOX(gtk_widget_get_parent(d->controls)), d->controls);
     g_object_set_data(G_OBJECT(page), "tio-crt-display", NULL);
 }

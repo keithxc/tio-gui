@@ -11,7 +11,8 @@ static void transfer_update(Tab *tab);
 
 static GtkScrolledWindow *visible_console(Tab *tab)
 {
-    return GTK_SCROLLED_WINDOW(gtk_stack_get_visible_child(tab->console_stack));
+    GtkWidget *view = GTK_WIDGET(native_display_active_view(tab));
+    return GTK_SCROLLED_WINDOW(gtk_widget_get_ancestor(view, GTK_TYPE_SCROLLED_WINDOW));
 }
 
 void tio_native_console_follow_bottom(Tab *tab)

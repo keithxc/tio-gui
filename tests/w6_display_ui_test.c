@@ -80,14 +80,21 @@ static void dispose_fixture(Fixture *f)
     if (f->window) gtk_window_destroy(GTK_WINDOW(f->window));
     g_object_unref(f->page); drain();
 }
+static GtkWidget *page_scroll(Fixture *f, const char *name)
+{
+    GtkWidget *page = gtk_stack_get_child_by_name(f->backend.stack, name);
+    g_assert_nonnull(page);
+    for (GtkWidget *child = gtk_widget_get_first_child(page); child; child = gtk_widget_get_next_sibling(child))
+        if (GTK_IS_SCROLLED_WINDOW(child)) return child;
+    g_assert_not_reached();
+}
 static GtkAdjustment *adjustment(Fixture *f)
 {
-    return gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(
-        gtk_stack_get_child_by_name(f->backend.stack, "display-dual")));
+    return gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(page_scroll(f, "display-dual")));
 }
 static GtkWidget *mapped_scroll(Fixture *f)
 {
-    GtkWidget *scroll = gtk_stack_get_child_by_name(f->backend.stack, "display-dual");
+    GtkWidget *scroll = page_scroll(f, "display-dual");
     GtkWidget *view = gtk_scrolled_window_get_child(GTK_SCROLLED_WINDOW(scroll));
     g_assert_true(gtk_widget_get_mapped(view));
     g_assert_cmpint(gtk_widget_get_width(view), >, 700);
@@ -97,18 +104,21 @@ static GtkWidget *mapped_scroll(Fixture *f)
 }
 static GtkEventController *capture_controller(GtkWidget *widget, GType type, TioCrtDisplay *display)
 {
-    GListModel *controllers = gtk_widget_observe_controllers(widget);
     GtkEventController *found = NULL;
-    for (guint i = g_list_model_get_n_items(controllers); i > 0; --i) {
-        GtkEventController *controller = g_list_model_get_item(controllers, i - 1);
-        if (g_type_is_a(G_OBJECT_TYPE(controller), type) &&
-            gtk_event_controller_get_propagation_phase(controller) == GTK_PHASE_CAPTURE &&
-            g_signal_handler_find(controller, G_SIGNAL_MATCH_DATA, 0, 0, NULL, NULL, display)) {
-            found = controller; break;
+    for (; widget && !found; widget = gtk_widget_get_parent(widget)) {
+        GListModel *controllers = gtk_widget_observe_controllers(widget);
+        for (guint i = g_list_model_get_n_items(controllers); i > 0; --i) {
+            GtkEventController *controller = g_list_model_get_item(controllers, i - 1);
+            if (g_type_is_a(G_OBJECT_TYPE(controller), type) &&
+                gtk_event_controller_get_propagation_phase(controller) == GTK_PHASE_CAPTURE &&
+                g_signal_handler_find(controller, G_SIGNAL_MATCH_DATA, 0, 0, NULL, NULL, display)) {
+                found = controller; break;
+            }
+            g_object_unref(controller);
         }
-        g_object_unref(controller);
+        g_object_unref(controllers);
     }
-    g_object_unref(controllers); g_assert_nonnull(found); return found;
+    g_assert_nonnull(found); return found;
 }
 static void drive_scroll(Fixture *f, gboolean bottom)
 {
@@ -331,7 +341,7 @@ static void incremental_modes_and_idle(void)
     const guint8 raw[] = {0, 'A', '\n'};
     tio_crt_display_feed(d, TIO_FRAME_RX, raw, sizeof raw, 1000); drain();
     /* Text intake doesn't format or render the independent binary view. */
-    GtkWidget *scroll = gtk_stack_get_child_by_name(f.backend.stack, "display-dual");
+    GtkWidget *scroll = page_scroll(&f, "display-dual");
     GtkTextView *view = GTK_TEXT_VIEW(gtk_scrolled_window_get_child(GTK_SCROLLED_WINDOW(scroll)));
     GtkTextBuffer *buffer = gtk_text_view_get_buffer(view);
     g_assert_cmpint(gtk_text_buffer_get_char_count(buffer), ==, 0);
@@ -405,9 +415,156 @@ static void binary_freeze_resume_prune(void)
     tio_crt_display_set_mode(d, TIO_DISPLAY_TEXT); g_assert_null(tio_crt_display_active_view(d));
     tio_crt_display_detach(f.page); g_object_unref(f.page); drain();
 }
+/* Capture the whole real ancestor, including rails and production text view.
+ * Fatal GTK warnings make a stale thumb allocation fail instead of hiding it. */
+static void snapshot_window(Fixture *f)
+{
+    GdkPaintable *paintable = gtk_widget_paintable_new(f->window);
+    GtkSnapshot *snapshot = gtk_snapshot_new();
+    gdk_paintable_snapshot(paintable, GDK_SNAPSHOT(snapshot),
+        gtk_widget_get_width(f->window), gtk_widget_get_height(f->window));
+    GskRenderNode *node = gtk_snapshot_free_to_node(snapshot);
+    g_assert_nonnull(node); gsk_render_node_unref(node); g_object_unref(paintable);
+}
+static GtkWidget *assert_external_rails(GtkWidget *scroll)
+{
+    GtkWidget *page = gtk_widget_get_parent(scroll);
+    g_assert_true(GTK_IS_GRID(page));
+    GtkWidget *h = gtk_grid_get_child_at(GTK_GRID(page), 0, 1);
+    GtkWidget *v = gtk_grid_get_child_at(GTK_GRID(page), 1, 0);
+    g_assert_true(GTK_IS_SCROLLBAR(h)); g_assert_true(GTK_IS_SCROLLBAR(v));
+    g_assert_true(gtk_widget_get_first_child(page) == h);
+    g_assert_true(gtk_widget_get_next_sibling(h) == v);
+    g_assert_true(gtk_widget_get_next_sibling(v) == scroll);
+    GtkPolicyType hp, vp;
+    gtk_scrolled_window_get_policy(GTK_SCROLLED_WINDOW(scroll), &hp, &vp);
+    g_assert_cmpint(hp, ==, GTK_POLICY_EXTERNAL); g_assert_cmpint(vp, ==, GTK_POLICY_EXTERNAL);
+    GtkAdjustment *ha = gtk_scrolled_window_get_hadjustment(GTK_SCROLLED_WINDOW(scroll));
+    GtkAdjustment *va = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(scroll));
+    g_assert_true(gtk_scrollbar_get_adjustment(GTK_SCROLLBAR(h)) == ha);
+    g_assert_true(gtk_scrollbar_get_adjustment(GTK_SCROLLBAR(v)) == va);
+    g_assert_true(gtk_widget_get_mapped(h)); g_assert_true(gtk_widget_get_mapped(v));
+    g_assert_cmpint(gtk_widget_get_height(h), >, 0); g_assert_cmpint(gtk_widget_get_width(v), >, 0);
+    g_assert_cmpfloat(gtk_adjustment_get_upper(ha), >, gtk_adjustment_get_page_size(ha));
+    g_assert_cmpfloat(gtk_adjustment_get_upper(va), >, gtk_adjustment_get_page_size(va));
+    return page;
+}
+static void wheel_on_rail(GtkWidget *rail, double dx, double dy)
+{
+    GListModel *controllers = gtk_widget_observe_controllers(rail);
+    gboolean emitted = FALSE;
+    for (guint i = 0; i < g_list_model_get_n_items(controllers); ++i) {
+        GtkEventController *controller = g_list_model_get_item(controllers, i);
+        if (GTK_IS_EVENT_CONTROLLER_SCROLL(controller) &&
+            g_signal_handler_find(controller, G_SIGNAL_MATCH_DATA, 0, 0, NULL, NULL, rail)) {
+            gboolean handled = FALSE;
+            g_signal_emit_by_name(controller, "scroll", dx, dy, &handled);
+            g_assert_true(handled); emitted = TRUE;
+        }
+        g_object_unref(controller);
+    }
+    g_object_unref(controllers); g_assert_true(emitted);
+}
+static void mapped_binary_and_frozen_rails(void)
+{
+    Fixture f = fixture(); attach_fixture(&f);
+    gtk_stack_set_hhomogeneous(f.backend.stack, FALSE);
+    gtk_stack_set_vhomogeneous(f.backend.stack, FALSE); map_fixture(&f);
+    /* Real binary lines are unwrapped; timestamps and a narrow window force
+     * horizontal overflow as well as a lazily validated vertical buffer. */
+    TioSessionConfig config = {.baud="115200", .data_bits="8", .parity="none", .stop_bits="1", .timestamps=TRUE};
+    tio_crt_display_tick(f.display, &config, g_get_monotonic_time());
+    gtk_window_set_default_size(GTK_WINDOW(f.window), 420, 300);
+    feed_rows(&f, 1000);
+    for (guint mode = TIO_DISPLAY_HEX; mode <= TIO_DISPLAY_DUAL; ++mode) {
+        tio_crt_display_set_mode(f.display, mode); dispatch(600);
+        for (guint frozen = 0; frozen < 2; ++frozen) {
+            if (frozen) { tio_crt_display_pause(f.display, TRUE); dispatch(300); }
+            GtkTextView *view = tio_crt_display_active_view(f.display);
+            GtkWidget *scroll = gtk_widget_get_ancestor(GTK_WIDGET(view), GTK_TYPE_SCROLLED_WINDOW);
+            g_assert_true(scroll == page_scroll(&f, frozen ? "display-frozen" : "display-dual"));
+            GtkWidget *page = assert_external_rails(scroll);
+            GtkWidget *h = gtk_grid_get_child_at(GTK_GRID(page), 0, 1);
+            GtkWidget *v = gtk_grid_get_child_at(GTK_GRID(page), 1, 0);
+            GtkAdjustment *ha = gtk_scrollbar_get_adjustment(GTK_SCROLLBAR(h));
+            GtkAdjustment *va = gtk_scrollbar_get_adjustment(GTK_SCROLLBAR(v));
+            gtk_adjustment_set_value(ha, 0); wheel_on_rail(h, 1, 0);
+            g_assert_cmpfloat(gtk_adjustment_get_value(ha), >, 0);
+            gtk_adjustment_set_value(va, 0); wheel_on_rail(v, 0, 1);
+            g_assert_cmpfloat(gtk_adjustment_get_value(va), >, 0);
+            for (guint frame = 0; frame < 4; ++frame) {
+                gtk_adjustment_set_value(ha, frame % 2 ? 0 : gtk_adjustment_get_upper(ha));
+                gtk_adjustment_set_value(va, frame % 2 ? 0 : gtk_adjustment_get_upper(va));
+                if (!frozen) feed_rows(&f, 8);
+                gtk_window_set_default_size(GTK_WINDOW(f.window), 420 + frame * 12, 300 + frame * 8);
+                dispatch(100); snapshot_window(&f);
+            }
+            if (frozen) { tio_crt_display_pause(f.display, FALSE); dispatch(300); }
+        }
+    }
+    /* Frozen plain text uses the same production scroller. The resting live
+     * backend stays the original stack child, with no added rail row. */
+    tio_crt_display_set_mode(f.display, TIO_DISPLAY_TEXT);
+    g_assert_true(gtk_stack_get_visible_child(f.backend.stack) == GTK_WIDGET(f.backend.source));
+    g_assert_true(gtk_widget_get_parent(GTK_WIDGET(f.backend.source)) == GTK_WIDGET(f.backend.stack));
+    g_autoptr(GString) text = g_string_new(NULL);
+    for (guint row = 0; row < 100; ++row) {
+        for (guint col = 0; col < 200; ++col) g_string_append_c(text, 'A');
+        g_string_append_c(text, '\n');
+    }
+    gtk_text_buffer_set_text(gtk_text_view_get_buffer(f.backend.source), text->str, -1);
+    tio_crt_display_pause(f.display, TRUE); dispatch(300);
+    assert_external_rails(page_scroll(&f, "display-frozen")); snapshot_window(&f);
+    dispose_fixture(&f);
+}
+static void retained_scrolls_after_detach(void)
+{
+    Fixture f = fixture(); attach_fixture(&f); feed_rows(&f, 80);
+    tio_crt_display_set_mode(f.display, TIO_DISPLAY_DUAL);
+    GtkWidget *scroll = g_object_ref(page_scroll(&f, "display-dual"));
+    GtkTextView *view = g_object_ref(tio_crt_display_active_view(f.display));
+    g_autoptr(GtkEventController) pointer = capture_controller(scroll, GTK_TYPE_GESTURE_CLICK, f.display);
+    g_autoptr(GtkEventController) wheel = capture_controller(scroll, GTK_TYPE_EVENT_CONTROLLER_SCROLL, f.display);
+    g_autoptr(GtkEventController) key = capture_controller(scroll, GTK_TYPE_EVENT_CONTROLLER_KEY, f.display);
+    GtkAdjustment *old = g_object_ref(gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(scroll)));
+    gtk_scrolled_window_set_vadjustment(GTK_SCROLLED_WINDOW(scroll), NULL);
+    gtk_scrolled_window_set_hadjustment(GTK_SCROLLED_WINDOW(scroll), NULL);
+    GtkAdjustment *current = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(scroll));
+    g_assert_true(old != current);
+    g_assert_cmpuint(g_signal_handler_find(old, G_SIGNAL_MATCH_DATA, 0, 0, NULL, NULL, f.display), ==, 0);
+    g_assert_cmpuint(g_signal_handler_find(current, G_SIGNAL_MATCH_DATA, 0, 0, NULL, NULL, f.display), !=, 0);
+    GtkWidget *rails = gtk_widget_get_parent(scroll);
+    g_assert_true(gtk_scrollbar_get_adjustment(GTK_SCROLLBAR(gtk_grid_get_child_at(GTK_GRID(rails), 1, 0))) == current);
+    g_assert_true(gtk_scrollbar_get_adjustment(GTK_SCROLLBAR(gtk_grid_get_child_at(GTK_GRID(rails), 0, 1))) ==
+        gtk_scrolled_window_get_hadjustment(GTK_SCROLLED_WINDOW(scroll)));
+    tio_crt_display_pause(f.display, TRUE);
+    GtkWidget *frozen = g_object_ref(page_scroll(&f, "display-frozen"));
+    GtkTextView *snapshot = g_object_ref(tio_crt_display_active_view(f.display));
+    dispose_fixture(&f);
+    gtk_adjustment_configure(old, 40, 0, 3000, 10, 100, 200); g_object_unref(old);
+    /* Rails/wrapper may already be gone. Retained scrolls, views and even
+     * controller references must never call the freed display/backend. */
+    gboolean handled = FALSE;
+    g_signal_emit_by_name(pointer, "pressed", 1, 0.0, 0.0);
+    g_signal_emit_by_name(wheel, "scroll", 0.0, -1.0, &handled);
+    g_signal_emit_by_name(key, "key-pressed", GDK_KEY_Home, 0, 0, &handled);
+    GtkWidget *scrolls[] = {scroll, frozen};
+    for (guint i = 0; i < G_N_ELEMENTS(scrolls); ++i) {
+        GtkAdjustment *a = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(scrolls[i]));
+        gtk_adjustment_configure(a, 20, 0, 2000, 10, 100, 200);
+        gtk_scrolled_window_set_hadjustment(GTK_SCROLLED_WINDOW(scrolls[i]), NULL);
+        gtk_scrolled_window_set_vadjustment(GTK_SCROLLED_WINDOW(scrolls[i]), NULL);
+        g_object_unref(scrolls[i]);
+    }
+    GtkTextIter a, b; GtkTextBuffer *buffer = gtk_text_view_get_buffer(view);
+    gtk_text_buffer_get_bounds(buffer, &a, &b); gtk_text_buffer_select_range(buffer, &a, &b);
+    gtk_text_buffer_set_text(gtk_text_view_get_buffer(snapshot), "retained snapshot", -1);
+    drain(); g_object_unref(view); g_object_unref(snapshot); drain();
+}
 int main(int argc, char **argv)
 {
     g_test_init(&argc, &argv, NULL);
+    g_log_set_always_fatal(G_LOG_FATAL_MASK | G_LOG_LEVEL_WARNING | G_LOG_LEVEL_CRITICAL);
     if (!gtk_init_check()) return 77;
     g_test_add_func("/w6/display/frozen-selectable-snapshot", freeze_snapshot);
     g_test_add_func("/w6/display/incremental-modes-idle", incremental_modes_and_idle);
@@ -417,5 +574,7 @@ int main(int argc, char **argv)
     g_test_add_func("/w6/display/clear-state-preserve-session", clear_display_state);
     g_test_add_func("/w6/display/mapped-clear-state-preserve-session", mapped_clear_display_state);
     g_test_add_func("/w6/display/page-owned-lifetime", page_owned_lifetime);
+    g_test_add_func("/w6/display/mapped-binary-frozen-external-rails", mapped_binary_and_frozen_rails);
+    g_test_add_func("/w6/display/retained-scrolls-after-detach", retained_scrolls_after_detach);
     return g_test_run();
 }

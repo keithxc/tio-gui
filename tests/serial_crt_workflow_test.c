@@ -345,7 +345,7 @@ static void check_freeze_expect(Tab *tab, int master, const char *log)
     g_test_message("freeze keeps PTY RX, Expect and logging alive; resume shows directional rows");
     GtkWidget *mode = choice_with(tab->page, "HEX + ASCII");
     g_assert_nonnull(mode);
-    gtk_drop_down_set_selected(GTK_DROP_DOWN(mode), 2);
+    gtk_drop_down_set_selected(GTK_DROP_DOWN(mode), TIO_DISPLAY_HEX);
     TioCrtDisplay *display = tio_crt_display_get(tab->page);
     g_assert_nonnull(display);
     WAIT_UNTIL(tio_crt_display_active_view(display) != NULL);
@@ -358,9 +358,18 @@ static void check_freeze_expect(Tab *tab, int master, const char *log)
     peer_write(master, "READY\n", 6);
     WAIT_UNTIL(tab->rx == rx + 6);
     spin(50);
+    g_assert_cmpstr(gtk_stack_get_visible_child_name(tab->console_stack), ==, "display-dual");
+    gboolean highlight = gtk_check_button_get_active(tab->highlight_toggle);
+    gtk_check_button_set_active(tab->highlight_toggle, !highlight);
+    g_assert_true(gtk_widget_get_mapped(GTK_WIDGET(tio_crt_display_active_view(display))));
+    tio_native_console_follow_bottom(tab);
+    gtk_drop_down_set_selected(GTK_DROP_DOWN(mode), TIO_DISPLAY_DUAL);
     click_named(tab->page, "Pause");
     g_assert_true(tio_crt_display_paused(display));
     GtkTextView *frozen = tio_crt_display_active_view(display);
+    gtk_check_button_set_active(tab->highlight_toggle, highlight);
+    g_assert_cmpstr(gtk_stack_get_visible_child_name(tab->console_stack), ==, "display-frozen");
+    g_assert_true(gtk_widget_get_mapped(GTK_WIDGET(frozen)));
     g_autofree gchar *before = view_text(frozen);
 
     TioSequence *sequence = tio_sequence_new("PTY expect after write");
