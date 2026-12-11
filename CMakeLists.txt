@@ -65,6 +65,7 @@ include(cmake/AdaptiveComponents.cmake)
 if(TIO_GUI_SERIAL_ONLY)
   include(cmake/SerialOnly.cmake)
   include(cmake/SerialWorkspaceTests.cmake)
+  include(cmake/Wave9Stress.cmake)
   return()
 endif()
 
@@ -251,3 +252,5 @@ foreach(TIO_GUI_ICON_SIZE 16 32 48 64 128 256 512)
       ${CMAKE_INSTALL_DATADIR}/icons/hicolor/${TIO_GUI_ICON_SIZE}x${TIO_GUI_ICON_SIZE}/apps
   )
 endforeach()
+
+include(cmake/Wave9Stress.cmake)
