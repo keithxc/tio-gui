@@ -1,5 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 static const struct { const char *input, *expected; } text_line_cases[] = {
+    {"before\x1b]title\nafter\n", "before\nafter\n"},
+    {"before\x1b[31\nafter\n", "before\nafter\n"},
+    {"before\x1b]title\030after\n", "beforeafter\n"},
     {"Downloading 1%\rDownloading 25%\rDownloading 100%\r\n", "Downloading 100%\n"},
     {"10%\n20%\r\n100%\n", "10%\n20%\n100%\n"},
     {"abcdef\rxy\n", "xycdef\n"},

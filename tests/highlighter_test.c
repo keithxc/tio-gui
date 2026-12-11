@@ -3,6 +3,12 @@
 #include "highlighter.h"
 #include "text_line_cases.h"
 
+static void feed_and_flush(TioHighlighter *h, const guint8 *bytes, gsize size) {
+  tio_highlighter_feed(h, bytes, size);
+  tio_highlighter_flush(h);
+}
+#define tio_highlighter_feed(h, b, n) feed_and_flush(h, b, n)
+
 static void test_progress(void) {
   g_autoptr(GtkTextBuffer) buffer = gtk_text_buffer_new(NULL);
   TioHighlighter *h = tio_highlighter_new(buffer);
@@ -153,13 +159,13 @@ static void test_incremental_tail(void) {
   gtk_text_iter_backward_chars(&start, 9);
   GtkTextTag *tag = gtk_text_tag_table_lookup(gtk_text_buffer_get_tag_table(buffer), "error");
   g_assert_false(gtk_text_iter_has_tag(&start, tag));
-  /* Split multibyte input replaces only the temporary invalid suffix. */
+  /* Split multibyte input is buffered until a complete character arrives. */
   tio_highlighter_feed(h, (const guint8 *)"\xe4", 1);
   tio_highlighter_feed(h, (const guint8 *)"\xb8\xad\n", 3);
   gtk_text_buffer_get_bounds(buffer, &start, &end);
   g_autofree char *actual = gtk_text_buffer_get_text(buffer, &start, &end, FALSE);
   g_assert_cmpstr(actual, ==, "ERROR extended prompt ready\nERRORLESS中\n");
-  g_assert_cmpuint(removed, ==, 1);
+  g_assert_cmpuint(removed, ==, 0);
   tio_highlighter_clear(h);
   tio_highlighter_feed(h, (const guint8 *)"new", 3);
   g_assert_cmpint(gtk_text_buffer_get_char_count(buffer), ==, 3);
@@ -240,8 +246,48 @@ static void test_long_history_bound(void) {
   tio_highlighter_free(h);
 }
 
+static void test_tag_lifetime(void) {
+  g_autoptr(GtkTextBuffer) buffer = gtk_text_buffer_new(NULL);
+  GtkTextTagTable *table = gtk_text_buffer_get_tag_table(buffer);
+  GtkTextTag *external = gtk_text_buffer_create_tag(buffer, "error", NULL);
+  TioHighlighter *h = tio_highlighter_new(buffer);
+  GtkTextTag *tag = gtk_text_tag_table_lookup(table, "info");
+  gtk_text_tag_table_remove(table, tag);
+  tio_highlighter_feed(h, (const guint8 *)"INFO ERROR", 10);
+  GtkTextIter start, end;
+  gtk_text_buffer_get_bounds(buffer, &start, &end);
+  GtkTextTag *search = gtk_text_buffer_create_tag(buffer, "search", NULL);
+  gtk_text_buffer_apply_tag(buffer, search, &start, &end);
+  tio_highlighter_feed(h, (const guint8 *)" tail", 5);
+  gtk_text_buffer_get_start_iter(buffer, &start);
+  g_assert_true(gtk_text_iter_has_tag(&start, search));
+  g_assert_false(tio_highlighter_rules(h, "[rule:x]\npattern=x\ncolor=red\nbold=maybe\n", NULL));
+  tio_highlighter_free(h);
+  g_assert_true(gtk_text_tag_table_lookup(table, "error") == external);
+  h = tio_highlighter_new(buffer);
+  tio_highlighter_feed(h, (const guint8 *)"INFO\n", 5);
+  tio_highlighter_free(h);
+}
+
+static void test_display_cadence(void) {
+  g_autoptr(GtkTextBuffer) buffer = gtk_text_buffer_new(NULL);
+  TioHighlighter *h = tio_highlighter_new(buffer);
+  /* Bypass the synchronous test helper to exercise production scheduling. */
+  (tio_highlighter_feed)(h, (const guint8 *)"x", 1);
+  for (guint i = 0; i < 100; ++i) (tio_highlighter_feed)(h, (const guint8 *)"x", 1);
+  gint64 until = g_get_monotonic_time() + G_TIME_SPAN_SECOND;
+  while (gtk_text_buffer_get_char_count(buffer) != 101 && g_get_monotonic_time() < until)
+    g_main_context_iteration(NULL, FALSE);
+  g_assert_cmpint(gtk_text_buffer_get_char_count(buffer), ==, 101);
+  (tio_highlighter_feed)(h, (const guint8 *)"pending", 7);
+  tio_highlighter_free(h); /* Cancels the pending source. */
+  while (g_main_context_iteration(NULL, FALSE)) {}
+}
+
 int main(int argc, char **argv) {
   g_test_init(&argc, &argv, NULL);
+  g_test_add_func("/highlighter/tag-lifetime", test_tag_lifetime);
+  g_test_add_func("/highlighter/display-cadence", test_display_cadence);
   g_test_add_func("/highlighter/flood-clear", test_flood_clear);
   g_test_add_func("/highlighter/long-history-bound", test_long_history_bound);
   g_test_add_func("/highlighter/serial-log-rules", test_serial_log_rules);

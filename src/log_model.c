@@ -128,7 +128,8 @@ static gboolean json_depth_ok(const char *text)
             if (escape) escape = FALSE;
             else if (*p == '\\') escape = TRUE;
             else if (*p == '"') string = FALSE;
-        } else if (*p == '"') string = TRUE;
+        } else if (*p == '/' || *p == '\'') return FALSE; /* No JSON extensions. */
+        else if (*p == '"') string = TRUE;
         else if (*p == '{' || *p == '[') { if (++depth > 32) return FALSE; }
         else if (*p == '}' || *p == ']') { if (depth) --depth; }
     }
@@ -136,10 +137,7 @@ static gboolean json_depth_ok(const char *text)
 }
 static void set_value(JsonObject *object, const char *key, const char *text)
 {
-    char *end = NULL;
-    double value = g_ascii_strtod(text, &end);
-    if (*text && end && !*end && isfinite(value)) json_object_set_double_member(object, key, value);
-    else json_object_set_string_member(object, key, text);
+    json_object_set_string_member(object, key, text);
 }
 JsonNode *tio_log_entry_fields(const TioLogEntry *entry)
 {
@@ -153,7 +151,14 @@ JsonNode *tio_log_entry_fields(const TioLogEntry *entry)
     /* Token scanning avoids an unbounded regex on arbitrary device output. */
     const char *p = text;
     guint fields = 0;
-    while (*p && fields < 128) {
+    gboolean csv_record = *text == '"' && strchr(text, ',');
+    while (!csv_record && *p && fields < 128) {
+        if (*p == '"' || *p == '\'') {
+            char quote = *p++;
+            while (*p && *p != quote) ++p;
+            if (*p) ++p;
+            continue;
+        }
         if (!(g_ascii_isalpha(*p) || *p == '_')) { ++p; continue; }
         const char *start = p++;
         while (g_ascii_isalnum(*p) || *p == '_' || *p == '.' || *p == '-') ++p;

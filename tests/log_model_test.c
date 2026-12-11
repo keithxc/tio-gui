@@ -2,6 +2,7 @@
 #include "log_model.h"
 #include <string.h>
 #include "text_line_cases.h"
+#include "text_line.h"
 
 static void progress(void)
 {
@@ -93,9 +94,46 @@ static void csv(void)
     g_autofree gchar *row = tio_log_csv_row(&entry, NULL);
     g_assert_cmpstr(row, ==, "42,DATA,\"'  =HYPERLINK(\"\"x\"\")\"\n");
 }
+static void field_lexemes(void)
+{
+    TioLogEntry entry = {.text = "\"00123\",\"9007199254740993\",\"https://example.test\""};
+    g_autoptr(JsonNode) root = tio_log_entry_fields(&entry);
+    JsonObject *object = json_node_get_object(root);
+    g_assert_cmpstr(json_object_get_string_member(object, "col1"), ==, "00123");
+    g_assert_cmpstr(json_object_get_string_member(object, "col2"), ==, "9007199254740993");
+    g_assert_cmpstr(json_object_get_string_member(object, "col3"), ==, "https://example.test");
+    TioLogEntry kv = {.text = "id=00123 count=9007199254740993"};
+    g_autoptr(JsonNode) fields = tio_log_entry_fields(&kv);
+    g_assert_cmpstr(json_object_get_string_member(json_node_get_object(fields), "id"), ==, "00123");
+    TioLogEntry comment = {.text = "{ /* comment */ \"x\": 1}"};
+    g_autoptr(JsonNode) fallback = tio_log_entry_fields(&comment);
+    g_assert_false(json_object_has_member(json_node_get_object(fallback), "x"));
+}
+
+static void complete_utf8(void)
+{
+    TioTextLine state = {0};
+    g_autoptr(GByteArray) line = g_byte_array_new();
+    const char *initial = "1234567";
+    for (const char *p = initial; *p; ++p) tio_text_line_feed(&state, line, *p, 8);
+    const char *character = "中";
+    for (const char *p = character; *p; ++p) tio_text_line_feed(&state, line, (guint8)*p, 8);
+    g_assert_cmpmem(line->data, line->len, initial, 7);
+    tio_text_line_feed(&state, line, '\r', 8);
+    for (const char *p = character; *p; ++p) tio_text_line_feed(&state, line, (guint8)*p, 8);
+    g_assert_cmpmem(line->data, line->len, initial, 7);
+    g_assert_true(g_utf8_validate((char *)line->data, line->len, NULL));
+    tio_text_line_feed(&state, line, '\n', 8);
+    g_byte_array_set_size(line, 0);
+    for (const char *p = character; *p; ++p) tio_text_line_feed(&state, line, (guint8)*p, 8);
+    g_assert_cmpmem(line->data, line->len, character, strlen(character));
+}
+
 int main(int argc, char **argv)
 {
     g_test_init(&argc, &argv, NULL);
+    g_test_add_func("/log-model/field-lexemes", field_lexemes);
+    g_test_add_func("/log-model/complete-utf8", complete_utf8);
     g_test_add_func("/log-model/parsing", parsing);
     g_test_add_func("/log-model/retention-regex-limits", limits);
     g_test_add_func("/log-model/csv-formula", csv);

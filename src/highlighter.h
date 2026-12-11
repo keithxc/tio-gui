@@ -16,3 +16,6 @@ gboolean tio_highlighter_cursor(TioHighlighter *highlighter, GtkTextIter *iter);
 
 /* Replace up to 32 bounded regex/color rules atomically; empty text resets. */
 gboolean tio_highlighter_rules(TioHighlighter *highlighter, const char *ini, GError **error);
+
+/* Render the latest partial line immediately (normally coalesced to 16 ms). */
+void tio_highlighter_flush(TioHighlighter *highlighter);

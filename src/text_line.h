@@ -10,7 +10,8 @@ typedef struct {
     guint cursor, parameter;
     gboolean esc, csi, osc, osc_esc, unsupported;
     gboolean private, cursor_hidden;
-    guint continuation;
+    guint continuation, pending_len, escape_length;
+    guint8 pending[4];
 } TioTextLine;
 
 static inline guint tio_text_line_next(GByteArray *line, guint position)
@@ -35,11 +36,43 @@ static inline void tio_text_line_right(TioTextLine *state, GByteArray *line,
             ? tio_text_line_next(line, state->cursor) : state->cursor + 1;
 }
 
+/* Commit only a complete validated character; a full line is unchanged if the
+ * whole replacement does not fit. Pending UTF-8 never enters the edit buffer. */
+static inline void tio_text_line_character(TioTextLine *state, GByteArray *line,
+                                            const guint8 *bytes, guint size, guint limit)
+{
+    guint start = state->cursor;
+    if (start >= limit) return;
+    guint end = start < line->len ? tio_text_line_next(line, start) : line->len;
+    guint tail = start < line->len ? line->len - end : 0;
+    if (size > limit - start || tail > limit - start - size) return;
+    guint old = line->len, length = start + size + tail;
+    if (length > old) g_byte_array_set_size(line, length);
+    if (tail) memmove(line->data + start + size, line->data + end, tail);
+    if (start > old) memset(line->data + old, ' ', start - old);
+    memcpy(line->data + start, bytes, size);
+    g_byte_array_set_size(line, length);
+    state->cursor += size;
+}
+
 /* Returns TRUE only for LF; callers publish the line and clear its bytes.
  * CR moves to column one without committing a new log entry. */
 static inline gboolean tio_text_line_feed(TioTextLine *state, GByteArray *line,
                                           guint8 byte, guint limit)
 {
+    /* LF always commits a record, including an incomplete control sequence. */
+    if (byte == '\n') {
+        gboolean hidden = state->cursor_hidden;
+        *state = (TioTextLine){.cursor_hidden = hidden};
+        return TRUE;
+    }
+    if (byte == 24 || byte == 26 ||
+        ((state->esc || state->csi || state->osc) && ++state->escape_length > 1024)) {
+        state->esc = state->csi = state->osc = state->osc_esc = FALSE;
+        state->escape_length = 0;
+        state->continuation = state->pending_len = 0;
+        if (byte == 24 || byte == 26) return FALSE;
+    }
     if (state->osc) {
         if (byte == 7 || (state->osc_esc && byte == '\\')) state->osc = FALSE;
         state->osc_esc = byte == 27;
@@ -47,8 +80,9 @@ static inline gboolean tio_text_line_feed(TioTextLine *state, GByteArray *line,
     }
     if (byte == 27) {
         state->esc = TRUE;
+        state->escape_length = 0;
         state->csi = FALSE;
-        state->continuation = 0;
+        state->continuation = state->pending_len = 0;
         return FALSE;
     }
     if (state->csi) {
@@ -152,37 +186,27 @@ static inline gboolean tio_text_line_feed(TioTextLine *state, GByteArray *line,
         state->private = FALSE;
         return FALSE;
     }
-    if (byte < 32) state->continuation = 0;
+    if (byte < 32) state->continuation = state->pending_len = 0;
     if (byte == '\r') { state->cursor = 0; return FALSE; }
-    if (byte == '\n') { state->cursor = 0; return TRUE; }
     if (byte == '\b') {
         state->cursor = tio_text_line_previous(line, state->cursor);
         return FALSE;
     }
-    if (byte < 32 && byte != '\t') return FALSE;
-    if (byte == 127 || state->cursor >= limit) return FALSE;
-
-    /* A UTF-8 leading byte replaces one old character. Its continuation bytes
-     * are inserted, including when the character spans separate socket reads. */
-    gboolean continuation = state->continuation && (byte & 0xc0) == 0x80;
-    if (continuation) --state->continuation;
-    else {
-        state->continuation = byte >= 0xc2 && byte <= 0xdf ? 1 :
-            byte >= 0xe0 && byte <= 0xef ? 2 : byte >= 0xf0 && byte <= 0xf4 ? 3 : 0;
-        if (state->cursor < line->len) {
-            guint end = tio_text_line_next(line, state->cursor);
-            g_byte_array_remove_range(line, state->cursor, end - state->cursor);
+    if ((byte < 32 && byte != '\t') || byte == 127) return FALSE;
+    if (state->continuation && (byte & 0xc0) == 0x80) {
+        state->pending[state->pending_len++] = byte;
+        if (--state->continuation == 0) {
+            if (g_utf8_validate((const char *)state->pending, state->pending_len, NULL))
+                tio_text_line_character(state, line, state->pending, state->pending_len, limit);
+            state->pending_len = 0;
         }
+        return FALSE;
     }
-    if (state->cursor > line->len) {
-        guint old = line->len;
-        g_byte_array_set_size(line, state->cursor);
-        memset(line->data + old, ' ', state->cursor - old);
-    }
-    if (line->len >= limit) return FALSE;
-    guint old = line->len;
-    g_byte_array_set_size(line, old + 1);
-    memmove(line->data + state->cursor + 1, line->data + state->cursor, old - state->cursor);
-    line->data[state->cursor++] = byte;
+    state->continuation = byte >= 0xc2 && byte <= 0xdf ? 1 :
+        byte >= 0xe0 && byte <= 0xef ? 2 : byte >= 0xf0 && byte <= 0xf4 ? 3 : 0;
+    state->pending_len = 0;
+    if (state->continuation) {
+        state->pending[0] = byte; state->pending_len = 1;
+    } else if (byte < 128) tio_text_line_character(state, line, &byte, 1, limit);
     return FALSE;
 }

@@ -69,6 +69,7 @@ static const HighlightRule rules[] = {
 typedef struct {
   GRegex *regex;
   GtkTextTag *tag;
+  gboolean detached;
 } CompiledRule;
 
 struct _TioHighlighter {
@@ -78,7 +79,36 @@ struct _TioHighlighter {
   TioTextLine editing;
   gint partial_chars;
   gchar *rendered;
+  guint builtin_count;
+  gulong removed_handler;
+  GSource *pending;
+  gint64 last_render;
 };
+
+static void tag_removed(GtkTextTagTable *table, GtkTextTag *tag, gpointer data) {
+  (void)table;
+  TioHighlighter *h = data;
+  for (guint i = 0; i < h->compiled->len; ++i) {
+    CompiledRule *rule = &g_array_index(h->compiled, CompiledRule, i);
+    if (rule->tag == tag) rule->detached = TRUE;
+  }
+}
+
+static GtkTextTag *create_tag(TioHighlighter *h, const char *name,
+                              const char *color, gboolean bold) {
+  GtkTextTagTable *table = gtk_text_buffer_get_tag_table(h->buffer);
+  GtkTextTag *tag = gtk_text_buffer_create_tag(h->buffer,
+      gtk_text_tag_table_lookup(table, name) ? NULL : name,
+      "foreground", color, "weight", bold ? PANGO_WEIGHT_BOLD : PANGO_WEIGHT_NORMAL, NULL);
+  return tag ? g_object_ref(tag) : NULL;
+}
+
+static void discard_rule(TioHighlighter *h, CompiledRule *rule) {
+  if (!rule->detached)
+    gtk_text_tag_table_remove(gtk_text_buffer_get_tag_table(h->buffer), rule->tag);
+  g_object_unref(rule->tag);
+  g_regex_unref(rule->regex);
+}
 
 static void trim_scrollback(TioHighlighter *highlighter) {
   gint lines = gtk_text_buffer_get_line_count(highlighter->buffer);
@@ -106,6 +136,7 @@ static void apply_rules(TioHighlighter *highlighter, gint line_start,
        ++rule_index) {
     CompiledRule *rule =
         &g_array_index(highlighter->compiled, CompiledRule, rule_index);
+    if (rule->detached) continue;
     g_autoptr(GMatchInfo) match = NULL;
     g_regex_match(rule->regex, text, 0, &match);
     guint matches = 0;
@@ -141,7 +172,7 @@ static void apply_rules(TioHighlighter *highlighter, gint line_start,
    visible prompt on every small serial read. */
 static void render_line(TioHighlighter *highlighter) {
   g_autofree char *valid = g_utf8_make_valid(
-      (const char *)highlighter->line->data, highlighter->line->len);
+      highlighter->line->len ? (const char *)highlighter->line->data : "", highlighter->line->len);
   const char *old = highlighter->rendered ? highlighter->rendered : "";
   if (strcmp(old, valid) == 0) return;
   gint common = 0;
@@ -162,11 +193,32 @@ static void render_line(TioHighlighter *highlighter) {
   gtk_text_buffer_get_iter_at_offset(highlighter->buffer, &start, offset);
   gtk_text_buffer_get_end_iter(highlighter->buffer, &end);
   /* A previously complete token can stop matching when its suffix arrives. */
-  gtk_text_buffer_remove_all_tags(highlighter->buffer, &start, &end);
+  for (guint i = 0; i < highlighter->compiled->len; ++i) {
+    CompiledRule *rule = &g_array_index(highlighter->compiled, CompiledRule, i);
+    if (!rule->detached) gtk_text_buffer_remove_tag(highlighter->buffer, rule->tag, &start, &end);
+  }
   apply_rules(highlighter, offset, valid);
   highlighter->partial_chars = (gint)g_utf8_strlen(valid, -1);
   g_free(highlighter->rendered);
   highlighter->rendered = g_steal_pointer(&valid);
+}
+
+/* Explicit synchronization for cursor queries and deterministic callers. */
+void tio_highlighter_flush(TioHighlighter *h) {
+  if (h->pending) {
+    g_source_destroy(h->pending); g_source_unref(h->pending); h->pending = NULL;
+  }
+  render_line(h);
+  h->last_render = g_get_monotonic_time();
+  trim_scrollback(h);
+}
+
+static gboolean display_pending(gpointer data) {
+  TioHighlighter *h = data;
+  g_clear_pointer(&h->pending, g_source_unref);
+  render_line(h); trim_scrollback(h);
+  h->last_render = g_get_monotonic_time();
+  return G_SOURCE_REMOVE;
 }
 
 static void flush_line(TioHighlighter *highlighter) {
@@ -188,6 +240,8 @@ TioHighlighter *tio_highlighter_new(GtkTextBuffer *buffer) {
   highlighter->buffer = g_object_ref(buffer);
   highlighter->compiled = g_array_new(FALSE, FALSE, sizeof(CompiledRule));
   highlighter->line = g_byte_array_sized_new(256);
+  highlighter->removed_handler = g_signal_connect(gtk_text_buffer_get_tag_table(buffer),
+      "tag-removed", G_CALLBACK(tag_removed), highlighter);
 
   for (guint index = 0; index < G_N_ELEMENTS(rules); ++index) {
     g_autoptr(GError) error = NULL;
@@ -199,13 +253,13 @@ TioHighlighter *tio_highlighter_new(GtkTextBuffer *buffer) {
                 error->message);
       continue;
     }
-    GtkTextTag *tag = gtk_text_buffer_create_tag(
-        buffer, rules[index].name, "foreground", rules[index].foreground,
-        "weight", rules[index].bold ? PANGO_WEIGHT_BOLD : PANGO_WEIGHT_NORMAL,
-        NULL);
+    GtkTextTag *tag = create_tag(highlighter, rules[index].name,
+                                  rules[index].foreground, rules[index].bold);
+    if (!tag) { g_regex_unref(regex); continue; }
     CompiledRule compiled = {.regex = regex, .tag = tag};
     g_array_append_val(highlighter->compiled, compiled);
   }
+  highlighter->builtin_count = highlighter->compiled->len;
   return highlighter;
 }
 
@@ -230,22 +284,25 @@ gboolean tio_highlighter_rules(TioHighlighter *highlighter, const char *ini, GEr
     if (!g_str_has_prefix(groups[i], "rule:") || strlen(pattern) > 1024 || !*pattern || !gdk_rgba_parse(&rgba, color)) {
       g_set_error_literal(error, G_KEY_FILE_ERROR, G_KEY_FILE_ERROR_INVALID_VALUE, "Each [rule:name] needs a pattern up to 1024 bytes and a valid color"); return FALSE;
     }
-    bold[i] = g_key_file_get_boolean(file, groups[i], "bold", NULL);
+    if (g_key_file_has_key(file, groups[i], "bold", NULL)) {
+      g_autoptr(GError) parse_error = NULL;
+      bold[i] = g_key_file_get_boolean(file, groups[i], "bold", &parse_error);
+      if (parse_error) { g_propagate_error(error, g_steal_pointer(&parse_error)); return FALSE; }
+    }
     g_autofree gchar *bounded = g_strconcat("(*LIMIT_MATCH=1000)(*LIMIT_DEPTH=100)(*LIMIT_HEAP=1024)", pattern, NULL);
     GRegex *regex = g_regex_new(bounded, G_REGEX_CASELESS | G_REGEX_OPTIMIZE, 0, error);
     if (!regex) return FALSE;
     g_ptr_array_add(patterns, regex); g_ptr_array_add(colors, g_steal_pointer(&color));
   }
   /* Validate the entire replacement before removing the previous custom rules. */
-  while (highlighter->compiled->len > G_N_ELEMENTS(rules)) {
+  while (highlighter->compiled->len > highlighter->builtin_count) {
     CompiledRule *rule = &g_array_index(highlighter->compiled, CompiledRule, highlighter->compiled->len - 1);
-    gtk_text_tag_table_remove(gtk_text_buffer_get_tag_table(highlighter->buffer), rule->tag);
-    g_regex_unref(rule->regex); g_array_set_size(highlighter->compiled, highlighter->compiled->len - 1);
+    discard_rule(highlighter, rule); g_array_set_size(highlighter->compiled, highlighter->compiled->len - 1);
   }
   for (guint i = 0; i < count; ++i) {
-    GtkTextTag *tag = gtk_text_buffer_create_tag(highlighter->buffer, groups[i], "foreground", g_ptr_array_index(colors, i),
-        "weight", bold[i] ? PANGO_WEIGHT_BOLD : PANGO_WEIGHT_NORMAL, NULL);
-    CompiledRule compiled = {g_regex_ref(g_ptr_array_index(patterns, i)), tag};
+    GtkTextTag *tag = create_tag(highlighter, groups[i], g_ptr_array_index(colors, i), bold[i]);
+    if (!tag) continue;
+    CompiledRule compiled = {.regex = g_regex_ref(g_ptr_array_index(patterns, i)), .tag = tag};
     g_array_append_val(highlighter->compiled, compiled);
   }
   return TRUE;
@@ -263,16 +320,22 @@ void tio_highlighter_feed(TioHighlighter *highlighter, const guint8 *data,
       if (++completed % 64 == 0) trim_scrollback(highlighter);
     }
   }
-  render_line(highlighter);
+  if (g_get_monotonic_time() - highlighter->last_render >= 16000)
+    tio_highlighter_flush(highlighter);
+  else if (!highlighter->pending) {
+    highlighter->pending = g_timeout_source_new(16);
+    g_source_set_callback(highlighter->pending, display_pending, highlighter, NULL);
+    g_source_attach(highlighter->pending, g_main_context_get_thread_default());
+  }
   trim_scrollback(highlighter);
 }
 
 gboolean tio_highlighter_cursor(TioHighlighter *highlighter, GtkTextIter *iter) {
   guint bytes = MIN(highlighter->editing.cursor, highlighter->line->len);
-  g_autofree char *prefix = g_utf8_make_valid((const char *)highlighter->line->data, bytes);
+  g_autofree char *prefix = g_utf8_make_valid(bytes ? (const char *)highlighter->line->data : "", bytes);
   gint chars = (gint)g_utf8_strlen(prefix, -1);
   gint offset = gtk_text_buffer_get_char_count(highlighter->buffer) -
-                highlighter->partial_chars + chars;
+                highlighter->partial_chars + MIN(chars, highlighter->partial_chars);
   gtk_text_buffer_get_iter_at_offset(highlighter->buffer, iter, offset);
   return !highlighter->editing.cursor_hidden;
 }
@@ -286,6 +349,9 @@ static void remove_buffer_tag(GtkTextTag *tag, gpointer data) {
 
 void tio_highlighter_clear(TioHighlighter *highlighter) {
   g_return_if_fail(highlighter != NULL);
+  if (highlighter->pending) {
+    g_source_destroy(highlighter->pending); g_source_unref(highlighter->pending); highlighter->pending = NULL;
+  }
   /* Visit each tag once, including search tags, before deleting its text.
      Direct deletion repeatedly rebalances the tagged text tree. Keep the
      table intact so custom rules and search continue to work after clear. */
@@ -305,8 +371,10 @@ void tio_highlighter_free(TioHighlighter *highlighter) {
   for (guint index = 0; index < highlighter->compiled->len; ++index) {
     CompiledRule *rule =
         &g_array_index(highlighter->compiled, CompiledRule, index);
-    g_regex_unref(rule->regex);
+    discard_rule(highlighter, rule);
   }
+  g_signal_handler_disconnect(gtk_text_buffer_get_tag_table(highlighter->buffer), highlighter->removed_handler);
+  if (highlighter->pending) { g_source_destroy(highlighter->pending); g_source_unref(highlighter->pending); }
   g_array_unref(highlighter->compiled);
   g_byte_array_unref(highlighter->line);
   g_object_unref(highlighter->buffer);
