@@ -266,7 +266,12 @@ static void binary_history(void)
 
 int main(int argc, char **argv)
 {
-    g_test_init(&argc, &argv, NULL); gtk_init();
+    g_test_init(&argc, &argv, NULL);
+#ifdef TIO_NATIVE_I18N
+    /* Assertions below use English source text, independent of host defaults. */
+    g_assert_true(native_set_language("en"));
+#endif
+    gtk_init();
     g_test_add_func("/analyzer/binary-vectors", binary_vectors);
     g_test_add_func("/analyzer/binary-history", binary_history);
     g_test_add_func("/analyzer/preset-validation", preset_validation);

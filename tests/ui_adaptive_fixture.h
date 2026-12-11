@@ -111,31 +111,39 @@ static void matrix_reveal_classification(GtkWidget *result, const char *classifi
     const char *text = gtk_label_get_text(GTK_LABEL(result));
     const char *match = strstr(text, classification);
     g_assert_nonnull(match);
-    int x, y;
-    gtk_label_get_layout_offsets(GTK_LABEL(result), &x, &y);
-    PangoRectangle first, last;
-    PangoLayout *layout = gtk_label_get_layout(GTK_LABEL(result));
-    pango_layout_index_to_pos(layout, (int)(match - text + 1), &first);
-    pango_layout_index_to_pos(layout,
-        (int)(g_utf8_prev_char(match + strlen(classification) - 1) - text), &last);
+    /* The match is delimited by newlines, so use the first and last UTF-8
+     * codepoints of the classification itself as Pango byte indices. */
+    int begin = (int)(match + 1 - text);
+    int end = (int)(g_utf8_prev_char(match + strlen(classification) - 1) - text);
     for (GtkWidget *p = gtk_widget_get_parent(result); p; p = gtk_widget_get_parent(p)) {
         if (!GTK_IS_SCROLLED_WINDOW(p)) continue;
         GtkWidget *viewport = gtk_scrolled_window_get_child(GTK_SCROLLED_WINDOW(p));
-        graphene_rect_t bounds;
-        g_assert_true(gtk_widget_compute_bounds(result, viewport, &bounds));
         GtkAdjustment *a = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(p));
-        double top = bounds.origin.y + y + (double)first.y / PANGO_SCALE;
-        double bottom = bounds.origin.y + y + (double)(last.y + last.height) / PANGO_SCALE;
-        double value = gtk_adjustment_get_value(a);
-        gtk_adjustment_clamp_page(a, value + top, value + bottom);
         const gint64 deadline = g_get_monotonic_time() + G_TIME_SPAN_SECOND;
+        unsigned visible_samples = 0;
+        double top, bottom;
         do {
-            matrix_spin(5);
+            matrix_spin(20);
+            int x, y;
+            PangoRectangle first, last;
+            gtk_label_get_layout_offsets(GTK_LABEL(result), &x, &y);
+            PangoLayout *layout = gtk_label_get_layout(GTK_LABEL(result));
+            pango_layout_index_to_pos(layout, begin, &first);
+            pango_layout_index_to_pos(layout, end, &last);
+            graphene_rect_t bounds;
             g_assert_true(gtk_widget_compute_bounds(result, viewport, &bounds));
             top = bounds.origin.y + y + (double)first.y / PANGO_SCALE;
             bottom = bounds.origin.y + y + (double)(last.y + last.height) / PANGO_SCALE;
-        } while ((top < -.5 || bottom > gtk_widget_get_height(viewport) + .5) &&
-                 g_get_monotonic_time() < deadline);
+            double height = gtk_widget_get_height(viewport);
+            if (top >= -.5 && bottom <= height + .5) {
+                if (++visible_samples >= 2) break;
+            } else {
+                /* Expansion can reflow after the first adjustment. Recenter
+                 * from the current allocation before checking another frame. */
+                visible_samples = 0;
+                gtk_adjustment_set_value(a, gtk_adjustment_get_value(a) + (top + bottom - height) / 2);
+            }
+        } while (g_get_monotonic_time() < deadline);
         g_assert_cmpfloat(top, >=, -.5);
         g_assert_cmpfloat(bottom, <=, gtk_widget_get_height(viewport) + .5);
     }
