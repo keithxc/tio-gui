@@ -97,7 +97,7 @@ add_library(tio-gui-desktop STATIC
   src/highlighter.c
   src/payload.c
   src/quick_presets.c
-  src/sequence.c
+  src/sequence.c src/sequence_runner.c
   src/serial_options.c
   src/connection_state.c
   src/log_model.c
@@ -180,9 +180,9 @@ if(BUILD_TESTING)
   target_include_directories(serial-options-test PRIVATE src)
   target_link_libraries(serial-options-test PRIVATE PkgConfig::GTK4)
   add_test(NAME serial-options COMMAND serial-options-test)
-  add_executable(sequence-test tests/sequence_test.c src/sequence.c src/payload.c)
+  add_executable(sequence-test tests/sequence_test.c src/sequence.c src/sequence_runner.c src/payload.c)
   target_include_directories(sequence-test PRIVATE src)
-  target_link_libraries(sequence-test PRIVATE PkgConfig::GTK4)
+  target_link_libraries(sequence-test PRIVATE tio-ui-language PkgConfig::GTK4 PkgConfig::PCRE2)
   add_test(NAME sequence COMMAND sequence-test)
   add_executable(quick-presets-test tests/quick_presets_test.c src/quick_presets.c src/payload.c ${TIO_SETTINGS_SOURCES})
   target_include_directories(quick-presets-test PRIVATE src)

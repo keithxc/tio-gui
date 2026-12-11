@@ -117,7 +117,7 @@ static void maximum_steps_roundtrip(void)
     tio_sequence_free(decoded);
     tio_sequence_free(sequence);
     g_autoptr(GString) lines = g_string_new("[sequence]\nversion=1\nname=X\ncount=1\n");
-    for (guint i = 0; i < 2048; ++i) g_string_append(lines, "# ordinary comment\n");
+    for (guint i = 0; i < 4096; ++i) g_string_append(lines, "# ordinary comment\n");
     g_assert_null(tio_sequence_decode(lines->str, lines->len, NULL));
 }
 
@@ -157,9 +157,64 @@ static void callback_lifecycle(void)
     tio_sequence_free(sequence);
 }
 
+static void expect_format(void)
+{
+    TioSequence *sequence = tio_sequence_new("New options");
+    sequence->repeat_count = 7;
+    tio_sequence_add(sequence, "AT", 0, 0, 0, 10);
+    TioSequenceStep *step = g_ptr_array_index(sequence->steps, 0);
+    step->expect = g_strdup("OK\\x00"); step->expect_mode = 1;
+    step->timeout_ms = 500; step->timeout_continue = TRUE;
+    gsize length;
+    g_autofree gchar *text = tio_sequence_encode(sequence, &length);
+    g_assert_nonnull(text);
+    g_assert_nonnull(strstr(text, "version=2"));
+    TioSequence *restored = tio_sequence_decode(text, length, NULL);
+    g_assert_nonnull(restored);
+    g_assert_cmpuint(restored->repeat_count, ==, 7);
+    TioSequenceStep *copy = g_ptr_array_index(restored->steps, 0);
+    g_assert_cmpstr(copy->expect, ==, step->expect);
+    g_assert_cmpuint(copy->timeout_ms, ==, 500);
+    g_assert_true(copy->timeout_continue);
+    tio_sequence_free(restored);
+    step->expect_mode = 2; g_free(step->expect); step->expect = g_strdup("[");
+    g_assert_false(tio_sequence_validate(sequence, NULL));
+    step->expect_mode = 3;
+    g_assert_false(tio_sequence_validate(sequence, NULL));
+    step->expect_mode = 1; step->timeout_ms = 0;
+    g_assert_false(tio_sequence_validate(sequence, NULL));
+    tio_sequence_free(sequence);
+    const char *legacy = "[sequence]\nversion=1\nname=Old\ncount=1\n"
+        "[step-1]\npayload=AT\nmode=0\nending=0\ncrc=0\ndelay=0\n";
+    restored = tio_sequence_decode(legacy, strlen(legacy), NULL);
+    g_assert_nonnull(restored); g_assert_cmpuint(restored->repeat_count, ==, 1);
+    copy = g_ptr_array_index(restored->steps, 0);
+    g_assert_cmpuint(copy->expect_mode, ==, 0); tio_sequence_free(restored);
+    g_autofree gchar *invalid = g_strconcat(legacy, "[sequence]\nrepeat=invalid\n", NULL);
+    g_assert_null(tio_sequence_decode(invalid, strlen(invalid), NULL));
+}
+
+static void maximum_expect_steps(void)
+{
+    TioSequence *sequence = tio_sequence_new("All steps wait");
+    for (guint i = 0; i < 256; ++i) {
+        tio_sequence_add(sequence, "AT", 0, 0, 0, 0);
+        TioSequenceStep *step = g_ptr_array_index(sequence->steps, i);
+        step->expect_mode = 1; step->expect = g_strdup("OK"); step->timeout_ms = 1000;
+    }
+    gsize length;
+    g_autofree gchar *encoded = tio_sequence_encode(sequence, &length);
+    g_assert_nonnull(encoded);
+    TioSequence *restored = tio_sequence_decode(encoded, length, NULL);
+    g_assert_nonnull(restored); g_assert_cmpuint(restored->steps->len, ==, 256);
+    tio_sequence_free(restored); tio_sequence_free(sequence);
+}
+
 int main(int argc, char **argv)
 {
     g_test_init(&argc, &argv, NULL);
+    g_test_add_func("/sequence/expect-format", expect_format);
+    g_test_add_func("/sequence/maximum-expect-steps", maximum_expect_steps);
     g_test_add_func("/sequence/lifecycle", lifecycle);
     g_test_add_func("/sequence/serialization", serialization);
     g_test_add_func("/sequence/maximum-steps", maximum_steps_roundtrip);
