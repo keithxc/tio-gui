@@ -6,6 +6,11 @@
 
 `tio-gui` is a Linux-first session manager and controller for `tio`. The GUI discovers devices, builds validated options, starts and stops sessions, and exposes status and logs; `tio` remains responsible for all serial I/O and reconnection behavior.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-console-dark.png">
+  <img src="docs/assets/hero-console-light.png" width="1180" height="720" alt="Three serial tabs with a highlighted Linux boot log and FreeRTOS telemetry in tio-gui.">
+</picture>
+
 ## Status
 
 A standalone **Windows/macOS serial edition** is available through
