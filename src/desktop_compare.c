@@ -25,22 +25,10 @@ gboolean compare_refresh(gpointer data)
         guint64 rev = tab ? tio_log_model_revision(tab->log_model) : G_MAXUINT64 - 1;
         if (!filter_changed && compare->selected[side] == selection && compare->revisions[side] == rev) continue;
         compare->selected[side] = selection; compare->revisions[side] = rev;
-        GString *text = g_string_new(tab ? "" : _("Session closed. Reopen comparison to choose new sessions."));
-        if (tab) {
-            const GQueue *entries = tio_log_model_entries(tab->log_model);
-            GList *first = entries->tail;
-            for (guint i = 1; first && first->prev && i < 200; ++i) first = first->prev;
-            for (GList *item = first; item; item = item->next) {
-                TioLogEntry *entry = item->data;
-                if (*filter && !strstr(entry->text, filter)) continue;
-                g_autofree gchar *line = g_strdup_printf("%.3f  %s\n", (double)entry->time_us / 1000000.0, entry->text);
-                if (text->len + strlen(line) > 128 * 1024) break;
-                g_string_append(text, line);
-            }
-        }
-        gtk_text_buffer_set_text(gtk_text_view_get_buffer(compare->views[side]), text->str, (gint)text->len);
+        g_autofree gchar *text = tab ? tio_log_model_comparison(tab->log_model, filter)
+            : g_strdup(_("Session closed. Reopen comparison to choose new sessions."));
+        gtk_text_buffer_set_text(gtk_text_view_get_buffer(compare->views[side]), text, -1);
         tio_ui_scroll_text_to_bottom(compare->views[side], NULL);
-        g_string_free(text, TRUE);
     }
     return G_SOURCE_CONTINUE;
 }

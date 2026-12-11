@@ -22,6 +22,8 @@ void tio_log_model_command(TioLogModel *model, const char *text, gint64 time_us)
 const GQueue *tio_log_model_entries(const TioLogModel *model);
 guint64 tio_log_model_count(const TioLogModel *model, TioLogLevel level);
 guint64 tio_log_model_revision(const TioLogModel *model);
+/* At most 128 KiB from the last 200 entries, filtered and displayed chronologically. */
+gchar *tio_log_model_comparison(const TioLogModel *model, const char *substring);
 const char *tio_log_level_name(TioLogLevel level);
 /* Caller owns parsed JSON. Non-JSON lines expose key/value or CSV col1..colN fields. */
 JsonNode *tio_log_entry_fields(const TioLogEntry *entry);

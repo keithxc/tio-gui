@@ -129,12 +129,37 @@ static void complete_utf8(void)
     g_assert_cmpmem(line->data, line->len, character, strlen(character));
 }
 
+static void comparison_budget(void)
+{
+    TioLogModel *model = tio_log_model_new();
+    tio_log_model_command(model, "match-expired", 0);
+    tio_log_model_command(model, "match-first", G_TIME_SPAN_SECOND);
+    for (guint i = 0; i < 198; i++) tio_log_model_command(model, "other", 0);
+    tio_log_model_command(model, "match-last", 2 * G_TIME_SPAN_SECOND);
+    g_autofree gchar *filtered = tio_log_model_comparison(model, "match");
+    g_assert_cmpstr(filtered, ==, "1.000  match-first\n2.000  match-last\n");
+
+    tio_log_model_clear(model);
+    g_autoptr(GString) wide = g_string_new(NULL);
+    for (guint i = 0; i < 5461; i++) g_string_append(wide, "界");
+    for (guint i = 0; i < 9; i++) tio_log_model_command(model, wide->str, i * G_TIME_SPAN_SECOND);
+    tio_log_model_command(model, "newest!", 9 * G_TIME_SPAN_SECOND);
+    g_autofree gchar *text = tio_log_model_comparison(model, "");
+    g_assert_true(g_utf8_validate(text, -1, NULL));
+    g_assert_true(g_str_has_prefix(text, "1.000  界"));
+    g_assert_true(g_str_has_suffix(text, "9.000  newest!\n"));
+    g_assert_cmpuint(strlen(text), <=, 128 * 1024);
+    g_assert_cmpuint(strlen(text), >=, 128 * 1024 - 2);
+    tio_log_model_free(model);
+}
+
 int main(int argc, char **argv)
 {
     g_test_init(&argc, &argv, NULL);
     g_test_add_func("/log-model/field-lexemes", field_lexemes);
     g_test_add_func("/log-model/complete-utf8", complete_utf8);
     g_test_add_func("/log-model/parsing", parsing);
+    g_test_add_func("/log-model/comparison-budget", comparison_budget);
     g_test_add_func("/log-model/retention-regex-limits", limits);
     g_test_add_func("/log-model/csv-formula", csv);
     g_test_add_func("/log-model/progress-line-editing", progress);

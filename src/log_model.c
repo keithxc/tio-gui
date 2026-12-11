@@ -118,6 +118,33 @@ const GQueue *tio_log_model_entries(const TioLogModel *model) { return &model->e
 guint64 tio_log_model_count(const TioLogModel *model, TioLogLevel level) { return level < TIO_LOG_LEVELS ? model->counts[level] : 0; }
 guint64 tio_log_model_revision(const TioLogModel *model) { return model->revision; }
 
+gchar *tio_log_model_comparison(const TioLogModel *model, const char *substring)
+{
+    const gsize max_bytes = 128 * 1024;
+    gsize remaining = max_bytes;
+    g_autoptr(GPtrArray) lines = g_ptr_array_new_with_free_func(g_free);
+    const GList *item = model->entries.tail;
+    for (guint count = 0; item && count < 200; item = item->prev, count++) {
+        const TioLogEntry *entry = item->data;
+        if (substring && !strstr(entry->text, substring)) continue;
+        g_autoptr(GString) line = g_string_new(NULL);
+        g_string_append_printf(line, "%.3f  ", (double)entry->time_us / G_TIME_SPAN_SECOND);
+        if (remaining <= line->len) break;
+        gsize bytes = MIN(strlen(entry->text), remaining - line->len - 1);
+        const char *end;
+        g_utf8_validate(entry->text, (gssize)bytes, &end);
+        g_string_append_len(line, entry->text, end - entry->text);
+        g_string_append_c(line, '\n');
+        remaining -= line->len;
+        g_ptr_array_add(lines, g_string_free(g_steal_pointer(&line), FALSE));
+        if (*end || !remaining) break;
+    }
+    /* Spend the byte budget on newest matches, then emit in recording order. */
+    GString *text = g_string_sized_new(max_bytes - remaining);
+    for (guint i = lines->len; i > 0; i--) g_string_append(text, g_ptr_array_index(lines, i - 1));
+    return g_string_free(text, FALSE);
+}
+
 /* Bound nesting before handing serial JSON to a recursive parser. */
 static gboolean json_depth_ok(const char *text)
 {
