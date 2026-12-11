@@ -34,6 +34,7 @@ typedef struct {
     GInputStream *stream;
     GByteArray *bytes;
     GError *error;
+    gsize limit;
 } TioQuickRead;
 static inline void tio_quick_read_free(gpointer data)
 {
@@ -71,9 +72,9 @@ static void tio_quick_read_chunk(GObject *source, GAsyncResult *result, gpointer
     if (!chunk) { tio_quick_read_close(task); return; }
     gsize size = 0;
     const guint8 *bytes = g_bytes_get_data(chunk, &size);
-    if (size > TIO_QUICK_PRESET_LIMIT - read->bytes->len) {
-        g_set_error_literal(&read->error, G_IO_ERROR, G_IO_ERROR_NO_SPACE,
-                            "Button group exceeds 1 MiB");
+    if (size > read->limit - read->bytes->len) {
+        g_set_error(&read->error, G_IO_ERROR, G_IO_ERROR_NO_SPACE,
+                    "Button group exceeds %zu MiB", read->limit / (1024 * 1024));
         tio_quick_read_close(task);
     } else if (!size) tio_quick_read_close(task);
     else {
@@ -85,7 +86,7 @@ static void tio_quick_read_next(GTask *task)
 {
     TioQuickRead *read = g_task_get_task_data(task);
     /* A one-byte probe distinguishes exact-limit EOF from excess data. */
-    gsize count = MIN((gsize)16384, TIO_QUICK_PRESET_LIMIT - read->bytes->len + 1);
+    gsize count = MIN((gsize)16384, read->limit - read->bytes->len + 1);
     g_input_stream_read_bytes_async(read->stream, count, G_PRIORITY_DEFAULT,
         g_task_get_cancellable(task), tio_quick_read_chunk, task);
 }
@@ -100,14 +101,20 @@ static void tio_quick_read_opened(GObject *source, GAsyncResult *result, gpointe
         g_object_unref(task);
     }
 }
-static inline void tio_quick_preset_read_async(GFile *file, GCancellable *cancel,
+static inline void tio_quick_preset_read_bounded(GFile *file, gsize limit, GCancellable *cancel,
                                               GAsyncReadyCallback callback, gpointer data)
 {
     GTask *task = g_task_new(file, cancel, callback, data);
     TioQuickRead *read = g_new0(TioQuickRead, 1);
+    read->limit = limit;
     read->bytes = g_byte_array_new();
     g_task_set_task_data(task, read, tio_quick_read_free);
     g_file_read_async(file, G_PRIORITY_DEFAULT, cancel, tio_quick_read_opened, task);
+}
+static inline void tio_quick_preset_read_async(GFile *file, GCancellable *cancel,
+                                              GAsyncReadyCallback callback, gpointer data)
+{
+    tio_quick_preset_read_bounded(file, TIO_QUICK_PRESET_LIMIT, cancel, callback, data);
 }
 static inline GBytes *tio_quick_preset_read_finish(GAsyncResult *result, GError **error)
 {
@@ -123,18 +130,23 @@ static void tio_quick_write_done(GObject *source, GAsyncResult *result, gpointer
     else g_task_return_error(task, g_steal_pointer(&error));
     g_object_unref(task);
 }
-static inline void tio_quick_preset_write_async(GFile *file, GBytes *bytes,
+static inline void tio_quick_preset_write_bounded(GFile *file, GBytes *bytes, gsize limit,
     GCancellable *cancel, GAsyncReadyCallback callback, gpointer data)
 {
     GTask *task = g_task_new(file, cancel, callback, data);
-    if (g_bytes_get_size(bytes) > TIO_QUICK_PRESET_LIMIT) {
+    if (g_bytes_get_size(bytes) > limit) {
         g_task_return_new_error(task, G_IO_ERROR, G_IO_ERROR_NO_SPACE,
-                               "Button group exceeds 1 MiB");
+                               "Button group exceeds %zu MiB", limit / (1024 * 1024));
         g_object_unref(task);
         return;
     }
     g_file_replace_contents_bytes_async(file, bytes, NULL, FALSE, G_FILE_CREATE_PRIVATE,
                                          cancel, tio_quick_write_done, task);
+}
+static inline void tio_quick_preset_write_async(GFile *file, GBytes *bytes,
+    GCancellable *cancel, GAsyncReadyCallback callback, gpointer data)
+{
+    tio_quick_preset_write_bounded(file, bytes, TIO_QUICK_PRESET_LIMIT, cancel, callback, data);
 }
 static inline gboolean tio_quick_preset_write_finish(GAsyncResult *result, GError **error)
 {
