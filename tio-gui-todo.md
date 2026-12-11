@@ -23,13 +23,13 @@
 - [ ] Linux AppImage 原生 FUSE 启动验收。
   - 0.3.6 已记录 extract-and-run 验收；FUSE 挂载路径尚未验证，需在具备 FUSE 的环境检查启动、串口收发和退出。
 
-## P2 — 工程优化建议（尚未实施）
+## P2 — 工程验证
 
 原生串口日志队列与大日志搜索已完成验证，见[验收记录](docs/acceptance.md#wave-5a-native-logs-and-console-search)。
 
-- [ ] 完成三端发布自动化。
-  - 将现有打包脚本、包启动检查和 SHA256SUMS 校验接入发布工作流。
-  - 发布步骤应以测试通过为前提，并能从每个产物追溯到对应提交。
+- [x] 串口解析器、Expect 状态机、快捷命令配置恢复、十万行滚屏搜索及二进制帧校验器已通过压力测试。macOS 的 ASan+UBSan 通过 55/55 项，pk4 的 Linux Native 通过 52/52 项、VTE 通过 45/45 项、acceptance 通过 32/32 项。Windows UCRT64 交叉编译与包内容已核验，原生运行仍待验收。[Wave 9B 预检](docs/releases/v1.1.0-draft.md#local-packaging-preflight)
+- [x] 三端测试、打包、产物校验和提交溯源已接入[发布工作流](.github/workflows/release.yml)。手动触发生成 Actions artifacts。推送与 `VERSION` 完全匹配的标签后，全部检查通过才可创建草稿。已本地通过 actionlint 和 17 项门禁测试。
+  - 首次 GitHub 托管端运行仍待验收。Windows 交叉打包需要仓库变量 `TIO_MINGW_DB_SHA256` 提供与 UCRT64 仓库快照匹配的可信摘要。
 
 ## P3 — 产品范围候选（待决定，不视为缺陷）
 
