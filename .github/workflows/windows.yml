@@ -1,9 +1,12 @@
 name: Windows
 
 on:
-  push:
-  pull_request:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      package:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -51,7 +54,7 @@ jobs:
       - name: Build desktop and serial agent
         run: cmake --build build-windows --parallel 2
       - name: Run native Windows tests
-        run: ctest --test-dir build-windows --output-on-failure --timeout 60
+        run: python packaging/ci/windows-tests.py build-windows
       - name: Check executable versions
         run: |
           ./build-windows/tio-gui.exe --version
@@ -65,5 +68,62 @@ jobs:
             windows-dependencies.txt
             build-windows/CMakeFiles/CMakeConfigureLog.yaml
             build-windows/Testing/Temporary/LastTest.log
+            build-windows/Testing/strict/
           if-no-files-found: warn
           retention-days: 14
+
+  package:
+    if: inputs.package
+    needs: native
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      TIO_MINGW_DB_SHA256: ${{ vars.TIO_MINGW_DB_SHA256 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@v31.11.1
+      - name: Package using existing pinned cross-toolchain scripts
+        run: |
+          set -euo pipefail
+          task_root="$RUNNER_TEMP/windows-package"
+          mkdir -p "$task_root"
+          nix-shell packaging/windows-shell.nix --run "python3 packaging/fetch-mingw.py '$task_root/sysroot'"
+          nix-shell packaging/windows-shell.nix --run \
+            "python3 packaging/build-windows.py '$task_root/sysroot' '$task_root/build' '$task_root/dist'"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-package-candidate
+          path: |
+            ${{ runner.temp }}/windows-package/dist/*-setup.exe
+            ${{ runner.temp }}/windows-package/dist/*-portable.zip
+          if-no-files-found: error
+
+  package-smoke:
+    needs: [native, package]
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-package-candidate
+          path: ${{ runner.temp }}/windows-assets
+      - name: Native installer and portable runtime smoke
+        shell: pwsh
+        run: python packaging/ci/windows-smoke.py "$env:RUNNER_TEMP/windows-assets" "$env:RUNNER_TEMP/windows-smoke"
+      - name: Record exact package provenance after smoke
+        shell: pwsh
+        run: python packaging/ci/release.py record "$env:RUNNER_TEMP/windows-assets" --platform windows
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-assets-windows
+          path: ${{ runner.temp }}/windows-assets/*
+          if-no-files-found: error

@@ -3,6 +3,9 @@ name: macOS
 on:
   workflow_call:
     inputs:
+      package:
+        type: boolean
+        default: false
       diagnose_default_renderer:
         description: Also diagnose the hosted runner's default OpenGL renderer
         type: boolean
@@ -25,7 +28,7 @@ jobs:
   native:
     name: Apple Silicon desktop and serial agent
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 60
     env:
       PYTHONDONTWRITEBYTECODE: '1'
     steps:
@@ -52,13 +55,22 @@ jobs:
       - name: Build
         id: native_build
         run: nix develop --no-update-lock-file -c cmake --build "$MYGIT_WORK_DIR/native.noindex/cmake" --parallel 3
-      - name: Unified macOS acceptance (native CTest; explicit Linux skips)
+      - name: Prove complete registered native CTest execution
+        if: inputs.package
+        env:
+          GSK_RENDERER: cairo
+        run: >-
+          nix develop --no-update-lock-file -c python3 packaging/ci/strict_ctest.py
+          "$MYGIT_WORK_DIR/native.noindex/cmake" "$MYGIT_TESTS_DIR/ctest-native"
+      - name: Unified macOS acceptance (only explicit Linux VTE skip)
         env:
           # The hosted runner stalls at frame 0 with GskGLRenderer. Cairo runs
           # the same native widgets and transport assertions; default-renderer
           # coverage is also exercised during physical Mac package acceptance.
           GSK_RENDERER: cairo
-        run: nix develop --no-update-lock-file -c sh tests/acceptance.sh --no-build "$MYGIT_WORK_DIR/native.noindex/cmake"
+        run: >-
+          nix develop --no-update-lock-file -c python3 packaging/ci/strict_acceptance.py --platform macos
+          --log "$MYGIT_LOGS_DIR/acceptance.log" "$MYGIT_WORK_DIR/native.noindex/cmake"
       - name: Diagnose the default renderer (manual)
         if: always() && steps.native_build.outcome == 'success' && inputs.diagnose_default_renderer
         env:
@@ -73,12 +85,34 @@ jobs:
       - name: Test macOS runtime relocation
         if: always() && steps.native_build.outcome == 'success'
         run: /usr/bin/python3 tests/macos_packaging_test.py "$MYGIT_TESTS_DIR/packaging"
+      - name: Package relocatable native macOS app
+        if: inputs.package
+        run: >-
+          nix develop --no-update-lock-file -c python3 packaging/package-macos.py
+          "$MYGIT_WORK_DIR/native.noindex/cmake" "$RUNNER_TEMP/macos-assets"
+      - name: Smoke DMG and ZIP after relocation
+        if: inputs.package
+        run: nix shell --inputs-from . nixpkgs#_7zz -c /usr/bin/python3 packaging/ci/macos-smoke.py "$RUNNER_TEMP/macos-assets" "$RUNNER_TEMP/mac-smoke.noindex"
+      - name: Record exact package provenance
+        if: inputs.package
+        run: python3 packaging/ci/release.py record "$RUNNER_TEMP/macos-assets" --platform macos
+      - uses: actions/upload-artifact@v4
+        if: inputs.package
+        with:
+          name: release-assets-macos
+          path: |
+            ${{ runner.temp }}/macos-assets/*.dmg
+            ${{ runner.temp }}/macos-assets/*.zip
+            ${{ runner.temp }}/macos-assets/macos-provenance.json
+          if-no-files-found: error
       - name: Keep test diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: macos-test-diagnostics
           path: |
+            ${{ env.MYGIT_TESTS_DIR }}/ctest-native
+            ${{ env.MYGIT_LOGS_DIR }}/acceptance.log
             ${{ env.MYGIT_WORK_DIR }}/native.noindex/cmake/Testing/Temporary/LastTest.log
             ${{ env.MYGIT_WORK_DIR }}/native.noindex/cmake/Testing/Temporary/ui-adaptive-matrix.log
             ${{ env.MYGIT_LOGS_DIR }}/cairo-functional-last-test.log

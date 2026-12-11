@@ -2,6 +2,10 @@ name: Linux
 
 on:
   workflow_call:
+    inputs:
+      package:
+        type: boolean
+        default: false
   workflow_dispatch:
 
 permissions:
@@ -19,7 +23,7 @@ jobs:
       matrix:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    timeout-minutes: 60
     env:
       GTK_A11Y: none
       GDK_BACKEND: x11
@@ -48,9 +52,19 @@ jobs:
             libgtk-4-dev libvte-2.91-gtk4-dev libpcre2-dev libvterm-dev \
             libsoup-3.0-dev libjson-glib-dev \
             appstream desktop-file-utils dbus-x11 xvfb xauth python3 fonts-noto-cjk \
-            xdotool lrzsz bash lua5.4 bubblewrap openssl meson liblua5.4-dev libyaml-dev
-          # QuickJS is optional: acceptance reports a reasoned SKIP when qjs
-          # is unavailable, and fails if an installed runtime actually fails.
+            xdotool lrzsz bash lua5.4 bubblewrap openssl meson liblua5.4-dev libyaml-dev jq curl
+      - name: Build SHA256-pinned QuickJS for complete plugin acceptance
+        run: |
+          manifest=packaging/linux/tools.json
+          src="$MYGIT_WORK_DIR/quickjs-source"
+          archive="$MYGIT_WORK_DIR/quickjs.tar.xz"
+          mkdir -p "$src"
+          curl --fail --location --retry 3 "$(jq -r '."quickjs.tar.xz".url' "$manifest")" -o "$archive"
+          printf '%s  %s\n' "$(jq -r '."quickjs.tar.xz".sha256' "$manifest")" "$archive" | sha256sum --check
+          tar -xf "$archive" -C "$src" --strip-components=1
+          make -C "$src" -j2 qjs
+          # The plugin sandbox exposes /usr on the disposable hosted runner.
+          sudo install -m755 "$src/qjs" /usr/local/bin/qjs
       - name: Build the same tio runtime used by Linux packages
         run: |
           manifest=packaging/linux/tools.json
@@ -85,8 +99,16 @@ jobs:
           -DBUILD_TESTING=ON
       - name: Build native Linux edition
         run: cmake --build "$MYGIT_WORK_DIR/linux-native" --parallel 2
-      - name: Unified Linux acceptance (CTest, GUI and real PTYs)
-        run: sh tests/acceptance.sh --no-build "$MYGIT_WORK_DIR/linux-vte" "$MYGIT_WORK_DIR/linux-native"
+      - name: Prove complete registered CTest execution for both editions
+        if: inputs.package
+        run: |
+          python3 packaging/ci/strict_ctest.py "$MYGIT_WORK_DIR/linux-vte" "$MYGIT_TESTS_DIR/ctest-vte" --headless
+          python3 packaging/ci/strict_ctest.py "$MYGIT_WORK_DIR/linux-native" "$MYGIT_TESTS_DIR/ctest-native" --headless
+      - name: Unified Linux acceptance (no unexpected skips)
+        run: >-
+          python3 packaging/ci/strict_acceptance.py --platform linux
+          --log "$MYGIT_LOGS_DIR/acceptance.log"
+          "$MYGIT_WORK_DIR/linux-vte" "$MYGIT_WORK_DIR/linux-native"
       - name: Stage installation and validate desktop integration
         if: always() && steps.vte_build.outcome == 'success'
         run: |
@@ -102,9 +124,38 @@ jobs:
         with:
           name: linux-test-diagnostics-${{ matrix.runner }}
           path: |
+            ${{ env.MYGIT_TESTS_DIR }}/ctest-*
+            ${{ env.MYGIT_LOGS_DIR }}/acceptance.log
             ${{ env.MYGIT_WORK_DIR }}/linux-vte/Testing/Temporary/LastTest.log
             ${{ env.MYGIT_WORK_DIR }}/linux-native/Testing/Temporary/LastTest.log
             ${{ env.MYGIT_WORK_DIR }}/linux-vte/Testing/Temporary/ui-adaptive-matrix.log
             ${{ env.MYGIT_WORK_DIR }}/linux-native/Testing/Temporary/ui-adaptive-matrix.log
           if-no-files-found: warn
           retention-days: 14
+
+  package:
+    if: inputs.package
+    needs: source-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install container packaging tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y podman python3
+      - name: Build all Linux formats using existing package scripts
+        run: bash packaging/linux/package.sh "$RUNNER_TEMP/linux-package"
+      - name: Smoke portable, AppImage and native package lifecycles
+        run: bash packaging/ci/linux-smoke.sh "$RUNNER_TEMP/linux-package"
+      - name: Record exact package provenance
+        run: python3 packaging/ci/release.py record "$RUNNER_TEMP/linux-package/dist" --platform linux
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-assets-linux
+          path: ${{ runner.temp }}/linux-package/dist/*
+          if-no-files-found: error

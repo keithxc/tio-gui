@@ -15,6 +15,28 @@ permissions:
   contents: read
 
 jobs:
+  release-gates:
+    name: Release gate regression fixtures
+    runs-on: ubuntu-24.04
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate execution and provenance gates without native builds
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/release-gates"
+          python3 -B packaging/ci/gates_test.py --output "$RUNNER_TEMP/release-gates/fixtures" 2>&1 | tee "$RUNNER_TEMP/release-gates/fixtures.log"
+      - name: Keep gate fixture diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-gate-fixtures
+          path: ${{ runner.temp }}/release-gates
+          if-no-files-found: error
+          retention-days: 14
   linux:
     name: Linux CTest and ui-adaptive-matrix
     uses: ./.github/workflows/linux.yml
@@ -23,3 +45,6 @@ jobs:
     uses: ./.github/workflows/macos.yml
     with:
       diagnose_default_renderer: ${{ inputs.diagnose_default_renderer || false }}
+  windows:
+    name: Windows native CTest
+    uses: ./.github/workflows/windows.yml
