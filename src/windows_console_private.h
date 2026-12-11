@@ -56,6 +56,8 @@ typedef struct {
     TioLogWriter *log;
     guint64 connection_generation;
     gboolean ever_connected, log_error, log_closing, log_started;
+    guint64 log_dropped;
+    gboolean log_io_error;
 } Tab;
 struct _App {
     GtkApplication *application;

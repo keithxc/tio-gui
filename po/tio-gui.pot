@@ -1640,3 +1640,8 @@ msgstr ""
 #, c-format
 msgid "Recording: %s (automatic cleanup unavailable in this directory; all parts are kept)"
 msgstr ""
+
+#: src/log_io_ui.h
+#, c-format
+msgid "Log queue full. Dropped %s log bytes."
+msgstr ""

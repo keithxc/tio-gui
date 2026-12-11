@@ -1631,3 +1631,8 @@ msgstr "程式會略過回送的請求，收到第二個通過驗證的回應後
 #, c-format
 msgid "Recording: %s (automatic cleanup unavailable in this directory; all parts are kept)"
 msgstr "錄製中：%s（這個目錄無法自動清理，會保留所有分段檔案）"
+
+#: src/log_io_ui.h
+#, c-format
+msgid "Log queue full. Dropped %s log bytes."
+msgstr "日誌佇列已滿，已捨棄 %s 位元組的日誌。"

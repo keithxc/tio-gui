@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "native_console_private.h"
+#include "log_io_ui.h"
 #include "serial_tools.h"
 #include "session_request.h"
 static void transfer_update(Tab *tab);
@@ -28,8 +29,10 @@ static void log_closed(GObject *source, GAsyncResult *result, gpointer data)
     if (!tab) return;
     tab->log_closing = FALSE;
     tab->log_error |= !ok;
+    tab->log_io_error = !ok && !g_error_matches(error, G_IO_ERROR, G_IO_ERROR_WOULD_BLOCK);
     if (tab->closing) return;
-    tio_native_console_set_status(tab, tab->log_error ? _("Could not finish writing the log") : _("Disconnected"));
+    g_autofree gchar *message = tab->log_error ? tio_log_error_text(tab->log_dropped, tab->log_io_error) : NULL;
+    tio_native_console_set_status(tab, message ? message : _("Disconnected"));
 }
 static void start_log(Tab *tab)
 {
@@ -132,8 +135,11 @@ gboolean tio_native_console_tick(gpointer data)
         g_autofree gchar *counts = g_strdup_printf(_("RX %s bytes   TX %s bytes"), rx, tx);
         tio_ui_set_label_if_changed(tab->counts, counts);
     }
-    if (log_failed && !tab->stopping) { tio_native_console_stop_tab(tab); tio_native_console_set_status(tab, _("Log write failed; session stopped. Check free space and permissions.")); }
-    else if (ended && !tab->stopping) {
+    if (log_failed && !tab->stopping) {
+        tio_native_console_stop_tab(tab);
+        if (!tab->log_dropped)
+            tio_native_console_set_status(tab, _("Log write failed; session stopped. Check free space and permissions."));
+    } else if (ended && !tab->stopping) {
         g_autofree gchar *message = g_strdup(gtk_label_get_text(tab->status));
         if (tio_native_console_stop_tab(tab) && !tab->log_closing) tio_native_console_set_status(tab, message);
     }
@@ -156,6 +162,7 @@ gboolean tio_native_console_stop_tab(Tab *tab)
     }
     if (tab->log) {
         tab->log_error |= tio_log_failed(tab->log);
+        tab->log_dropped = tio_log_overflow_bytes(tab->log);
         if (tab->log_started) { tab->log_closing = TRUE; tio_log_close(tab->log); }
         tio_log_unref(tab->log); tab->log = NULL; tab->log_started = FALSE;
     }
@@ -165,8 +172,10 @@ gboolean tio_native_console_stop_tab(Tab *tab)
     tio_native_console_connection_sensitive(tab, TRUE);
     tio_ui_connection_label(tab->connect, FALSE);
     tab->stopping = FALSE;
-    if (tab->log_error) tio_native_console_set_status(tab, _("Could not finish writing the log"));
-    else if (tab->log_closing) tio_native_console_set_status(tab, _("Finishing log…"));
+    if (tab->log_error) {
+        g_autofree gchar *message = tio_log_error_text(tab->log_dropped, tab->log_io_error);
+        tio_native_console_set_status(tab, message);
+    } else if (tab->log_closing) tio_native_console_set_status(tab, _("Finishing log…"));
     return !tab->log_error;
 }
 void tio_native_console_connect_clicked(GtkButton *button_, gpointer data)
@@ -202,6 +211,8 @@ void tio_native_console_connect_clicked(GtkButton *button_, gpointer data)
     if (!tab->serial) { if (tab->log) tio_log_unref(tab->log); tab->log = NULL; tio_native_console_set_status(tab, error->message); return; }
     ++tab->connection_generation; tab->ever_connected = FALSE; tab->reconnect_count = 0;
     tab->log_error = FALSE;
+    tab->log_dropped = 0;
+    tab->log_io_error = FALSE;
 
     tio_native_console_connection_sensitive(tab, FALSE); tio_ui_connection_label(tab->connect, TRUE);
     tio_ui_set_connected_visual(tab->connect, tab->status_led, FALSE);

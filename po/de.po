@@ -1636,3 +1636,8 @@ msgstr "Das Echo der Anfrage wird verworfen. Eine zweite gepr√ºfte Antwort best√
 #, c-format
 msgid "Recording: %s (automatic cleanup unavailable in this directory; all parts are kept)"
 msgstr "Aufzeichnung: %s (keine automatische Bereinigung in diesem Verzeichnis, alle Teile bleiben erhalten)"
+
+#: src/log_io_ui.h
+#, c-format
+msgid "Log queue full. Dropped %s log bytes."
+msgstr "Log-Warteschlange voll. %s Log-Bytes verworfen."

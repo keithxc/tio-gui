@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "native_console_private.h"
+#include "log_io_ui.h"
 #include "serial_tools.h"
 #include "native_i18n.h"
 #ifdef __APPLE__
@@ -190,16 +191,23 @@ static gboolean finish_quit(gpointer data)
 {
     App *app = data;
     gboolean log_error = FALSE;
+    guint64 dropped = 0;
+    gboolean io_error = FALSE;
     for (guint i = 0; i < app->tabs->len; i++) {
         Tab *tab = g_ptr_array_index(app->tabs, i);
         if (tab->log_closing || (tab->capture && !tio_capture_finished(tab->capture)) ||
             g_object_get_data(G_OBJECT(tab->page), "close-log-error-pending")) return G_SOURCE_CONTINUE;
-        log_error |= tab->log_error && !g_object_get_data(G_OBJECT(tab->page), "log-error-acknowledged");
+        if (tab->log_error && !g_object_get_data(G_OBJECT(tab->page), "log-error-acknowledged")) {
+            log_error = TRUE;
+            io_error |= tab->log_io_error;
+            dropped += MIN(tab->log_dropped, G_MAXUINT64 - dropped);
+        }
     }
     if (log_error && !g_object_get_data(G_OBJECT(app->window), "quit-log-error-acknowledged")) {
         if (!g_object_get_data(G_OBJECT(app->window), "quit-log-error-pending")) {
             g_object_set_data(G_OBJECT(app->window), "quit-log-error-pending", GINT_TO_POINTER(1));
-            GtkAlertDialog *dialog = gtk_alert_dialog_new("%s", _("Could not finish writing the log"));
+            g_autofree gchar *message = tio_log_error_text(dropped, io_error);
+            GtkAlertDialog *dialog = gtk_alert_dialog_new("%s", message);
             const char *buttons[] = {_("Close"), NULL};
             gtk_alert_dialog_set_buttons(dialog, buttons); gtk_alert_dialog_set_cancel_button(dialog, 0);
             gtk_alert_dialog_choose(dialog, app->window, NULL, quit_log_error_done, g_object_ref(app->window)); g_object_unref(dialog);

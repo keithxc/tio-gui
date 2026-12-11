@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "windows_console_private.h"
+#include "log_io_ui.h"
 #include "windows_console_runtime.h"
 #include "windows_console_session.h"
 #include "windows_console_input.h"
@@ -59,7 +60,8 @@ static gboolean close_after_log(gpointer data)
     if (tab->log_error && !g_object_get_data(G_OBJECT(page), "log-error-acknowledged")) {
         if (!g_object_get_data(G_OBJECT(page), "close-log-error-pending")) {
             g_object_set_data(G_OBJECT(page), "close-log-error-pending", GINT_TO_POINTER(1));
-            GtkAlertDialog *dialog = gtk_alert_dialog_new("%s", _("Could not finish writing the log"));
+            g_autofree gchar *message = tio_log_error_text(tab->log_dropped, tab->log_io_error);
+            GtkAlertDialog *dialog = gtk_alert_dialog_new("%s", message);
             const char *buttons[] = {_("Close"), NULL};
             gtk_alert_dialog_set_buttons(dialog, buttons); gtk_alert_dialog_set_cancel_button(dialog, 0);
             gtk_alert_dialog_choose(dialog, tab->app->window, NULL, close_log_error_done, g_object_ref(page)); g_object_unref(dialog);

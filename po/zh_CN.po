@@ -1631,3 +1631,8 @@ msgstr "程序会略过回显的请求，收到第二个通过校验的响应后
 #, c-format
 msgid "Recording: %s (automatic cleanup unavailable in this directory; all parts are kept)"
 msgstr "正在录制：%s（此目录不支持自动清理，将保留所有分片）"
+
+#: src/log_io_ui.h
+#, c-format
+msgid "Log queue full. Dropped %s log bytes."
+msgstr "日志队列已满，已丢弃 %s 字节的日志。"

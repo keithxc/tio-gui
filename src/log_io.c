@@ -20,6 +20,11 @@ struct _TioLogWriter {
     GCond ready;
     GByteArray *pending;
     gsize queued;
+    guint64 overflow_bytes;
+#ifdef TIO_LOG_WRITER_TEST
+    TioLogWriteFunc write_func;
+    gpointer write_context;
+#endif
     gboolean started, closing, failed, append;
 #ifdef G_OS_WIN32
     DWORD volume, index_high, index_low;
@@ -38,12 +43,16 @@ static gboolean same_file(TioLogWriter *a, TioLogWriter *b)
     return a->device == b->device && a->inode == b->inode;
 #endif
 }
-void tio_log_unref(TioLogWriter *log)
+static void release_reservation(TioLogWriter *log)
 {
-    if (!log || !g_atomic_int_dec_and_test(&log->refs)) return;
     g_mutex_lock(&reservations_lock);
     reservations = g_slist_remove(reservations, log);
     g_mutex_unlock(&reservations_lock);
+}
+void tio_log_unref(TioLogWriter *log)
+{
+    if (!log || !g_atomic_int_dec_and_test(&log->refs)) return;
+    if (!log->started) release_reservation(log);
     if (log->fd >= 0) close(log->fd);
     g_byte_array_unref(log->pending);
     g_mutex_clear(&log->mutex); g_cond_clear(&log->ready); g_free(log);
@@ -101,6 +110,25 @@ int tio_log_dup_fd(TioLogWriter *log, GError **error)
     return fd;
 }
 #endif
+#ifdef TIO_LOG_WRITER_TEST
+void tio_log_test_set_write_func(TioLogWriter *log, TioLogWriteFunc write_func, gpointer context)
+{
+    g_return_if_fail(!log->started);
+    log->write_func = write_func;
+    log->write_context = context;
+}
+#endif
+
+static gssize write_chunk(TioLogWriter *log, const guint8 *bytes, gsize length)
+{
+#ifdef TIO_LOG_WRITER_TEST
+    if (log->write_func)
+        return log->write_func(log->fd, bytes, length, log->write_context);
+#endif
+    /* Each batch fits the 4 MiB limit and the UCRT _write byte count. */
+    return write(log->fd, bytes, (guint)length);
+}
+
 static void fail(TioLogWriter *log)
 {
     g_mutex_lock(&log->mutex); log->failed = TRUE; g_mutex_unlock(&log->mutex);
@@ -127,7 +155,7 @@ static void writer(GTask *task, gpointer source, gpointer data, GCancellable *ca
         /* Queue overflow rejects future input, but accepted bytes still drain.
          * Only an actual file I/O failure prevents writing an accepted batch. */
         while (!write_failed && offset < length) {
-            gssize count = write(log->fd, buffer + offset, length - offset);
+            gssize count = write_chunk(log, buffer + offset, length - offset);
             if (count < 0 && errno == EINTR) continue;
             if (count <= 0) { fail(log); write_failed = TRUE; } else offset += (gsize)count;
         }
@@ -135,9 +163,20 @@ static void writer(GTask *task, gpointer source, gpointer data, GCancellable *ca
         g_bytes_unref(bytes);
     }
     /* Accepted bytes drain before close unless file I/O itself fails. */
-    if (close(log->fd)) fail(log);
+    if (close(log->fd)) {
+        fail(log);
+        write_failed = TRUE;
+    }
     log->fd = -1;
-    if (tio_log_failed(log)) g_task_return_new_error(task, G_IO_ERROR, G_IO_ERROR_FAILED, "Could not finish writing the log");
+    /* A close acknowledgement also makes this file available for a new tab,
+     * even when the callback or another owner still holds the old writer. */
+    release_reservation(log);
+    guint64 dropped = tio_log_overflow_bytes(log);
+    if (write_failed)
+        g_task_return_new_error(task, G_IO_ERROR, G_IO_ERROR_FAILED, "Could not finish writing the log");
+    else if (dropped)
+        g_task_return_new_error(task, G_IO_ERROR, G_IO_ERROR_WOULD_BLOCK,
+                                "Log queue full. Dropped %" G_GUINT64_FORMAT " log bytes.", dropped);
     else g_task_return_boolean(task, TRUE);
 }
 static gpointer writer_thread(gpointer data)
@@ -163,12 +202,25 @@ gboolean tio_log_failed(TioLogWriter *log)
     if (!log) return FALSE;
     g_mutex_lock(&log->mutex); gboolean failed = log->failed; g_mutex_unlock(&log->mutex); return failed;
 }
+guint64 tio_log_overflow_bytes(TioLogWriter *log)
+{
+    g_mutex_lock(&log->mutex);
+    guint64 bytes = log->overflow_bytes;
+    g_mutex_unlock(&log->mutex);
+    return bytes;
+}
 gboolean tio_log_enqueue(TioLogWriter *log, GBytes *bytes)
 {
     gsize length = g_bytes_get_size(bytes);
     g_mutex_lock(&log->mutex);
     gboolean ok = log->started && !log->closing && !log->failed;
-    if (ok && length > LOG_QUEUE_LIMIT - log->queued) { log->failed = TRUE; ok = FALSE; }
+    if (ok && length > LOG_QUEUE_LIMIT - log->queued) {
+        log->failed = TRUE;
+        log->overflow_bytes = length;
+        ok = FALSE;
+    } else if (log->overflow_bytes && !log->closing) {
+        log->overflow_bytes += MIN((guint64)length, G_MAXUINT64 - log->overflow_bytes);
+    }
     /* Coalesce small inputs: the budget covers pending and in-flight payload,
      * without an unbounded per-input queue or retaining oversized backing data. */
     if (ok && length) {

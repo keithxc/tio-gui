@@ -13,22 +13,22 @@ static void spin(guint milliseconds)
     gint64 end = g_get_monotonic_time() + milliseconds * 1000;
     while (g_get_monotonic_time() < end) { while (g_get_monotonic_time() < end && g_main_context_iteration(NULL, FALSE)) {} g_usleep(1000); }
 }
-static GtkWidget *paste_button(GtkWidget *widget)
+static GtkWidget *dialog_button(GtkWidget *widget, const gchar *label)
 {
-    if (GTK_IS_BUTTON(widget) && !g_strcmp0(gtk_button_get_label(GTK_BUTTON(widget)), _("Paste"))) return widget;
+    if (GTK_IS_BUTTON(widget) && !g_strcmp0(gtk_button_get_label(GTK_BUTTON(widget)), label)) return widget;
     for (GtkWidget *child = gtk_widget_get_first_child(widget); child; child = gtk_widget_get_next_sibling(child)) {
-        GtkWidget *button = paste_button(child); if (button) return button;
+        GtkWidget *button = dialog_button(child, label); if (button) return button;
     }
     return NULL;
 }
-static void confirm_paste(GtkWindow *parent)
+static void confirm_dialog(GtkWindow *parent, const gchar *label)
 {
     spin(100); GListModel *windows = gtk_window_get_toplevels();
     g_autoptr(GtkWidget) button = NULL;
     for (guint i = 0; i < g_list_model_get_n_items(windows); i++) {
         g_autoptr(GtkWindow) window = g_list_model_get_item(windows, i);
         if (gtk_window_get_transient_for(window) != parent) continue;
-        GtkWidget *found = paste_button(GTK_WIDGET(window));
+        GtkWidget *found = dialog_button(GTK_WIDGET(window), label);
         if (found) { button = g_object_ref(found); break; }
     }
     g_assert_nonnull(button); g_signal_emit_by_name(button, "clicked"); spin(100);
@@ -52,7 +52,7 @@ static void log_done(GObject *source, GAsyncResult *result, gpointer data)
 static void log_rejected_done(GObject *source, GAsyncResult *result, gpointer data)
 {
     (void)source; gboolean *done = data; g_autoptr(GError) error = NULL;
-    g_assert_false(tio_log_finish(result, &error)); g_assert_error(error, G_IO_ERROR, G_IO_ERROR_FAILED); *done = TRUE;
+    g_assert_false(tio_log_finish(result, &error)); g_assert_error(error, G_IO_ERROR, G_IO_ERROR_WOULD_BLOCK); *done = TRUE;
 }
 static void wait_log_done(gboolean *done)
 {
@@ -149,6 +149,40 @@ static void check_log_io(const char *directory)
     g_assert_true(g_file_get_contents(path, &contents, NULL, NULL)); g_assert_cmpstr(contents, ==, " first");
     g_assert_cmpint(unlink(path), ==, 0);
 }
+static void check_overflow_close(App *app, Tab *tab, const char *directory)
+{
+    g_autofree gchar *log = g_build_filename(directory, "overflow.log", NULL);
+    tio_native_console_text(tab->log_path, log);
+    gtk_check_button_set_active(tab->logging, TRUE);
+    g_signal_emit_by_name(tab->connect, "clicked");
+    gint64 deadline = g_get_monotonic_time() + 5 * G_TIME_SPAN_SECOND;
+    while (!tab->connected && g_get_monotonic_time() < deadline) spin(5);
+    g_assert_true(tab->connected);
+    g_assert_nonnull(tab->log);
+
+    g_autoptr(GBytes) excess = g_bytes_new_take(g_malloc0(4 * 1024 * 1024 + 1), 4 * 1024 * 1024 + 1);
+    g_assert_false(tio_log_enqueue(tab->log, excess));
+    tio_native_console_tick(tab);
+    g_assert_null(tab->serial);
+    g_assert_true(tab->log_closing);
+    deadline = g_get_monotonic_time() + 5 * G_TIME_SPAN_SECOND;
+    while (tab->log_closing && g_get_monotonic_time() < deadline) spin(5);
+    g_assert_false(tab->log_closing);
+    g_assert_true(tab->log_error);
+    g_assert_cmpstr(gtk_label_get_text(tab->status), ==, "日志队列已满，已丢弃 4194305 字节的日志。");
+
+    g_autoptr(GtkWidget) page = g_object_ref(tab->page);
+    tio_native_console_remove_tab(tab);
+    g_assert_cmpuint(app->tabs->len, ==, 2);
+    g_assert_nonnull(g_object_get_data(G_OBJECT(page), "close-log-error-pending"));
+    confirm_dialog(app->window, _("Close"));
+    deadline = g_get_monotonic_time() + 5 * G_TIME_SPAN_SECOND;
+    while (app->tabs->len > 1 && g_get_monotonic_time() < deadline) spin(5);
+    g_assert_cmpuint(app->tabs->len, ==, 1);
+    g_assert_null(g_object_get_data(G_OBJECT(page), "tab"));
+    g_assert_cmpint(unlink(log), ==, 0);
+}
+
 int main(int argc, char **argv)
 {
     g_test_init(&argc, &argv, NULL); gtk_init();
@@ -314,7 +348,8 @@ int main(int argc, char **argv)
     g_assert_nonnull(tio_settings_find_profile(&app.settings, "test"));
     tio_native_console_profile_load(NULL, tab); g_assert_cmpuint(app.tabs->len, ==, 2);
     Tab *second = g_ptr_array_index(app.tabs, 1); g_assert_cmpstr(tio_native_console_entry(second->device), ==, name);
-    g_assert_null(second->serial); tio_native_console_remove_tab(second);
+    g_assert_null(second->serial);
+    check_overflow_close(&app, second, directory);
     g_test_message("paste belongs to the connection that requested it");
     gtk_check_button_set_active(tab->logging, FALSE);
     tio_native_console_connect_clicked(NULL, tab);
@@ -326,11 +361,11 @@ int main(int argc, char **argv)
     tio_native_console_connect_clicked(NULL, tab);
     for (guint i = 0; i < 100 && !tab->connected; i++) spin(10);
     g_assert_true(tab->connected); g_assert_cmpuint(tab->connection_generation, !=, old_generation);
-    confirm_paste(app.window);
+    confirm_dialog(app.window, _("Paste"));
     tio_native_console_paste_text(tab->page, old_generation, "old");
     spin(50); g_assert_cmpint(read(master, output, sizeof output), <=, 0);
     tio_native_console_paste_text(tab->page, tab->connection_generation, "new\nconfirmation");
-    confirm_paste(app.window);
+    confirm_dialog(app.window, _("Paste"));
     for (guint i = 0; i < 100 && tab->tx < 16; i++) spin(10);
     ssize_t pasted = -1;
     for (guint i = 0; i < 100 && pasted < 0; i++) {

@@ -1633,3 +1633,8 @@ msgstr "要求のエコーを読み飛ばし、次の応答を検証して書き
 #, c-format
 msgid "Recording: %s (automatic cleanup unavailable in this directory; all parts are kept)"
 msgstr "記録中: %s（このディレクトリでは自動削除できないため、すべての分割ファイルを保持します）"
+
+#: src/log_io_ui.h
+#, c-format
+msgid "Log queue full. Dropped %s log bytes."
+msgstr "ログキューが満杯です。ログの %s バイトを破棄しました。"

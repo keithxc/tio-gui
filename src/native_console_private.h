@@ -73,6 +73,8 @@ typedef struct {
     TioLogWriter *log;
     guint64 connection_generation;
     gboolean ever_connected, log_error, log_closing, log_started;
+    guint64 log_dropped;
+    gboolean log_io_error;
     TioSequenceRunner *sequence_runner;
     gboolean sequence_paused;
     guint quick_send_timer;
