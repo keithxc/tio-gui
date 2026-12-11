@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #define _POSIX_C_SOURCE 200809L
 #include "desktop_internal.h"
+#include "dialog_layout.h"
 
 static void send_entry_contents(TioTab *tab)
 {
@@ -139,8 +140,8 @@ void refresh_history_ui(TioTab *tab)
         GtkWidget *row = gtk_list_box_row_new();
         GtkWidget *label = gtk_label_new(text);
         gtk_label_set_xalign(GTK_LABEL(label), 0.0F);
-        gtk_label_set_ellipsize(GTK_LABEL(label), PANGO_ELLIPSIZE_END);
-        gtk_label_set_width_chars(GTK_LABEL(label), 32);
+        tio_dialog_wrap(GTK_LABEL(label));
+        gtk_label_set_width_chars(GTK_LABEL(label), 24);
         gtk_label_set_max_width_chars(GTK_LABEL(label), 32);
         gtk_widget_set_margin_top(label, 3);
         gtk_widget_set_margin_bottom(label, 3);
@@ -411,7 +412,7 @@ void on_customize_quick_buttons(GtkButton *button, gpointer user_data)
     gtk_window_set_child(GTK_WINDOW(editor->window), scroll);
 
     GtkWidget *hint = gtk_label_new(_("Payload supports \\r, \\n, \\t, \\e, and \\xNN escapes."));
-    gtk_label_set_xalign(GTK_LABEL(hint), 0.0F);
+    tio_dialog_wrap(GTK_LABEL(hint));
     gtk_widget_add_css_class(hint, "tio-caption");
     gtk_box_append(GTK_BOX(root), hint);
 
@@ -431,7 +432,9 @@ void on_customize_quick_buttons(GtkButton *button, gpointer user_data)
         editor->previews[index] = GTK_LABEL(gtk_label_new(""));
         gtk_label_set_xalign(editor->previews[index], 0);
         gtk_label_set_selectable(editor->previews[index], TRUE);
-        gtk_label_set_ellipsize(editor->previews[index], PANGO_ELLIPSIZE_END);
+        tio_dialog_wrap(editor->previews[index]);
+        gtk_label_set_max_width_chars(editor->previews[index], 48);
+        gtk_widget_set_hexpand(GTK_WIDGET(editor->previews[index]), TRUE);
         gtk_widget_add_css_class(GTK_WIDGET(editor->previews[index]), "monospace");
         gtk_grid_attach(GTK_GRID(grid), GTK_WIDGET(editor->previews[index]), 1, (gint)index * 3 + 3, 5, 1);
         GtkWidget *controls = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 2);
@@ -450,17 +453,18 @@ void on_customize_quick_buttons(GtkButton *button, gpointer user_data)
         gtk_grid_attach(GTK_GRID(grid), controls, 2, (gint)index * 3 + 2, 2, 1);
         gtk_grid_attach(GTK_GRID(grid), make_label(_("Delay (ms)")), 4, (gint)index * 3 + 2, 1, 1);
         editor->delays[index] = GTK_SPIN_BUTTON(gtk_spin_button_new_with_range(0, 60000, 10));
+        gtk_editable_set_width_chars(GTK_EDITABLE(editor->delays[index]), 5);
         gtk_spin_button_set_value(editor->delays[index], tab->config.quick_delays[index]);
         gtk_grid_attach(GTK_GRID(grid), GTK_WIDGET(editor->delays[index]), 5, (gint)index * 3 + 2, 1, 1);
     }
 
-    GtkWidget *actions = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    GtkWidget *actions = tio_dialog_bank();
     gtk_widget_set_halign(actions, GTK_ALIGN_END);
     GtkWidget *cancel = gtk_button_new_with_label(_("Cancel"));
     GtkWidget *save = gtk_button_new_with_label(_("Save"));
     gtk_widget_add_css_class(save, "suggested-action");
-    gtk_box_append(GTK_BOX(actions), cancel);
-    gtk_box_append(GTK_BOX(actions), save);
+    tio_dialog_bank_append(actions, cancel);
+    tio_dialog_bank_append(actions, save);
     gtk_box_append(GTK_BOX(root), actions);
 
     editor->file_status = GTK_LABEL(gtk_label_new(""));
@@ -468,8 +472,8 @@ void on_customize_quick_buttons(GtkButton *button, gpointer user_data)
     gtk_box_append(GTK_BOX(root), GTK_WIDGET(editor->file_status));
     GtkWidget *import_button = gtk_button_new_with_label(_("Import button group…"));
     editor->export_button = gtk_button_new_with_label(_("Export button group…"));
-    gtk_box_prepend(GTK_BOX(actions), editor->export_button);
-    gtk_box_prepend(GTK_BOX(actions), import_button);
+    gtk_flow_box_insert(GTK_FLOW_BOX(actions), editor->export_button, 0);
+    gtk_flow_box_insert(GTK_FLOW_BOX(actions), import_button, 0);
     g_signal_connect(import_button, "clicked", G_CALLBACK(quick_file_clicked), editor);
     g_signal_connect(editor->export_button, "clicked", G_CALLBACK(quick_file_clicked), editor);
     editor->save = save;

@@ -288,7 +288,7 @@ TioTab *tio_tab_new(TioApp *app)
     tab->status_led = connection.status_led;
     tab->status_label = GTK_LABEL(gtk_label_new(_("Ready")));
     gtk_label_set_xalign(tab->status_label, 0.0F);
-    gtk_label_set_ellipsize(tab->status_label, PANGO_ELLIPSIZE_END);
+    tio_ui_wrap_label(tab->status_label, 36);
     gtk_widget_set_hexpand(GTK_WIDGET(tab->status_label), TRUE);
     gtk_widget_add_css_class(GTK_WIDGET(tab->status_label), "dim-label");
     gtk_widget_add_css_class(GTK_WIDGET(tab->status_label), "session-status");
@@ -296,7 +296,7 @@ TioTab *tio_tab_new(TioApp *app)
 
     tab->session_label = GTK_LABEL(gtk_label_new(""));
     gtk_label_set_xalign(tab->session_label, 1.0F);
-    gtk_label_set_ellipsize(tab->session_label, PANGO_ELLIPSIZE_END);
+    tio_ui_wrap_label(tab->session_label, 44);
     gtk_widget_set_hexpand(GTK_WIDGET(tab->session_label), FALSE);
     gtk_widget_add_css_class(GTK_WIDGET(tab->session_label), "dim-label");
     gtk_widget_add_css_class(GTK_WIDGET(tab->session_label), "session-status");

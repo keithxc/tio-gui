@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "native_console_private.h"
 #include "serial_tools.h"
+#include "dialog_layout.h"
 
 static void replay_clicked(GtkButton *b, gpointer data) { (void)b; App *app = data; tio_analyzer_open_replay(app->window); }
 typedef struct { App *app; GtkTextView *text; GtkLabel *status; } HighlightEditor;
@@ -36,7 +37,7 @@ static void on_highlight_rules(GtkButton *button, gpointer data)
     gtk_widget_set_margin_top(box, 12); gtk_widget_set_margin_bottom(box, 12);
     gtk_window_set_child(GTK_WINDOW(window), box);
     GtkWidget *hint = gtk_label_new(_("Add up to 32 [rule:name] sections with pattern, color and optional bold=true. Rules are case-insensitive with bounded regex matching. Clear the text to reset. Included in configuration exports."));
-    gtk_label_set_wrap(GTK_LABEL(hint), TRUE); gtk_box_append(GTK_BOX(box), hint);
+    tio_dialog_wrap(GTK_LABEL(hint)); gtk_box_append(GTK_BOX(box), hint);
     editor->text = GTK_TEXT_VIEW(gtk_text_view_new());
     gtk_text_view_set_monospace(editor->text, TRUE);
     const char *text = app->settings.highlight_rules;
@@ -45,7 +46,7 @@ static void on_highlight_rules(GtkButton *button, gpointer data)
     GtkWidget *scroll = gtk_scrolled_window_new(); gtk_widget_set_vexpand(scroll, TRUE);
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll), GTK_WIDGET(editor->text));
     gtk_box_append(GTK_BOX(box), scroll);
-    editor->status = GTK_LABEL(gtk_label_new("")); gtk_label_set_wrap(editor->status, TRUE);
+    editor->status = GTK_LABEL(gtk_label_new("")); tio_dialog_wrap(editor->status);
     gtk_box_append(GTK_BOX(box), GTK_WIDGET(editor->status));
     GtkWidget *save = gtk_button_new_with_label(_("Validate and save"));
     g_signal_connect(save, "clicked", G_CALLBACK(highlight_rules_save), editor);
@@ -124,7 +125,9 @@ static void on_compare_sessions(GtkButton *button, gpointer data)
     GtkWidget *root = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
     gtk_widget_set_margin_top(root, 12); gtk_widget_set_margin_bottom(root, 12);
     gtk_widget_set_margin_start(root, 12); gtk_widget_set_margin_end(root, 12);
-    gtk_box_append(GTK_BOX(root), gtk_label_new(_("Read-only raw log comparison · latest 200 entries per session")));
+    GtkWidget *hint = gtk_label_new(_("Read-only raw log comparison · latest 200 entries per session"));
+    tio_dialog_wrap(GTK_LABEL(hint));
+    gtk_box_append(GTK_BOX(root), hint);
     GtkWidget *bar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     compare->follow = GTK_CHECK_BUTTON(gtk_check_button_new_with_label(_("Follow")));
     gtk_check_button_set_active(compare->follow, TRUE);

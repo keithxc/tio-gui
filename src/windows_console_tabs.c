@@ -4,6 +4,7 @@
 #include "windows_console_session.h"
 #include "windows_console_input.h"
 #include "windows_console_tabs.h"
+#include "ui_wrap_layout.h"
 
 static GtkWidget *button(GtkWidget *box, const char *label, GCallback callback, gpointer data)
 {
@@ -199,7 +200,7 @@ void windows_console_new_tab(App *app, const TioSessionConfig *config)
     gtk_widget_set_tooltip_text(GTK_WIDGET(tab->reconnect), _("Retry the same port once per second; pending sends are discarded after disconnect"));
     tab->status_led = tab->connection.status_led;
     tab->status = GTK_LABEL(gtk_label_new(_("Ready"))); gtk_label_set_xalign(tab->status, 0);
-    gtk_label_set_ellipsize(tab->status, PANGO_ELLIPSIZE_END); gtk_widget_set_hexpand(GTK_WIDGET(tab->status), TRUE);
+    tio_ui_wrap_label(tab->status, 42); gtk_widget_set_hexpand(GTK_WIDGET(tab->status), TRUE);
     tab->counts = GTK_LABEL(gtk_label_new("")); gtk_label_set_xalign(tab->counts, 1);
     gtk_label_set_ellipsize(tab->counts, PANGO_ELLIPSIZE_NONE); gtk_widget_set_hexpand(GTK_WIDGET(tab->counts), FALSE);
     GtkWidget *labels[] = {GTK_WIDGET(tab->status), GTK_WIDGET(tab->counts)};
@@ -264,6 +265,7 @@ void windows_console_new_tab(App *app, const TioSessionConfig *config)
     GtkWidget *quick = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10); tio_ui_margins(quick, 14);
     GtkWidget *quick_scroll = gtk_scrolled_window_new(); gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(quick_scroll), quick); gtk_window_set_child(tab->quick_window, quick_scroll);
     GtkWidget *hint = gtk_label_new(_("Payload supports \\r, \\n, \\t, \\e, and \\xNN escapes.")); gtk_widget_add_css_class(hint, "tio-caption"); gtk_label_set_xalign(GTK_LABEL(hint), 0); append(quick, hint);
+    tio_ui_wrap_label(GTK_LABEL(hint), 72);
     GtkWidget *grid = tio_ui_quick_grid_new(FALSE); append(quick, grid);
     for (guint i = 0; i < 4; i++) {
         TioQuickFieldsUi fields = tio_ui_quick_fields_new(GTK_GRID(grid), i, config->quick_labels[i],
@@ -278,9 +280,7 @@ void windows_console_new_tab(App *app, const TioSessionConfig *config)
     g_signal_connect_swapped(cancel, "clicked", G_CALLBACK(gtk_widget_hide), tab->quick_window);
     gtk_widget_add_css_class(button(editor_actions, _("Save"), G_CALLBACK(quick_edit_save), tab), "suggested-action");
     g_signal_connect(tab->quick.customize, "clicked", G_CALLBACK(quick_edit), tab);
-    GtkWidget *label = tio_ui_row(6); tab->title = GTK_LABEL(gtk_label_new(config->device && *config->device ? config->device : _("Serial"))); append(label, GTK_WIDGET(tab->title));
-    gtk_label_set_ellipsize(tab->title, PANGO_ELLIPSIZE_MIDDLE);
-    gtk_label_set_width_chars(tab->title, 16); gtk_label_set_max_width_chars(tab->title, 22);
+    GtkWidget *label = tio_ui_row(6); tab->title = GTK_LABEL(gtk_label_new(config->device && *config->device ? config->device : _("Serial"))); append(label, tio_ui_tab_caption(tab->title));
     g_object_set_data(G_OBJECT(tab->title), "user-content", GINT_TO_POINTER(1));
     GtkWidget *close = gtk_button_new_from_icon_name("window-close-symbolic"); gtk_button_set_has_frame(GTK_BUTTON(close), FALSE);
     gtk_widget_set_tooltip_text(close, _("Close this session")); append(label, close);

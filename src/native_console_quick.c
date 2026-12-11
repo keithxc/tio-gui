@@ -2,6 +2,7 @@
 #include "native_console_private.h"
 #include "serial_tools.h"
 #include "quick_preset_io.h"
+#include "dialog_layout.h"
 
 void tio_native_console_cancel_sends(Tab *tab)
 {
@@ -40,8 +41,17 @@ static void history_visible(GObject *object, GParamSpec *spec, gpointer data)
     (void)spec; Tab *tab = data; if (!gtk_widget_get_visible(GTK_WIDGET(object))) return;
     GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 3);
     GPtrArray *history = tab->app->settings.history;
-    for (guint i = history->len; i > 0; i--) tio_native_console_button(box, g_ptr_array_index(history, i - 1), G_CALLBACK(history_use), tab);
+    for (guint i = history->len; i > 0; i--) {
+        GtkWidget *button = tio_native_console_button(box, g_ptr_array_index(history, i - 1), G_CALLBACK(history_use), tab);
+        GtkLabel *label = GTK_LABEL(gtk_button_get_child(GTK_BUTTON(button)));
+        tio_dialog_wrap(label);
+        gtk_label_set_max_width_chars(label, 40);
+    }
     GtkWidget *scroll = gtk_scrolled_window_new(); gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(scroll), 300);
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    gtk_scrolled_window_set_min_content_width(GTK_SCROLLED_WINDOW(scroll), 240);
+    gtk_scrolled_window_set_max_content_width(GTK_SCROLLED_WINDOW(scroll), 480);
+    gtk_scrolled_window_set_propagate_natural_width(GTK_SCROLLED_WINDOW(scroll), TRUE);
     gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(scroll), TRUE);
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll), box); gtk_popover_set_child(GTK_POPOVER(object), scroll);
 }

@@ -10,6 +10,8 @@
 #include "ui_language.h"
 #endif
 #include "workspace_ui.h"
+#include "dialog_layout.h"
+#include "ui_wrap_layout.h"
 
 typedef struct { double x, y; } Point;
 typedef struct {
@@ -42,6 +44,12 @@ typedef struct {
 static void plot_text(GtkWidget *widget, cairo_t *cr, double x, double y, const char *text)
 {
     PangoLayout *layout = gtk_widget_create_pango_layout(widget, text);
+    int available = MAX(1, gtk_widget_get_width(widget) - (int)x - 6);
+    pango_layout_set_width(layout, available * PANGO_SCALE);
+    pango_layout_set_wrap(layout, PANGO_WRAP_WORD_CHAR);
+    int text_height;
+    pango_layout_get_pixel_size(layout, NULL, &text_height);
+    y = MIN(y, MAX(0, gtk_widget_get_height(widget) - text_height - 2));
     cairo_move_to(cr, x, y); pango_cairo_show_layout(cr, layout); g_object_unref(layout);
 }
 
@@ -125,12 +133,12 @@ static void append_json(GtkBox *box, const char *name, JsonNode *node, guint dep
         ? json_node_get_string(node) : json;
     GtkWidget *row = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
     GtkWidget *key = gtk_label_new(name);
-    gtk_label_set_xalign(GTK_LABEL(key), 0);
+    tio_dialog_wrap(GTK_LABEL(key));
     gtk_widget_add_css_class(key, "heading");
     GtkWidget *label = gtk_label_new(value);
     gtk_label_set_xalign(GTK_LABEL(label), 0);
     gtk_label_set_selectable(GTK_LABEL(label), TRUE);
-    gtk_label_set_wrap(GTK_LABEL(label), TRUE);
+    tio_dialog_wrap(GTK_LABEL(label));
     gtk_box_append(GTK_BOX(row), key); gtk_box_append(GTK_BOX(row), label);
     gtk_box_append(box, row);
 }
@@ -152,7 +160,7 @@ static void select_entry(GtkGestureClick *gesture, int presses, double x, double
         GtkWidget *child;
         while ((child = gtk_widget_get_first_child(GTK_WIDGET(view->details)))) gtk_box_remove(view->details, child);
         GtkWidget *raw = gtk_label_new(entry->text);
-        gtk_label_set_wrap(GTK_LABEL(raw), TRUE); gtk_label_set_selectable(GTK_LABEL(raw), TRUE);
+        tio_dialog_wrap(GTK_LABEL(raw)); gtk_label_set_selectable(GTK_LABEL(raw), TRUE);
         gtk_box_append(view->details, raw);
         g_autoptr(JsonNode) fields = tio_log_entry_fields(entry);
         guint budget = 256;
@@ -364,7 +372,10 @@ GtkWidget *tio_analyzer_new(GtkWindow *parent, TioLogModel *model)
     GtkWidget *root = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
     gtk_widget_set_margin_top(root, 16); gtk_widget_set_margin_bottom(root, 16);
     gtk_widget_set_margin_start(root, 16); gtk_widget_set_margin_end(root, 16);
-    gtk_window_set_child(GTK_WINDOW(view->window), root);
+    GtkWidget *body_scroll = gtk_scrolled_window_new();
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(body_scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(body_scroll), root);
+    gtk_window_set_child(GTK_WINDOW(view->window), body_scroll);
     GtkWidget *filter_panel = analyzer_panel(GTK_BOX(root));
     GtkWidget *filters = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     view->filter_entry = GTK_ENTRY(gtk_entry_new());
@@ -381,25 +392,25 @@ GtkWidget *tio_analyzer_new(GtkWindow *parent, TioLogModel *model)
     gtk_box_append(GTK_BOX(filters), GTK_WIDGET(view->sensitive));
     gtk_box_append(GTK_BOX(filters), apply); gtk_box_append(GTK_BOX(filters), GTK_WIDGET(view->follow));
     gtk_box_append(GTK_BOX(filter_panel), filters);
-    GtkWidget *rules_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    GtkWidget *rules_row = tio_dialog_bank();
     const char *rule_labels[] = {_("Load parser rules…"), _("Save parser rules…")};
     for (guint i = 0; i < 2; ++i) {
         GtkWidget *button = gtk_button_new_with_label(rule_labels[i]);
         g_object_set_data(G_OBJECT(button), "save", GINT_TO_POINTER(i == 1));
         g_signal_connect(button, "clicked", G_CALLBACK(rules_choose), view);
-        gtk_box_append(GTK_BOX(rules_row), button);
+        tio_dialog_bank_append(rules_row, button);
     }
     GtkWidget *plugin = gtk_button_new_with_label(_("Run analysis plugin…"));
     g_signal_connect(plugin, "clicked", G_CALLBACK(open_plugin), view);
-    gtk_box_append(GTK_BOX(rules_row), plugin);
-    gtk_box_append(GTK_BOX(rules_row), export);
+    tio_dialog_bank_append(rules_row, plugin);
+    tio_dialog_bank_append(rules_row, export);
     gtk_box_append(GTK_BOX(filter_panel), rules_row);
     GtkWidget *recording = gtk_button_new_with_label(_("Open recording…"));
     g_signal_connect(recording, "clicked", G_CALLBACK(open_replay), view);
-    gtk_box_append(GTK_BOX(rules_row), recording);
-    for (GtkWidget *action = gtk_widget_get_first_child(rules_row); action;
-         action = gtk_widget_get_next_sibling(action)) gtk_widget_add_css_class(action, "flat");
-    view->replay_controls = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    tio_dialog_bank_append(rules_row, recording);
+    view->replay_controls = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
+    GtkWidget *playback = tio_dialog_bank();
+    gtk_box_append(GTK_BOX(view->replay_controls), playback);
     view->replay_pause = GTK_CHECK_BUTTON(gtk_check_button_new_with_label(_("Pause replay")));
     gtk_check_button_set_active(view->replay_pause, TRUE);
     view->replay_hex = GTK_CHECK_BUTTON(gtk_check_button_new_with_label(_("RX as HEX")));
@@ -407,10 +418,11 @@ GtkWidget *tio_analyzer_new(GtkWindow *parent, TioLogModel *model)
     gtk_spin_button_set_value(view->replay_speed, 1);
     gtk_spin_button_set_digits(view->replay_speed, 1);
     view->replay_status = GTK_LABEL(gtk_label_new(_("Playback never sends data to a device")));
-    gtk_box_append(GTK_BOX(view->replay_controls), GTK_WIDGET(view->replay_pause));
-    gtk_box_append(GTK_BOX(view->replay_controls), GTK_WIDGET(view->replay_hex));
-    gtk_box_append(GTK_BOX(view->replay_controls), gtk_label_new(_("Speed ×")));
-    gtk_box_append(GTK_BOX(view->replay_controls), GTK_WIDGET(view->replay_speed));
+    tio_dialog_bank_append(playback, GTK_WIDGET(view->replay_pause));
+    tio_dialog_bank_append(playback, GTK_WIDGET(view->replay_hex));
+    tio_dialog_bank_append(playback, gtk_label_new(_("Speed ×")));
+    tio_dialog_bank_append(playback, GTK_WIDGET(view->replay_speed));
+    tio_dialog_wrap(view->replay_status);
     gtk_box_append(GTK_BOX(view->replay_controls), GTK_WIDGET(view->replay_status));
     g_signal_connect(view->replay_pause, "toggled", G_CALLBACK(replay_controls_changed), view);
     g_signal_connect(view->replay_speed, "value-changed", G_CALLBACK(replay_controls_changed), view);
@@ -419,22 +431,24 @@ GtkWidget *tio_analyzer_new(GtkWindow *parent, TioLogModel *model)
     g_signal_connect(apply, "clicked", G_CALLBACK(apply_filter), view);
     g_signal_connect(view->filter_entry, "activate", G_CALLBACK(apply_filter), view);
     g_signal_connect(export, "clicked", G_CALLBACK(export_csv), view);
-    GtkWidget *levels = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    GtkWidget *levels = tio_dialog_bank();
     for (guint i = 0; i < TIO_LOG_LEVELS; ++i) {
         view->level_counts[i] = G_MAXUINT64;
         view->levels[i] = GTK_CHECK_BUTTON(gtk_check_button_new_with_label(tio_log_level_name((TioLogLevel)i)));
         gtk_widget_add_css_class(GTK_WIDGET(view->levels[i]), "tabular-nums"); gtk_check_button_set_active(view->levels[i], TRUE);
-        gtk_box_append(GTK_BOX(levels), GTK_WIDGET(view->levels[i])); g_signal_connect(view->levels[i], "toggled", G_CALLBACK(apply_filter), view);
+        tio_dialog_bank_append(levels, GTK_WIDGET(view->levels[i])); g_signal_connect(view->levels[i], "toggled", G_CALLBACK(apply_filter), view);
     }
     GtkWidget *clear = gtk_button_new_with_label(_("Clear analysis"));
     g_signal_connect(clear, "clicked", G_CALLBACK(clear_analysis), view);
-    gtk_box_append(GTK_BOX(rules_row), clear);
+    tio_dialog_bank_append(rules_row, clear);
     gtk_box_append(GTK_BOX(filter_panel), levels);
     GtkWidget *entries_panel = analyzer_panel(GTK_BOX(root));
     gtk_widget_set_vexpand(entries_panel, TRUE);
+    gtk_widget_set_size_request(entries_panel, -1, 180);
     GtkWidget *paned = gtk_paned_new(GTK_ORIENTATION_HORIZONTAL);
-    gtk_widget_set_vexpand(paned, TRUE); gtk_paned_set_position(GTK_PANED(paned), 720);
+    gtk_widget_set_vexpand(paned, TRUE); gtk_paned_set_position(GTK_PANED(paned), 650);
     view->list = GTK_TEXT_VIEW(gtk_text_view_new());
+    gtk_text_view_set_wrap_mode(view->list, GTK_WRAP_WORD_CHAR);
     gtk_text_view_set_editable(view->list, FALSE); gtk_text_view_set_monospace(view->list, TRUE);
     GtkWidget *scroll = gtk_scrolled_window_new();
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll), GTK_WIDGET(view->list));
@@ -444,13 +458,16 @@ GtkWidget *tio_analyzer_new(GtkWindow *parent, TioLogModel *model)
     gtk_widget_add_controller(GTK_WIDGET(view->list), GTK_EVENT_CONTROLLER(click));
     g_signal_connect(gtk_text_view_get_buffer(view->list), "notify::has-selection", G_CALLBACK(selection_changed), view);
     view->details = GTK_BOX(gtk_box_new(GTK_ORIENTATION_VERTICAL, 6));
-    gtk_box_append(view->details, gtk_label_new(_("Click a log line to inspect and copy its fields")));
+    GtkWidget *details_hint = gtk_label_new(_("Click a log line to inspect and copy its fields"));
+    tio_dialog_wrap(GTK_LABEL(details_hint));
+    gtk_box_append(view->details, details_hint);
     scroll = gtk_scrolled_window_new();
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll), GTK_WIDGET(view->details));
-    gtk_widget_set_size_request(scroll, 260, -1);
+    gtk_widget_set_size_request(scroll, 220, -1);
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
     gtk_paned_set_end_child(GTK_PANED(paned), scroll); gtk_box_append(GTK_BOX(entries_panel), paned);
     GtkWidget *plot_panel = analyzer_panel(GTK_BOX(root));
-    GtkWidget *plot_options = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    GtkWidget *plot_options = tio_ui_wrap_row(6);
     view->fields_entry = GTK_ENTRY(gtk_entry_new());
     gtk_entry_set_placeholder_text(view->fields_entry, _("Plot fields: temp,voltage or col1,col2"));
     gtk_widget_set_hexpand(GTK_WIDGET(view->fields_entry), TRUE);
@@ -462,16 +479,18 @@ GtkWidget *tio_analyzer_new(GtkWindow *parent, TioLogModel *model)
     gtk_widget_set_tooltip_text(GTK_WIDGET(view->point_limit), _("Maximum points per curve"));
     gtk_box_append(GTK_BOX(plot_options), GTK_WIDGET(view->fields_entry));
     gtk_box_append(GTK_BOX(plot_options), GTK_WIDGET(view->extract_entry));
-    gtk_box_append(GTK_BOX(plot_options), GTK_WIDGET(view->point_limit));
+    GtkWidget *plot_actions = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    gtk_box_append(GTK_BOX(plot_actions), GTK_WIDGET(view->point_limit));
     GtkWidget *plot_apply = gtk_button_new_with_label(_("Plot"));
     g_signal_connect(plot_apply, "clicked", G_CALLBACK(apply_filter), view);
-    gtk_box_append(GTK_BOX(plot_options), plot_apply);
+    gtk_box_append(GTK_BOX(plot_actions), plot_apply);
+    gtk_box_append(GTK_BOX(plot_options), plot_actions);
     gtk_box_append(GTK_BOX(plot_panel), plot_options);
-    GtkWidget *legend = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    GtkWidget *legend = tio_dialog_bank();
     for (guint i = 0; i < 3; ++i) {
         view->curves[i] = GTK_CHECK_BUTTON(gtk_check_button_new_with_label("—"));
         gtk_check_button_set_active(view->curves[i], TRUE);
-        gtk_box_append(GTK_BOX(legend), GTK_WIDGET(view->curves[i]));
+        tio_dialog_bank_append(legend, GTK_WIDGET(view->curves[i]));
         g_signal_connect(view->curves[i], "toggled", G_CALLBACK(curve_changed), view);
     }
     gtk_box_append(GTK_BOX(plot_panel), legend);
@@ -479,7 +498,7 @@ GtkWidget *tio_analyzer_new(GtkWindow *parent, TioLogModel *model)
     gtk_widget_set_size_request(GTK_WIDGET(view->plot), -1, 150);
     gtk_drawing_area_set_draw_func(view->plot, draw_plot, view, NULL);
     gtk_box_append(GTK_BOX(plot_panel), GTK_WIDGET(view->plot));
-    view->status = GTK_LABEL(gtk_label_new("")); gtk_label_set_wrap(view->status, TRUE);
+    view->status = GTK_LABEL(gtk_label_new("")); tio_dialog_wrap(view->status);
     gtk_box_append(GTK_BOX(root), GTK_WIDGET(view->status));
     view->timer = g_timeout_add(250, tick, view);
     gtk_window_present(GTK_WINDOW(view->window));

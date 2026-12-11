@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* Shared Linux/native sequence editor and analyzer launcher. Backend adapters precede this include. */
 #include "sequence_ui_types.h"
+#include "dialog_layout.h"
 #include "sequence_ui_behavior.h"
 static GSList *sequence_editors;
 
@@ -37,7 +38,9 @@ static void sequence_add_row(SequenceEditor *editor, const TioSequenceStep *step
 {
     if (editor->rows->len >= 256) return;
     SequenceRow *row = g_new0(SequenceRow, 1);
-    row->box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    row->box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
+    gtk_widget_add_css_class(row->box, "tio-panel-strip");
+    GtkWidget *options = tio_dialog_bank();
     row->payload = GTK_ENTRY(gtk_entry_new());
     gtk_entry_set_placeholder_text(row->payload, _("Payload (text escapes or HEX)"));
     gtk_widget_set_hexpand(GTK_WIDGET(row->payload), TRUE);
@@ -48,12 +51,14 @@ static void sequence_add_row(SequenceEditor *editor, const TioSequenceStep *step
     row->ending = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(endings));
     row->crc = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(crcs));
     row->delay = GTK_SPIN_BUTTON(gtk_spin_button_new_with_range(0, 60000, 10));
+    gtk_editable_set_width_chars(GTK_EDITABLE(row->delay), 5);
     gtk_widget_set_tooltip_text(GTK_WIDGET(row->delay), _("Delay after sending (ms)"));
     gtk_box_append(GTK_BOX(row->box), GTK_WIDGET(row->payload));
-    gtk_box_append(GTK_BOX(row->box), GTK_WIDGET(row->mode));
-    gtk_box_append(GTK_BOX(row->box), GTK_WIDGET(row->ending));
-    gtk_box_append(GTK_BOX(row->box), GTK_WIDGET(row->crc));
-    gtk_box_append(GTK_BOX(row->box), GTK_WIDGET(row->delay));
+    gtk_box_append(GTK_BOX(row->box), options);
+    tio_dialog_bank_append(options, GTK_WIDGET(row->mode));
+    tio_dialog_bank_append(options, GTK_WIDGET(row->ending));
+    tio_dialog_bank_append(options, GTK_WIDGET(row->crc));
+    tio_dialog_bank_append(options, GTK_WIDGET(row->delay));
     const char *icons[] = {"go-up-symbolic", "go-down-symbolic", "edit-delete-symbolic"};
     const char *tips[] = {_("Move step up"), _("Move step down"), _("Remove step")};
     const gint directions[] = {-1, 1, 0};
@@ -63,7 +68,7 @@ static void sequence_add_row(SequenceEditor *editor, const TioSequenceStep *step
         g_object_set_data(G_OBJECT(action), "row", row);
         g_object_set_data(G_OBJECT(action), "direction", GINT_TO_POINTER(directions[i]));
         g_signal_connect(action, "clicked", G_CALLBACK(sequence_row_action), editor);
-        gtk_box_append(GTK_BOX(row->box), action);
+        tio_dialog_bank_append(options, action);
     }
     if (step) {
         gtk_editable_set_text(GTK_EDITABLE(row->payload), step->payload);
@@ -339,24 +344,25 @@ TIO_SEQUENCE_UI_API void on_sequences_clicked(GtkButton *button, gpointer data)
     gtk_box_append(GTK_BOX(root), hint);
     GtkWidget *scroll = gtk_scrolled_window_new();
     gtk_widget_set_vexpand(scroll, TRUE);
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
     editor->rows_box = GTK_BOX(gtk_box_new(GTK_ORIENTATION_VERTICAL, 9));
     gtk_widget_add_css_class(GTK_WIDGET(editor->rows_box), "tio-card");
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll), GTK_WIDGET(editor->rows_box));
     gtk_box_append(GTK_BOX(root), scroll);
-    GtkWidget *actions = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
-    gtk_box_append(GTK_BOX(actions), sequence_button(editor, _("Add step"), "add"));
-    gtk_box_append(GTK_BOX(actions), sequence_button(editor, _("Remove last"), "remove"));
-    gtk_box_append(GTK_BOX(actions), sequence_button(editor, _("Save sequence"), "save"));
+    GtkWidget *actions = tio_dialog_bank();
+    tio_dialog_bank_append(actions, sequence_button(editor, _("Add step"), "add"));
+    tio_dialog_bank_append(actions, sequence_button(editor, _("Remove last"), "remove"));
+    tio_dialog_bank_append(actions, sequence_button(editor, _("Save sequence"), "save"));
     editor->loop = GTK_CHECK_BUTTON(gtk_check_button_new_with_label(_("Loop")));
-    gtk_widget_set_hexpand(GTK_WIDGET(editor->loop), TRUE);
+    gtk_widget_set_hexpand(GTK_WIDGET(editor->loop), FALSE);
     gtk_widget_set_halign(GTK_WIDGET(editor->loop), GTK_ALIGN_END);
-    gtk_box_append(GTK_BOX(actions), GTK_WIDGET(editor->loop));
+    tio_dialog_bank_append(actions, GTK_WIDGET(editor->loop));
     GtkWidget *run = sequence_button(editor, _("Run"), "run");
     gtk_widget_add_css_class(run, "suggested-action");
-    gtk_box_append(GTK_BOX(actions), run);
+    tio_dialog_bank_append(actions, run);
     editor->pause = GTK_BUTTON(sequence_button(editor, _("Pause"), "pause"));
-    gtk_box_append(GTK_BOX(actions), GTK_WIDGET(editor->pause));
-    gtk_box_append(GTK_BOX(actions), sequence_button(editor, _("Stop"), "stop"));
+    tio_dialog_bank_append(actions, GTK_WIDGET(editor->pause));
+    tio_dialog_bank_append(actions, sequence_button(editor, _("Stop"), "stop"));
     gtk_box_append(GTK_BOX(root), actions);
     editor->status = GTK_LABEL(gtk_label_new(_("Disconnect stops the sequence. Closing this editor leaves it running.")));
     gtk_label_set_wrap(editor->status, TRUE);

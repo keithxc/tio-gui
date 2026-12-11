@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #define _POSIX_C_SOURCE 200809L
 #include "desktop_internal.h"
+#include "dialog_layout.h"
 
 static gchar *timestamp_preview(TioTab *tab)
 {
@@ -119,6 +120,7 @@ void build_session_settings(TioTab *tab)
     gtk_box_append(GTK_BOX(session_card), GTK_WIDGET(tab->timestamp_format_hint));
 
     tab->timestamp_preview_label = GTK_LABEL(make_label(""));
+    tio_dialog_wrap(tab->timestamp_preview_label);
     gtk_widget_add_css_class(GTK_WIDGET(tab->timestamp_preview_label), "settings-hint");
     gtk_box_append(GTK_BOX(session_card), GTK_WIDGET(tab->timestamp_preview_label));
 
@@ -149,6 +151,7 @@ void build_session_settings(TioTab *tab)
                            filename_index == TIO_GUI_CUSTOM_LOG_FILENAME_INDEX);
     gtk_box_append(GTK_BOX(session_card), GTK_WIDGET(tab->log_file_entry));
     tab->log_filename_preview_label = GTK_LABEL(make_label(""));
+    tio_dialog_wrap(tab->log_filename_preview_label);
     gtk_widget_add_css_class(GTK_WIDGET(tab->log_filename_preview_label), "settings-hint");
     gtk_box_append(GTK_BOX(session_card), GTK_WIDGET(tab->log_filename_preview_label));
     tab->session_settings_card = session_card;
@@ -219,7 +222,7 @@ GtkWidget *build_settings_popover(TioApp *app)
 
     app->export_settings_button = GTK_BUTTON(gtk_button_new_with_label(_("Export settings…")));
     app->import_settings_button = GTK_BUTTON(gtk_button_new_with_label(_("Import settings…")));
-    GtkWidget *backup_card = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    GtkWidget *backup_card = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
     gtk_widget_add_css_class(backup_card, "settings-card");
     gtk_widget_set_hexpand(GTK_WIDGET(app->export_settings_button), TRUE);
     gtk_widget_set_hexpand(GTK_WIDGET(app->import_settings_button), TRUE);
@@ -251,14 +254,17 @@ GtkWidget *build_settings_popover(TioApp *app)
     gtk_box_append(GTK_BOX(about_header), GTK_WIDGET(app->github_button));
     GtkWidget *about_button = gtk_button_new_with_label(_("About / diagnostics…"));
     g_signal_connect(about_button, "clicked", G_CALLBACK(on_about_clicked), app);
-    gtk_box_append(GTK_BOX(about_header), about_button);
+    gtk_widget_set_halign(about_button, GTK_ALIGN_START);
     gtk_box_append(GTK_BOX(about_card), about_header);
+    gtk_box_append(GTK_BOX(about_card), about_button);
     app->about_description_label =
         GTK_LABEL(make_label(_("A lightweight, reliable GUI for tio")));
+    tio_dialog_wrap(app->about_description_label);
     gtk_widget_add_css_class(GTK_WIDGET(app->about_description_label), "settings-hint");
     gtk_box_append(GTK_BOX(about_card), GTK_WIDGET(app->about_description_label));
     GtkWidget *update_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     app->update_available_label = GTK_LABEL(make_label(""));
+    tio_dialog_wrap(app->update_available_label);
     gtk_widget_add_css_class(GTK_WIDGET(app->update_available_label), "settings-hint");
     gtk_widget_set_hexpand(GTK_WIDGET(app->update_available_label), TRUE);
     app->download_update_button =

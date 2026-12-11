@@ -41,7 +41,9 @@ void update_tab_label(TioTab *tab)
         text = g_strdup_printf(_("Session %u"), position);
     }
     tio_ui_set_label_if_changed(tab->tab_label, tab->config.tab_name && *tab->config.tab_name ? tab->config.tab_name : text);
-    tio_ui_set_tooltip_if_changed(GTK_WIDGET(tab->tab_label), text);
+    g_autofree gchar *tooltip = tab->config.tab_name && *tab->config.tab_name
+        ? g_strdup_printf("%s\n%s", tab->config.tab_name, text) : g_strdup(text);
+    tio_ui_set_tooltip_if_changed(GTK_WIDGET(tab->tab_label), tooltip);
 }
 
 static void rename_tab_free(gpointer data)
@@ -140,11 +142,10 @@ TioTab *tio_app_add_tab(TioApp *app)
 
     GtkWidget *label_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     tab->tab_label = GTK_LABEL(gtk_label_new(""));
-    gtk_label_set_ellipsize(tab->tab_label, PANGO_ELLIPSIZE_MIDDLE);
-    /* An ellipsizing label will otherwise shrink to the ellipsis itself. */
-    gtk_label_set_width_chars(tab->tab_label, 16);
-    gtk_label_set_max_width_chars(tab->tab_label, 22);
-    gtk_box_append(GTK_BOX(label_box), GTK_WIDGET(tab->tab_label));
+    gtk_widget_set_valign(label_box, GTK_ALIGN_CENTER);
+    gtk_widget_set_margin_top(label_box, 3);
+    gtk_widget_set_margin_bottom(label_box, 3);
+    gtk_box_append(GTK_BOX(label_box), tio_ui_tab_caption(tab->tab_label));
     GtkGesture *rename = gtk_gesture_click_new();
     gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(rename), 3);
     g_signal_connect(rename, "pressed", G_CALLBACK(on_tab_rename), tab);

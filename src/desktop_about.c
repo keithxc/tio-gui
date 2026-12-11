@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #define _POSIX_C_SOURCE 200809L
 #include "desktop_internal.h"
+#include "dialog_layout.h"
 #include <libsoup/soup.h>
 #include <sys/utsname.h>
 
@@ -216,7 +217,9 @@ void on_about_clicked(GtkButton *button, gpointer data)
     GtkWidget *title = gtk_label_new("tio-gui");
     gtk_widget_add_css_class(title, "title-1");
     gtk_box_append(GTK_BOX(box), title);
-    gtk_box_append(GTK_BOX(box), gtk_label_new(_("Serial debugging for embedded development")));
+    GtkWidget *description = gtk_label_new(_("Serial debugging for embedded development"));
+    tio_dialog_wrap(GTK_LABEL(description));
+    gtk_box_append(GTK_BOX(box), description);
     GtkWidget *view = gtk_text_view_new();
     gtk_text_view_set_editable(GTK_TEXT_VIEW(view), FALSE);
     gtk_text_view_set_monospace(GTK_TEXT_VIEW(view), TRUE);
@@ -228,11 +231,11 @@ void on_about_clicked(GtkButton *button, gpointer data)
     gtk_widget_set_vexpand(scroll, TRUE);
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll), view);
     gtk_box_append(GTK_BOX(box), scroll);
-    GtkWidget *links = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
-    gtk_box_append(GTK_BOX(links), gtk_link_button_new_with_label("https://github.com/keithxc/tio-gui", _("GitHub project")));
-    gtk_box_append(GTK_BOX(links), gtk_link_button_new_with_label("https://www.gnu.org/licenses/gpl-3.0.html", "GPL-3.0-only"));
+    GtkWidget *links = tio_dialog_bank();
+    tio_dialog_bank_append(links, gtk_link_button_new_with_label("https://github.com/keithxc/tio-gui", _("GitHub project")));
+    tio_dialog_bank_append(links, gtk_link_button_new_with_label("https://www.gnu.org/licenses/gpl-3.0.html", "GPL-3.0-only"));
     GtkWidget *copy = gtk_button_new_with_label(_("Copy diagnostics"));
-    gtk_box_append(GTK_BOX(links), copy);
+    tio_dialog_bank_append(links, copy);
     g_signal_connect(copy, "clicked", G_CALLBACK(copy_diagnostics), window);
     gtk_box_append(GTK_BOX(box), links);
     about_set_diagnostics(GTK_WINDOW(window), _("Checking tio version…"));

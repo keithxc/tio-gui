@@ -77,6 +77,8 @@ void set_status(TioTab *tab, const char *message)
 GtkWidget *make_label(const char *text)
 {
     GtkWidget *label = gtk_label_new(text);
+    tio_ui_wrap_label(GTK_LABEL(label), 40);
+    gtk_label_set_xalign(GTK_LABEL(label), 0);
     gtk_widget_set_halign(label, GTK_ALIGN_START);
     return label;
 }
@@ -97,17 +99,16 @@ GtkSpinButton *make_spin_button(guint value, double maximum, double step)
     return spin;
 }
 
-/* One row of the advanced panel: a horizontal group that only ever asks for
-   the width of its own contents. */
+/* Keep each labelled control together; move groups to the next line at their
+   natural widths instead of squeezing the translated captions. */
 GtkWidget *make_settings_row(GtkWidget *parent)
 {
-    GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    GtkWidget *row = tio_ui_wrap_row(8);
     gtk_box_append(GTK_BOX(parent), row);
     return row;
 }
 
 void append_labelled(GtkWidget *row, GtkLabel *label, GtkWidget *control)
 {
-    gtk_box_append(GTK_BOX(row), GTK_WIDGET(label));
-    gtk_box_append(GTK_BOX(row), control);
+    tio_ui_control_pair(row, GTK_WIDGET(label), control);
 }

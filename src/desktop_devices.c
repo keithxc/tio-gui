@@ -118,6 +118,7 @@ void on_device_item_setup(GtkSignalListItemFactory *factory,
     (void)user_data;
     GtkWidget *label = gtk_label_new(NULL);
     gtk_label_set_xalign(GTK_LABEL(label), 0.0F);
+    tio_ui_wrap_label(GTK_LABEL(label), 48);
     gtk_list_item_set_child(GTK_LIST_ITEM(item), label);
 }
 
@@ -135,6 +136,7 @@ void on_device_item_bind(GtkSignalListItemFactory *factory,
         return;
     }
     const char *device = gtk_string_object_get_string(entry);
+    gtk_widget_set_tooltip_text(label, device);
     if (gtk_drop_down_get_selected(tab->auto_connect_dropdown) == 0 &&
         tab_holding_device(tab->app, device, tab) != NULL) {
         g_autofree gchar *text = g_strdup_printf(_("%s · in use"), device);

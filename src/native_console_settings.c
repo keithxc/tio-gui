@@ -147,7 +147,7 @@ void tio_native_console_tools_preferences(GtkWidget *box, App *app)
     tio_native_console_append(r, GTK_WIDGET(app->font_size)); g_signal_connect(app->font_size, "value-changed", G_CALLBACK(font_changed), app);
     app->restore_tabs = tio_native_console_check(card, _("Reopen sessions on startup"), app->settings.restore_tabs);
     gtk_widget_set_tooltip_text(GTK_WIDGET(app->restore_tabs), _("Reopen the tabs that were open last time, without connecting"));
-    card = tools_card(box, _("Backup")); r = tio_native_console_row(); tio_native_console_append(card, r);
+    card = tools_card(box, _("Backup")); r = tio_ui_wrap_row(8); tio_native_console_append(card, r);
     GtkWidget *b = tio_native_console_button(r, _("Export settings…"), G_CALLBACK(settings_file), app); g_object_set_data(G_OBJECT(b), "mode", GUINT_TO_POINTER(1));
     gtk_widget_set_hexpand(b, TRUE); gtk_widget_set_hexpand(tio_native_console_button(r, _("Import settings…"), G_CALLBACK(settings_file), app), TRUE);
     b = tio_native_console_button(card, _("Export portable settings…"), G_CALLBACK(settings_file), app); g_object_set_data(G_OBJECT(b), "mode", GUINT_TO_POINTER(2));

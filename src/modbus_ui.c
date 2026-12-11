@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "modbus_ui.h"
 #include "modbus.h"
+#include "dialog_layout.h"
 #include "payload.h"
 #ifdef TIO_NATIVE_I18N
 #include "native_i18n.h"
@@ -78,9 +79,16 @@ static void run(GtkButton *button, gpointer data)
 }
 static GtkSpinButton *spin(GtkWidget *row, const char *label, guint maximum, guint initial)
 {
-    gtk_box_append(GTK_BOX(row), gtk_label_new(label));
+    GtkWidget *field = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
+    GtkWidget *caption = gtk_label_new(label);
+    tio_dialog_wrap(GTK_LABEL(caption));
+    gtk_box_append(GTK_BOX(field), caption);
     GtkSpinButton *widget = GTK_SPIN_BUTTON(gtk_spin_button_new_with_range(0, maximum, 1));
-    gtk_spin_button_set_value(widget, initial); gtk_box_append(GTK_BOX(row), GTK_WIDGET(widget)); return widget;
+    gtk_editable_set_width_chars(GTK_EDITABLE(widget), 5);
+    gtk_spin_button_set_value(widget, initial);
+    gtk_box_append(GTK_BOX(field), GTK_WIDGET(widget));
+    tio_dialog_bank_append(row, field);
+    return widget;
 }
 GtkWidget *tio_modbus_window(GtkWindow *parent, const char *socket_path)
 {
@@ -101,13 +109,16 @@ GtkWidget *tio_modbus_window(GtkWindow *parent, const char *socket_path)
     GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     const char *functions[] = {_("01 Read coils"), _("02 Read discrete inputs"), _("03 Read holding registers"), _("04 Read input registers"), _("05 Write single coil"), _("06 Write single register"), NULL};
     view->function = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(functions)); gtk_drop_down_set_selected(view->function, 2);
+    gtk_widget_set_valign(GTK_WIDGET(view->function), GTK_ALIGN_END);
     gtk_widget_set_hexpand(GTK_WIDGET(view->function), TRUE); gtk_box_append(GTK_BOX(row), GTK_WIDGET(view->function));
-    view->unit = spin(row, _("Unit"), 247, 1);
+    GtkWidget *unit = tio_dialog_bank();
+    view->unit = spin(unit, _("Unit"), 247, 1);
+    gtk_box_append(GTK_BOX(row), unit);
     gtk_box_append(GTK_BOX(card), row);
-    row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    row = tio_dialog_bank();
     view->address = spin(row, _("Address"), 65535, 0); view->quantity = spin(row, _("Read count"), 2000, 2); view->value = spin(row, _("Write value"), 65535, 0);
     gtk_box_append(GTK_BOX(card), row);
-    view->preview = GTK_LABEL(gtk_label_new("")); gtk_label_set_selectable(view->preview, TRUE); gtk_label_set_wrap(view->preview, TRUE);
+    view->preview = GTK_LABEL(gtk_label_new("")); gtk_label_set_selectable(view->preview, TRUE); tio_dialog_wrap(view->preview);
     gtk_label_set_xalign(view->preview, 0); gtk_widget_add_css_class(GTK_WIDGET(view->preview), "monospace"); gtk_box_append(GTK_BOX(card), GTK_WIDGET(view->preview));
     view->echo_options = gtk_box_new(GTK_ORIENTATION_VERTICAL, 5);
     row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
@@ -117,7 +128,7 @@ GtkWidget *tio_modbus_window(GtkWindow *parent, const char *socket_path)
     gtk_widget_set_hexpand(GTK_WIDGET(view->echo_policy), TRUE);
     gtk_box_append(GTK_BOX(row), GTK_WIDGET(view->echo_policy));
     gtk_box_append(GTK_BOX(view->echo_options), row);
-    view->echo_hint = GTK_LABEL(gtk_label_new("")); gtk_label_set_wrap(view->echo_hint, TRUE);
+    view->echo_hint = GTK_LABEL(gtk_label_new("")); tio_dialog_wrap(view->echo_hint);
     gtk_label_set_xalign(view->echo_hint, 0); gtk_widget_add_css_class(GTK_WIDGET(view->echo_hint), "tio-caption");
     gtk_box_append(GTK_BOX(view->echo_options), GTK_WIDGET(view->echo_hint));
     gtk_box_append(GTK_BOX(card), view->echo_options);
@@ -125,6 +136,7 @@ GtkWidget *tio_modbus_window(GtkWindow *parent, const char *socket_path)
     gtk_widget_set_halign(view->run, GTK_ALIGN_END);
     g_signal_connect(view->run, "clicked", G_CALLBACK(run), view); gtk_box_append(GTK_BOX(box), view->run);
     view->output = GTK_TEXT_VIEW(gtk_text_view_new()); gtk_text_view_set_editable(view->output, FALSE); gtk_text_view_set_monospace(view->output, TRUE);
+    gtk_text_view_set_wrap_mode(view->output, GTK_WRAP_WORD_CHAR);
     gtk_text_view_set_left_margin(view->output, 12); gtk_text_view_set_right_margin(view->output, 12);
     gtk_text_view_set_top_margin(view->output, 10); gtk_text_view_set_bottom_margin(view->output, 10);
     GtkWidget *scroll = gtk_scrolled_window_new(); gtk_widget_set_vexpand(scroll, TRUE); gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll), GTK_WIDGET(view->output)); gtk_box_append(GTK_BOX(box), scroll);

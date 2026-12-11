@@ -209,14 +209,13 @@ static void transfer_cancel_clicked(GtkButton *button, gpointer data)
 GtkWidget *transfer_controls_new(TioTab *tab)
 {
     GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
-    GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    GtkWidget *row = tio_ui_wrap_row(6);
     const char *protocols[] = {"XMODEM-CRC", "YMODEM", "ZMODEM", NULL};
     tab->transfer_protocol = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(protocols));
     tab->transfer_timeout = GTK_SPIN_BUTTON(gtk_spin_button_new_with_range(5, 86400, 5));
     gtk_spin_button_set_value(tab->transfer_timeout, 300);
     gtk_box_append(GTK_BOX(row), GTK_WIDGET(tab->transfer_protocol));
-    gtk_box_append(GTK_BOX(row), gtk_label_new(_("Timeout (s)")));
-    gtk_box_append(GTK_BOX(row), GTK_WIDGET(tab->transfer_timeout));
+    tio_ui_control_pair(row, gtk_label_new(_("Timeout (s)")), GTK_WIDGET(tab->transfer_timeout));
     const char *labels[] = {_("Send file…"), _("Receive files…"), _("Cancel transfer")};
     for (guint i = 0; i < 3; ++i) {
         GtkWidget *button = gtk_button_new_with_label(labels[i]);
@@ -226,7 +225,7 @@ GtkWidget *transfer_controls_new(TioTab *tab)
     }
     gtk_box_append(GTK_BOX(box), row);
     tab->transfer_status = GTK_LABEL(gtk_label_new(_("Start the matching protocol on the peer. XMODEM receives as received.bin; its final block may contain padding.")));
-    gtk_label_set_wrap(tab->transfer_status, TRUE);
+    tio_ui_wrap_label(tab->transfer_status, 90);
     gtk_label_set_xalign(tab->transfer_status, 0);
     gtk_box_append(GTK_BOX(box), GTK_WIDGET(tab->transfer_status));
     return box;
@@ -324,7 +323,7 @@ void on_terminal_commit(VteTerminal *terminal, const char *text, guint length, g
 GtkWidget *capture_controls_new(TioTab *tab)
 {
     GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
-    GtkWidget *limits = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    GtkWidget *limits = tio_ui_wrap_row(6);
     tab->capture_part_spin = GTK_SPIN_BUTTON(gtk_spin_button_new_with_range(1, 128, 1));
     tab->capture_time_spin = GTK_SPIN_BUTTON(gtk_spin_button_new_with_range(0, 86400, 60));
     tab->capture_keep_spin = GTK_SPIN_BUTTON(gtk_spin_button_new_with_range(1, 1000, 1));
@@ -332,15 +331,14 @@ GtkWidget *capture_controls_new(TioTab *tab)
     GtkSpinButton *spins[] = {tab->capture_part_spin, tab->capture_time_spin, tab->capture_keep_spin, tab->capture_disk_spin};
     const char *labels[] = {_("Part MiB"), _("Part seconds (0=off)"), _("Keep parts"), _("Disk MiB")};
     for (guint i = 0; i < 4; ++i) {
-        gtk_box_append(GTK_BOX(limits), gtk_label_new(labels[i]));
-        gtk_box_append(GTK_BOX(limits), GTK_WIDGET(spins[i]));
+        tio_ui_control_pair(limits, gtk_label_new(labels[i]), GTK_WIDGET(spins[i]));
     }
     gtk_box_append(GTK_BOX(box), limits);
     tab->capture_button = GTK_BUTTON(gtk_button_new_with_label(_("Start recording…")));
     g_signal_connect(tab->capture_button, "clicked", G_CALLBACK(on_capture_clicked), tab);
     gtk_box_append(GTK_BOX(box), GTK_WIDGET(tab->capture_button));
     tab->capture_label = GTK_LABEL(gtk_label_new(_("Records exact RX/TX bytes, terminal input, connection events and serial parameters. Old closed parts expire at the configured limits.")));
-    gtk_label_set_wrap(tab->capture_label, TRUE); gtk_label_set_selectable(tab->capture_label, TRUE);
+    tio_ui_wrap_label(tab->capture_label, 90); gtk_label_set_selectable(tab->capture_label, TRUE);
     gtk_box_append(GTK_BOX(box), GTK_WIDGET(tab->capture_label));
     return box;
 }
@@ -348,7 +346,7 @@ GtkWidget *capture_controls_new(TioTab *tab)
 GtkWidget *reconnect_controls_new(TioTab *tab)
 {
     GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
-    GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    GtkWidget *row = tio_ui_wrap_row(6);
     tab->reconnect_check = GTK_CHECK_BUTTON(gtk_check_button_new_with_label(_("Automatic reconnect")));
     const char *strategies[] = {_("Same device"), _("Next new device"), _("Latest device"), NULL};
     tab->auto_connect_dropdown = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(strategies));
@@ -368,14 +366,14 @@ GtkWidget *reconnect_controls_new(TioTab *tab)
         gtk_box_append(GTK_BOX(row), GTK_WIDGET(entries[i]));
         gtk_box_append(GTK_BOX(box), row);
     }
-    row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    row = tio_ui_wrap_row(6);
     tab->connection_notify_check = GTK_CHECK_BUTTON(gtk_check_button_new_with_label(_("Desktop notifications")));
     tab->connection_sound_check = GTK_CHECK_BUTTON(gtk_check_button_new_with_label(_("Connection sound")));
     gtk_box_append(GTK_BOX(row), GTK_WIDGET(tab->connection_notify_check));
     gtk_box_append(GTK_BOX(row), GTK_WIDGET(tab->connection_sound_check));
     gtk_box_append(GTK_BOX(box), row);
     GtkWidget *hint = gtk_label_new(_("Strategy changes apply on the next connection. New/latest lets tio choose a port. Reconnect counts reflect observed transitions."));
-    gtk_label_set_wrap(GTK_LABEL(hint), TRUE);
+    tio_ui_wrap_label(GTK_LABEL(hint), 90);
     gtk_box_append(GTK_BOX(box), hint);
     return box;
 }
@@ -383,19 +381,16 @@ GtkWidget *reconnect_controls_new(TioTab *tab)
 GtkWidget *line_controls_new(TioTab *tab)
 {
     GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
-    GtkWidget *defaults = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    GtkWidget *defaults = tio_ui_wrap_row(6);
     const char *states[] = {_("Unchanged"), _("Low"), _("High"), NULL};
     tab->dtr_default = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(states));
     tab->rts_default = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(states));
     tab->line_pulse_spin = GTK_SPIN_BUTTON(gtk_spin_button_new_with_range(1, 10000, 10));
-    gtk_box_append(GTK_BOX(defaults), make_label(_("DTR on connect")));
-    gtk_box_append(GTK_BOX(defaults), GTK_WIDGET(tab->dtr_default));
-    gtk_box_append(GTK_BOX(defaults), make_label(_("RTS on connect")));
-    gtk_box_append(GTK_BOX(defaults), GTK_WIDGET(tab->rts_default));
-    gtk_box_append(GTK_BOX(defaults), make_label(_("Pulse (ms)")));
-    gtk_box_append(GTK_BOX(defaults), GTK_WIDGET(tab->line_pulse_spin));
+    tio_ui_control_pair(defaults, make_label(_("DTR on connect")), GTK_WIDGET(tab->dtr_default));
+    tio_ui_control_pair(defaults, make_label(_("RTS on connect")), GTK_WIDGET(tab->rts_default));
+    tio_ui_control_pair(defaults, make_label(_("Pulse (ms)")), GTK_WIDGET(tab->line_pulse_spin));
     gtk_box_append(GTK_BOX(box), defaults);
-    GtkWidget *actions = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    GtkWidget *actions = tio_ui_wrap_row(6);
     const char *names[] = {_("Send Break"), _("DTR Low"), _("DTR High"), _("DTR Pulse"),
                            _("RTS Low"), _("RTS High"), _("RTS Pulse")};
     const char *ids[] = {"break", "dtr-low", "dtr-high", "dtr-pulse", "rts-low", "rts-high", "rts-pulse"};
@@ -415,7 +410,7 @@ GtkWidget *line_controls_new(TioTab *tab)
     gtk_box_append(GTK_BOX(rs485), GTK_WIDGET(tab->rs485_entry));
     gtk_box_append(GTK_BOX(box), rs485);
     GtkWidget *hint = gtk_label_new(_("Defaults, pulse duration and RS-485 apply on the next connection. Hardware support varies by adapter."));
-    gtk_label_set_wrap(GTK_LABEL(hint), TRUE);
+    tio_ui_wrap_label(GTK_LABEL(hint), 90);
     gtk_box_append(GTK_BOX(box), hint);
     return box;
 }

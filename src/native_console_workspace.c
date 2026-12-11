@@ -154,17 +154,17 @@ void tio_native_console_new_tab(App *app, const TioSessionConfig *config)
     g_object_bind_property(exp, "expanded", tab->workspace.advanced, "visible", G_BINDING_BIDIRECTIONAL | G_BINDING_SYNC_CREATE);
     tab->advanced = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6); gtk_widget_add_css_class(tab->advanced, "session-settings");
     tio_native_console_append(tab->workspace.advanced, tio_ui_advanced_scroll(tab->advanced));
-    /* One segmented panel: a page per group keeps the height fixed, like a
-     * macOS preferences pane, instead of a scrolling stack of expanders. */
-    GtkWidget *heading = tio_native_console_row(); tio_native_console_append(tab->advanced, heading);
+    /* Keep the panel structure, with responsive selectors and actions. */
+    GtkWidget *heading = tio_ui_wrap_row(8); tio_native_console_append(tab->advanced, heading);
     tab->settings_stack = GTK_STACK(gtk_stack_new()); gtk_stack_set_vhomogeneous(tab->settings_stack, TRUE);
     gtk_stack_set_transition_type(tab->settings_stack, GTK_STACK_TRANSITION_TYPE_CROSSFADE);
     GtkWidget *switcher = gtk_stack_switcher_new(); gtk_stack_switcher_set_stack(GTK_STACK_SWITCHER(switcher), tab->settings_stack);
     gtk_widget_add_css_class(switcher, "settings-switcher"); gtk_widget_set_hexpand(switcher, TRUE); gtk_widget_set_halign(switcher, GTK_ALIGN_START);
     GtkLayoutManager *segments = gtk_widget_get_layout_manager(switcher);
     if (GTK_IS_BOX_LAYOUT(segments)) gtk_box_layout_set_homogeneous(GTK_BOX_LAYOUT(segments), FALSE);
+    tio_ui_wrap(switcher, 4);
     tio_native_console_append(heading, switcher);
-    tab->settings_actions = tio_native_console_row(); tio_native_console_append(heading, tab->settings_actions);
+    tab->settings_actions = tio_ui_wrap_row(8); tio_native_console_append(heading, tab->settings_actions);
     tio_native_console_append(tab->advanced, GTK_WIDGET(tab->settings_stack));
     GtkWidget *profiles_menu = gtk_menu_button_new(); gtk_menu_button_set_label(GTK_MENU_BUTTON(profiles_menu), _("Profiles"));
     tio_ui_message(profiles_menu, "i18n-label", "Profiles");
@@ -173,6 +173,7 @@ void tio_native_console_new_tab(App *app, const TioSessionConfig *config)
     gtk_widget_set_size_request(profiles, 260, -1);
     gtk_popover_set_child(GTK_POPOVER(profiles_pop), profiles); gtk_menu_button_set_popover(GTK_MENU_BUTTON(profiles_menu), profiles_pop);
     tab->saved_profiles = GTK_DROP_DOWN(gtk_drop_down_new(NULL, NULL)); tio_native_console_append(profiles, GTK_WIDGET(tab->saved_profiles));
+    tio_ui_wrap_string_dropdown(tab->saved_profiles);
     g_object_set_data(G_OBJECT(tab->saved_profiles), "user-content", GINT_TO_POINTER(1));
     tab->profile = tio_native_console_field(profiles, "Profile", "", 24);
     g_signal_connect(tab->saved_profiles, "notify::selected", G_CALLBACK(tio_native_console_profiles_selected), tab);
@@ -199,7 +200,7 @@ void tio_native_console_new_tab(App *app, const TioSessionConfig *config)
     for (guint i = 0; i < G_N_ELEMENTS(pairs); i++) {
         GtkWidget *pair = tio_native_console_row(); tio_native_console_append(framing, pair);
         if (pairs[i][0]) { gtk_widget_add_css_class(pairs[i][0], "dim-label"); tio_native_console_append(pair, pairs[i][0]); }
-        gtk_widget_set_size_request(pairs[i][1], i == 3 ? 130 : 96, -1); tio_native_console_append(pair, pairs[i][1]);
+        tio_native_console_append(pair, pairs[i][1]);
     }
     GtkWidget *switches = tio_native_console_row(); gtk_grid_attach(GTK_GRID(card), switches, 1, 2, 1, 1);
     tab->echo = tio_native_console_check(switches, _("Local echo"), config->local_echo);
@@ -220,9 +221,9 @@ void tio_native_console_new_tab(App *app, const TioSessionConfig *config)
     tio_native_console_tools_controls(tab); tio_native_console_append(tab->settings_actions, profiles_menu);
     tab->status_led = tab->connection.status_led;
     tab->status = GTK_LABEL(gtk_label_new(_("Ready"))); gtk_label_set_xalign(tab->status, 0);
-    gtk_label_set_ellipsize(tab->status, PANGO_ELLIPSIZE_END); gtk_widget_set_hexpand(GTK_WIDGET(tab->status), TRUE);
+    tio_ui_wrap_label(tab->status, 36); gtk_widget_set_hexpand(GTK_WIDGET(tab->status), TRUE);
     tab->counts = GTK_LABEL(gtk_label_new("")); gtk_label_set_xalign(tab->counts, 1);
-    gtk_label_set_ellipsize(tab->counts, PANGO_ELLIPSIZE_NONE); gtk_widget_set_hexpand(GTK_WIDGET(tab->counts), FALSE);
+    tio_ui_wrap_label(tab->counts, 44); gtk_widget_set_hexpand(GTK_WIDGET(tab->counts), FALSE);
     GtkWidget *labels[] = {GTK_WIDGET(tab->status), GTK_WIDGET(tab->counts)};
     for (guint i = 0; i < 2; i++) { gtk_widget_add_css_class(labels[i], "dim-label"); gtk_widget_add_css_class(labels[i], "session-status"); tio_native_console_append(options, labels[i]); }
     tio_native_console_button(options, _("Clear"), G_CALLBACK(tio_native_console_clear_clicked), tab);
@@ -325,7 +326,7 @@ void tio_native_console_new_tab(App *app, const TioSessionConfig *config)
         }
         gtk_grid_attach(GTK_GRID(grid), inserts, 2, i * 3 + 2, 2, 1);
         tab->quick_preview[i] = GTK_LABEL(gtk_label_new(""));
-        gtk_label_set_xalign(tab->quick_preview[i], 0); gtk_label_set_ellipsize(tab->quick_preview[i], PANGO_ELLIPSIZE_END);
+        gtk_label_set_xalign(tab->quick_preview[i], 0); tio_ui_wrap_label(tab->quick_preview[i], 80);
         gtk_widget_add_css_class(GTK_WIDGET(tab->quick_preview[i]), "monospace");
         gtk_grid_attach(GTK_GRID(grid), GTK_WIDGET(tab->quick_preview[i]), 1, i * 3 + 3, 5, 1);
         g_signal_connect(tab->quick_text[i], "changed", G_CALLBACK(tio_native_console_quick_changed), tab);
@@ -345,13 +346,13 @@ void tio_native_console_new_tab(App *app, const TioSessionConfig *config)
     tab->quick_status = GTK_LABEL(gtk_label_new("")); gtk_label_set_wrap(tab->quick_status, TRUE); tio_native_console_append(quick, GTK_WIDGET(tab->quick_status));
     tio_native_console_quick_validate(tab);
     g_signal_connect(tab->quick.customize, "clicked", G_CALLBACK(tio_native_console_quick_edit), tab);
-    GtkWidget *label = tio_ui_row(6); tab->title = GTK_LABEL(gtk_label_new(*config->tab_name ? config->tab_name : config->device && *config->device ? config->device : _("Serial"))); tio_native_console_append(label, GTK_WIDGET(tab->title));
-    gtk_label_set_ellipsize(tab->title, PANGO_ELLIPSIZE_MIDDLE);
+    GtkWidget *label = tio_ui_row(6); tab->title = GTK_LABEL(gtk_label_new(*config->tab_name ? config->tab_name : config->device && *config->device ? config->device : _("Serial"))); tio_native_console_append(label, tio_ui_tab_caption(tab->title));
+    gtk_widget_set_valign(label, GTK_ALIGN_CENTER);
+    gtk_widget_set_margin_top(label, 3); gtk_widget_set_margin_bottom(label, 3);
     GtkGesture *rename = gtk_gesture_click_new();
     gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(rename), 0);
     g_signal_connect(rename, "pressed", G_CALLBACK(rename_tab), tab);
     gtk_widget_add_controller(GTK_WIDGET(tab->title), GTK_EVENT_CONTROLLER(rename));
-    gtk_label_set_width_chars(tab->title, 16); gtk_label_set_max_width_chars(tab->title, 22);
     g_object_set_data(G_OBJECT(tab->title), "user-content", GINT_TO_POINTER(1));
     GtkWidget *close = gtk_button_new_from_icon_name("window-close-symbolic"); gtk_button_set_has_frame(GTK_BUTTON(close), FALSE);
     gtk_widget_set_tooltip_text(close, _("Close this session")); tio_native_console_append(label, close);
