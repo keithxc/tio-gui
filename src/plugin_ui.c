@@ -3,6 +3,7 @@
 #include "plugin_ui.h"
 #include "dialog_layout.h"
 #include "ui_adaptive_controls.h"
+#include "ui_vertical_layout.h"
 #include "plugin.h"
 #include <string.h>
 #include <glib/gstdio.h>
@@ -195,10 +196,10 @@ GtkWidget *tio_plugin_window(GtkWindow *parent, const char *input)
     gtk_window_set_destroy_with_parent(GTK_WINDOW(editor->window), TRUE);
     gtk_window_set_default_size(GTK_WINDOW(editor->window), 720, 640);
     g_object_set_data_full(G_OBJECT(editor->window), "plugin-editor", editor, editor_free);
-    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    GtkWidget *box = tio_ui_vertical(8);
     gtk_widget_set_margin_start(box, 12); gtk_widget_set_margin_end(box, 12);
     gtk_widget_set_margin_top(box, 12); gtk_widget_set_margin_bottom(box, 12);
-    gtk_window_set_child(GTK_WINDOW(editor->window), box);
+    tio_dialog_scroll_content(GTK_WINDOW(editor->window), box);
     GtkWidget *hint = gtk_label_new(_("API 1: define transform(input). Lua returns text; JavaScript returns text or a JSON value. Runs on this entry snapshot with a 2-second deadline and 64 KiB output limit."));
     tio_dialog_wrap(GTK_LABEL(hint)); gtk_box_append(GTK_BOX(box), hint);
     GtkWidget *row = tio_adaptive_wrap_box_new(6);

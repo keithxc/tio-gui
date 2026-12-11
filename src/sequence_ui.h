@@ -244,7 +244,7 @@ TIO_SEQUENCE_UI_API void on_sequences_clicked(GtkButton *button, gpointer data)
     GtkWidget *root = tio_ui_vertical(8);
     gtk_widget_set_margin_top(root, 12); gtk_widget_set_margin_bottom(root, 12);
     gtk_widget_set_margin_start(root, 12); gtk_widget_set_margin_end(root, 12);
-    gtk_window_set_child(GTK_WINDOW(editor->window), root);
+    tio_dialog_scroll_content(GTK_WINDOW(editor->window), root);
     GtkWidget *saved = tio_adaptive_wrap_box_new(6);
     editor->saved = GTK_DROP_DOWN(gtk_drop_down_new(NULL, NULL));
     tio_adaptive_dropdown_configure(editor->saved, FALSE);

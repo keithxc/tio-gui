@@ -37,7 +37,7 @@ static void on_highlight_rules(GtkButton *button, gpointer data)
     GtkWidget *box = tio_ui_vertical(8);
     gtk_widget_set_margin_start(box, 12); gtk_widget_set_margin_end(box, 12);
     gtk_widget_set_margin_top(box, 12); gtk_widget_set_margin_bottom(box, 12);
-    gtk_window_set_child(GTK_WINDOW(window), box);
+    tio_dialog_scroll_content(GTK_WINDOW(window), box);
     GtkWidget *hint = gtk_label_new(_("Add up to 32 [rule:name] sections with pattern, color and optional bold=true. Rules are case-insensitive with bounded regex matching. Clear the text to reset. Included in configuration exports."));
     tio_dialog_wrap(GTK_LABEL(hint)); gtk_box_append(GTK_BOX(box), hint);
     editor->text = GTK_TEXT_VIEW(gtk_text_view_new());
