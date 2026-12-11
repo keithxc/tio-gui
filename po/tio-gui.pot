@@ -1645,3 +1645,635 @@ msgstr ""
 #, c-format
 msgid "Log queue full. Dropped %s log bytes."
 msgstr ""
+
+msgid "Saved"
+msgstr ""
+
+msgid "Select a command"
+msgstr ""
+
+msgid "Select a command or group"
+msgstr ""
+
+msgid "Command groups"
+msgstr ""
+
+msgid "Group name"
+msgstr ""
+
+msgid "Add group"
+msgstr ""
+
+msgid "Rename group"
+msgstr ""
+
+msgid "Delete group"
+msgstr ""
+
+msgid "Filter commands"
+msgstr ""
+
+msgid "Load into composer"
+msgstr ""
+
+msgid "Move up"
+msgstr ""
+
+msgid "Move down"
+msgstr ""
+
+msgid "Delete command"
+msgstr ""
+
+msgid "Command name"
+msgstr ""
+
+msgid "Add command"
+msgstr ""
+
+msgid "Save command"
+msgstr ""
+
+msgid "Import JSON"
+msgstr ""
+
+msgid "Export JSON"
+msgstr ""
+
+msgid "Command groups exported"
+msgstr ""
+
+msgid "Command groups imported"
+msgstr ""
+
+msgid "Command groups exceed 1 MiB"
+msgstr ""
+
+msgid "Bottom / right dock"
+msgstr ""
+
+msgid "bytes"
+msgstr ""
+
+msgid "Preview"
+msgstr ""
+
+msgid "Invalid payload"
+msgstr ""
+
+msgid "Use HEX byte pairs or valid text escapes: \\r \\n \\t \\e \\\\ \\xNN"
+msgstr ""
+
+msgid "Periodic send"
+msgstr ""
+
+msgid "Auto"
+msgstr ""
+
+msgid "Completed"
+msgstr ""
+
+msgid " — Send failed"
+msgstr ""
+
+msgid "Literal"
+msgstr ""
+
+msgid "Interval (ms)"
+msgstr ""
+
+msgid "Count (0 = unlimited)"
+msgstr ""
+
+msgid "Save selection…"
+msgstr ""
+
+msgid "Copy"
+msgstr ""
+
+msgid "Copy as HEX"
+msgstr ""
+
+msgid "Select All"
+msgstr ""
+
+msgid "Resume display"
+msgstr ""
+
+msgid "Pause display"
+msgstr ""
+
+msgid "CRT mouse: select to copy, right-click to paste"
+msgstr ""
+
+msgid "Hex + ASCII"
+msgstr ""
+
+msgid "Display mode"
+msgstr ""
+
+#, c-format
+msgid "RX %llu B · %.0f B/s (%.1f%%) · TX %llu B · %.0f B/s (%.1f%%)"
+msgstr ""
+
+#, c-format
+msgid "%s · %lu buffered lines · %lu evicted"
+msgstr ""
+
+#, c-format
+msgid "%s · %llu buffered lines · %llu evicted"
+msgstr ""
+
+msgid "Unavailable"
+msgstr ""
+
+msgid "Hardware support varies by adapter."
+msgstr ""
+
+msgid "A sequence needs a name and 1–256 steps"
+msgstr ""
+
+#, c-format
+msgid "Invalid mode or delay at step %u"
+msgstr ""
+
+#, c-format
+msgid "Step %u: "
+msgstr ""
+
+msgid "Sequence exceeds byte or structural limits"
+msgstr ""
+
+msgid "Unsupported sequence version"
+msgstr ""
+
+msgid "Sequence needs 1–256 steps"
+msgstr ""
+
+msgid "Invalid repeat count"
+msgstr ""
+
+#, c-format
+msgid "Negative %s"
+msgstr ""
+
+msgid "Invalid expect options"
+msgstr ""
+
+msgid "Invalid expect pattern or timeout (1–60000 ms)"
+msgstr ""
+
+msgid "A send callback is required"
+msgstr ""
+
+msgid "Sequence stopped: transport, expect, or timeout failed"
+msgstr ""
+
+msgid "Steps run top to bottom. Expect uses only new RX after send acceptance. Literal supports text escapes; regex uses bytes (8 KiB limit). Delay follows expect and write completion."
+msgstr ""
+
+msgid "Continuous"
+msgstr ""
+
+msgid "Passes"
+msgstr ""
+
+msgid "Number of passes (unless continuous)"
+msgstr ""
+
+msgid "Expect pattern (optional)"
+msgstr ""
+
+msgid "No expect"
+msgstr ""
+
+msgid "Abort on timeout"
+msgstr ""
+
+msgid "Continue on timeout"
+msgstr ""
+
+msgid "Expect timeout (ms)"
+msgstr ""
+
+msgid "Connect and stop the current send before starting another"
+msgstr ""
+
+msgid "Dock on right"
+msgstr ""
+
+msgid "Serial control failed"
+msgstr ""
+
+msgid "Choose a serial port first"
+msgstr ""
+
+msgid "Connect this session before sending"
+msgstr ""
+
+msgid "Send failed"
+msgstr ""
+
+msgid "Invalid command group or command"
+msgstr ""
+
+msgid "Quick commands"
+msgstr ""
+
+msgid "Command"
+msgstr ""
+
+msgid "Invalid command groups JSON"
+msgstr ""
+
+msgid "Invalid command groups or size limit exceeded"
+msgstr ""
+
+msgid "Invalid payload options or payload exceeds 64 KiB"
+msgstr ""
+
+msgid "HEX"
+msgstr ""
+
+msgid "LF"
+msgstr ""
+
+msgid "CR"
+msgstr ""
+
+msgid "CRLF"
+msgstr ""
+
+msgid "CRC"
+msgstr ""
+
+msgid "CRC8"
+msgstr ""
+
+msgid "MODBUS"
+msgstr ""
+
+msgid "CRC32"
+msgstr ""
+
+msgid "CRC-8"
+msgstr ""
+
+msgid "CRC-16/MODBUS"
+msgstr ""
+
+msgid "CRC-32"
+msgstr ""
+
+msgid "Sum8"
+msgstr ""
+
+msgid "XOR"
+msgstr ""
+
+msgid "Connect first; manual RTS is unavailable with RTS/CTS flow control"
+msgstr ""
+
+msgid "Break duration (ms)"
+msgstr ""
+
+msgid "Text escapes"
+msgstr ""
+
+msgid "Literal text"
+msgstr ""
+
+msgid "No send history"
+msgstr ""
+
+msgid "Dual"
+msgstr ""
+
+#, c-format
+msgid "Pass %u · Step %u"
+msgstr ""
+
+#, c-format
+msgid "Paused · Pass %u · Step %u"
+msgstr ""
+
+#: src/command_deck.c:326
+msgid "Orange"
+msgstr ""
+
+#: src/command_deck.c:326
+msgid "Green"
+msgstr ""
+
+#: src/command_deck.c:326
+msgid "Blue"
+msgstr ""
+
+#: src/command_deck.c:326
+msgid "Purple"
+msgstr ""
+
+#: src/command_deck.c:326
+msgid "Red"
+msgstr ""
+
+#: src/command_deck.c:328
+msgid "Color"
+msgstr ""
+
+#: src/command_deck.c:339
+msgid "Hide"
+msgstr ""
+
+#: src/command_deck.c:344
+msgid "Edit"
+msgstr ""
+
+#: src/command_deck.c:344
+msgid "Duplicate"
+msgstr ""
+
+#: src/command_deck.c:344
+msgid "Send once"
+msgstr ""
+
+#: src/command_deck.c:344
+msgid "Load into timed auto-send"
+msgstr ""
+
+#: src/crt_display.c:206 src/crt_display.c:253
+msgid "HEX + ASCII"
+msgstr ""
+
+#: src/crt_display.c:290
+msgid "new lines"
+msgstr ""
+
+#: src/crt_lines.c:27
+msgid "Configured or driver-acknowledged output; electrical level not measured"
+msgstr ""
+
+#: src/crt_mouse.c:86
+msgid "Clipboard contains unsupported control characters"
+msgstr ""
+
+#: src/crt_mouse.c:130 src/crt_mouse.c:157
+msgid "Save selection to log snippet…"
+msgstr ""
+
+#: src/crt_mouse.c:159
+msgid "Clear terminal"
+msgstr ""
+
+#: src/crt_mouse_io.h:9
+msgid "Choose a regular file; symbolic links and special files are not supported"
+msgstr ""
+
+#: src/crt_mouse_io.h:34 src/crt_mouse_io.h:52
+msgid "Snippet destination changed; choose it again"
+msgstr ""
+
+#: src/crt_mouse_io.h:38 src/crt_mouse_io.h:87
+msgid "Choose a local snippet file"
+msgstr ""
+
+#: src/crt_mouse_io.h:69
+msgid "Selection saved to log snippet"
+msgstr ""
+
+#: src/crt_mouse_io.h:99
+msgid "Replace the existing snippet file?"
+msgstr ""
+
+#: src/crt_mouse_io.h:100
+msgid "Replace"
+msgstr ""
+
+#: src/desktop_instrument_lines.c:83
+msgid "Serial line state confirmed by tio"
+msgstr ""
+
+#: src/desktop_instrument_lines.c:83
+msgid "Serial line command failed: readback differs"
+msgstr ""
+
+#: src/desktop_instrument_lines.c:86
+msgid "Break requested; tio does not report whether it succeeded"
+msgstr ""
+
+#: src/desktop_instrument_lines.c:97
+msgid "Break requested; line readback unavailable"
+msgstr ""
+
+#: src/desktop_instrument_lines.c:98
+msgid "Serial line command failed: tio could not read or set modem lines"
+msgstr ""
+
+#: src/desktop_instrument_lines.c:98
+msgid "Timed out waiting for tio line state"
+msgstr ""
+
+#: src/desktop_instrument_lines.c:130
+msgid "Break requested; waiting for tio"
+msgstr ""
+
+#: src/desktop_instrument_lines.c:135
+msgid "Unknown serial line action"
+msgstr ""
+
+#: src/desktop_instrument_lines.c:138
+msgid "Manual RTS is unavailable with hardware flow control or RS-485"
+msgstr ""
+
+#: src/desktop_instrument_lines.c:147
+msgid "Serial line already has the requested state (tio readback)"
+msgstr ""
+
+#: src/desktop_instrument_lines.c:151
+msgid "Serial line command submitted; waiting for readback"
+msgstr ""
+
+#: src/desktop_serial_tools.c:123
+msgid "Receive file transfer started"
+msgstr ""
+
+#: src/desktop_serial_tools.c:123
+msgid "Send file transfer started"
+msgstr ""
+
+#: src/native_bridge.c:24
+msgid "Transfer bridge failed"
+msgstr ""
+
+#: src/native_bridge.c:54
+msgid "Transfer socket path is too long"
+msgstr ""
+
+#: src/native_bridge.c:70
+msgid "Transfer receive queue overflow"
+msgstr ""
+
+#: src/native_console_controls.c:50
+msgid "Epoch"
+msgstr ""
+
+#: src/native_console_session.c:309
+msgid "Connect first and finish any current recording"
+msgstr ""
+
+#: src/native_console_settings.c:73
+msgid "Choose a settings file up to 2 MiB"
+msgstr ""
+
+#: src/native_instrument.c:56 src/native_instrument.c:103 src/native_instrument.c:114
+msgid "Serial line command queued"
+msgstr ""
+
+#: src/native_serial.c:50
+msgid "Event queue full; disconnected to avoid silently losing data"
+msgstr ""
+
+#: src/native_serial.c:286
+msgid "Waiting for matching serial device"
+msgstr ""
+
+#: src/native_serial.c:363
+msgid "Receive queue full; disconnected to avoid silently losing data"
+msgstr ""
+
+#: src/native_serial.c:376 src/serial_agent.c:165
+msgid "Invalid serial configuration"
+msgstr ""
+
+#: src/native_serial.c:380
+msgid "Enter a COM port, for example COM3"
+msgstr ""
+
+#: src/native_serial.c:383
+msgid "Invalid COM port"
+msgstr ""
+
+#: src/native_serial.c:418
+msgid "Not connected or send queue full"
+msgstr ""
+
+#: src/native_serial_lines.c:17
+msgid "Break completed (driver acknowledged)"
+msgstr ""
+
+#: src/native_serial_lines.c:18
+#, c-format
+msgid "%s %s (driver acknowledged; electrical level not measured)"
+msgstr ""
+
+#: src/serial_composer.c:74
+msgid "Invalid HEX"
+msgstr ""
+
+#: src/serial_composer.c:342
+msgid "ASCII (escapes)"
+msgstr ""
+
+#: src/serial_composer.c:342
+msgid "ASCII"
+msgstr ""
+
+#: src/serial_composer.c:346
+msgid "Count"
+msgstr ""
+
+#: src/win_wave_display.c:102
+msgid "Break queued"
+msgstr ""
+
+#: src/win_wave_display.c:102
+msgid "Serial control queued"
+msgstr ""
+
+#: src/native_serial_lines.c
+msgid "DTR High (driver acknowledged; electrical level not measured)"
+msgstr ""
+
+#: src/native_serial_lines.c
+msgid "DTR Low (driver acknowledged; electrical level not measured)"
+msgstr ""
+
+#: src/native_serial_lines.c
+msgid "RTS High (driver acknowledged; electrical level not measured)"
+msgstr ""
+
+#: src/native_serial_lines.c
+msgid "RTS Low (driver acknowledged; electrical level not measured)"
+msgstr ""
+
+#: src/desktop_instrument_lines.c
+msgid "Cannot access this tio session's serial handle; use an explicit advanced action"
+msgstr ""
+
+#: src/desktop_instrument_lines.c
+msgid "Line command submitted; inspect tio response (hardware state unknown)"
+msgstr ""
+
+#: src/desktop_instrument_lines.c
+msgid "Manual tio command submitted; inspect tio response (hardware state unknown)"
+msgstr ""
+
+#: src/desktop_instrument_lines.c
+msgid "Manual tio command: waiting for filename prompt; hardware state unknown"
+msgstr ""
+
+#: src/desktop_instrument_lines.c
+msgid "Preparing manual tio command; use only at normal tio input, never another CLI prompt"
+msgstr ""
+
+#: src/desktop_instrument_lines.c
+msgid "Serial line ioctl failed"
+msgstr ""
+
+#: src/desktop_instrument_lines.c
+msgid "Serial line readback failed or differs"
+msgstr ""
+
+#: src/desktop_instrument_lines.c
+msgid "Serial line state confirmed by driver (electrical level not measured)"
+msgstr ""
+
+#: src/desktop_instrument_lines.c
+msgid "Serial modem state unavailable"
+msgstr ""
+
+#: src/desktop_instrument_lines.c
+msgid "Serial pulse active; waiting for reset"
+msgstr ""
+
+#: src/desktop_instrument_lines.c
+msgid "Serial pulse cancelled: connection changed"
+msgstr ""
+
+#: src/desktop_instrument_lines.c
+msgid "Serial pulse completed and reset"
+msgstr ""
+
+#: src/desktop_instrument_lines.c
+msgid "Serial pulse failed; reset could not be confirmed"
+msgstr ""
+
+#: src/desktop_instrument_lines.c
+msgid "Serial pulse reset failed"
+msgstr ""
+
+#: src/desktop_instrument_lines.c
+msgid "RTS ownership changed; disconnect to cancel the pending tio prompt"
+msgstr ""
+
+#: src/desktop_instrument_lines.c
+msgid "Serial child identity changed; reconnect before controlling lines"
+msgstr ""
+
+#: src/crt_lines.c
+msgid "Asserted"
+msgstr ""
+
+#: src/crt_lines.c
+msgid "Released"
+msgstr ""

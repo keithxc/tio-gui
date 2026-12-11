@@ -174,7 +174,7 @@ static const char *ui_translate(const char *id)
 {
     /* The provider reuses the same addresses across language changes. */
     static char high[16], break_label[16];
-    if (!strcmp(id, "High")) { g_strlcpy(high, alternate_language ? "Hoch" : "High", sizeof high); return high; }
+    if (!strcmp(id, "Asserted")) { g_strlcpy(high, alternate_language ? "Gesetzt" : "Asserted", sizeof high); return high; }
     if (!strcmp(id, "Break")) { g_strlcpy(break_label, alternate_language ? "Pause" : "Break", sizeof break_label); return break_label; }
     return id;
 }
@@ -212,8 +212,8 @@ static void keycaps_and_idle(void)
     g_assert_true(gtk_widget_has_css_class(l->leds[0], "is-live"));
     g_assert_false(gtk_widget_has_css_class(l->leds[0], "is-reconnecting"));
     g_assert_true(gtk_widget_has_css_class(l->leds[1], "is-reconnecting"));
-    g_assert_cmpstr(gtk_label_get_text(l->values[0]), ==, "High");
-    g_assert_cmpstr(l->accessible[0], ==, "DTR · High");
+    g_assert_cmpstr(gtk_label_get_text(l->values[0]), ==, "Asserted");
+    g_assert_cmpstr(l->accessible[0], ==, "DTR · Asserted");
     g_assert_cmpstr(gtk_button_get_label(GTK_BUTTON(l->buttons[2])), ==, "Break");
     int minimum, natural;
     gtk_widget_measure(row, GTK_ORIENTATION_HORIZONTAL, -1, &minimum, &natural, NULL, NULL);
@@ -224,14 +224,14 @@ static void keycaps_and_idle(void)
     g_assert_cmpuint(ui_setters, >, 0);
     g_assert_false(gtk_widget_has_css_class(l->leds[0], "is-live"));
     g_assert_true(gtk_widget_has_css_class(l->leds[0], "is-reconnecting"));
-    g_assert_cmpstr(gtk_label_get_text(l->values[0]), ==, "Low"); idle_samples(row);
+    g_assert_cmpstr(gtk_label_get_text(l->values[0]), ==, "Released"); idle_samples(row);
     /* Configured/driver-acknowledged output must retain the existing marker. */
     sample.acknowledged = 3; tio_crt_lines_refresh(row);
     g_assert_nonnull(strstr(gtk_widget_get_tooltip_text(l->buttons[0]), "electrical level not measured"));
     g_assert_nonnull(strstr(l->descriptions[0], "driver-acknowledged")); idle_samples(row);
     sample.high = 1; tio_crt_lines_refresh(row); alternate_language = TRUE; tio_crt_lines_refresh(row);
-    g_assert_cmpstr(gtk_label_get_text(l->values[0]), ==, "Hoch");
-    g_assert_cmpstr(l->accessible[0], ==, "DTR · Hoch");
+    g_assert_cmpstr(gtk_label_get_text(l->values[0]), ==, "Gesetzt");
+    g_assert_cmpstr(l->accessible[0], ==, "DTR · Gesetzt");
     g_assert_cmpstr(gtk_button_get_label(GTK_BUTTON(l->buttons[2])), ==, "Pause"); idle_samples(row);
     alternate_language = FALSE; g_object_unref(row); g_object_unref(host);
 }

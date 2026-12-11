@@ -1636,3 +1636,635 @@ msgstr "錄製中：%s（這個目錄無法自動清理，會保留所有分段�
 #, c-format
 msgid "Log queue full. Dropped %s log bytes."
 msgstr "日誌佇列已滿，已捨棄 %s 位元組的日誌。"
+
+msgid "Saved"
+msgstr "已儲存"
+
+msgid "Select a command"
+msgstr "請選擇指令"
+
+msgid "Select a command or group"
+msgstr "請選擇指令或群組"
+
+msgid "Command groups"
+msgstr "指令群組"
+
+msgid "Group name"
+msgstr "群組名稱"
+
+msgid "Add group"
+msgstr "新增群組"
+
+msgid "Rename group"
+msgstr "重新命名群組"
+
+msgid "Delete group"
+msgstr "刪除群組"
+
+msgid "Filter commands"
+msgstr "篩選指令"
+
+msgid "Load into composer"
+msgstr "載入編輯區"
+
+msgid "Move up"
+msgstr "上移"
+
+msgid "Move down"
+msgstr "下移"
+
+msgid "Delete command"
+msgstr "刪除指令"
+
+msgid "Command name"
+msgstr "指令名稱"
+
+msgid "Add command"
+msgstr "新增指令"
+
+msgid "Save command"
+msgstr "儲存指令"
+
+msgid "Import JSON"
+msgstr "匯入 JSON"
+
+msgid "Export JSON"
+msgstr "匯出 JSON"
+
+msgid "Command groups exported"
+msgstr "指令群組已匯出"
+
+msgid "Command groups imported"
+msgstr "指令群組已匯入"
+
+msgid "Command groups exceed 1 MiB"
+msgstr "指令群組超過 1 MiB"
+
+msgid "Bottom / right dock"
+msgstr "底部 / 右側"
+
+msgid "bytes"
+msgstr "位元組"
+
+msgid "Preview"
+msgstr "預覽"
+
+msgid "Invalid payload"
+msgstr "無效酬載"
+
+msgid "Use HEX byte pairs or valid text escapes: \\r \\n \\t \\e \\\\ \\xNN"
+msgstr "請使用 HEX 位元組對或有效文字跳脫：\\r \\n \\t \\e \\\\ \\xNN"
+
+msgid "Periodic send"
+msgstr "定時"
+
+msgid "Auto"
+msgstr "定時"
+
+msgid "Completed"
+msgstr "已完成"
+
+msgid " — Send failed"
+msgstr " — 傳送失敗"
+
+msgid "Literal"
+msgstr "原文"
+
+msgid "Interval (ms)"
+msgstr "間隔 (ms)"
+
+msgid "Count (0 = unlimited)"
+msgstr "次數 (0 = 無限)"
+
+msgid "Save selection…"
+msgstr "儲存選取內容…"
+
+msgid "Copy"
+msgstr "複製"
+
+msgid "Copy as HEX"
+msgstr "複製為 HEX"
+
+msgid "Select All"
+msgstr "全選"
+
+msgid "Resume display"
+msgstr "繼續顯示"
+
+msgid "Pause display"
+msgstr "暫停顯示"
+
+msgid "CRT mouse: select to copy, right-click to paste"
+msgstr "CRT 滑鼠：選取複製，右鍵貼上"
+
+msgid "Hex + ASCII"
+msgstr "HEX + ASCII"
+
+msgid "Display mode"
+msgstr "顯示模式"
+
+#, c-format
+msgid "RX %llu B · %.0f B/s (%.1f%%) · TX %llu B · %.0f B/s (%.1f%%)"
+msgstr "RX %llu B · %.0f B/s (%.1f%%) · TX %llu B · %.0f B/s (%.1f%%)"
+
+#, c-format
+msgid "%s · %lu buffered lines · %lu evicted"
+msgstr "%s · 緩存 %lu 行 · 已移除 %lu 行"
+
+#, c-format
+msgid "%s · %llu buffered lines · %llu evicted"
+msgstr "%s · 緩存 %llu 行 · 已移除 %llu 行"
+
+msgid "Unavailable"
+msgstr "無法使用"
+
+msgid "Hardware support varies by adapter."
+msgstr "硬體支援因轉接器而異。"
+
+msgid "A sequence needs a name and 1–256 steps"
+msgstr "序列需要名稱和 1–256 個步驟"
+
+#, c-format
+msgid "Invalid mode or delay at step %u"
+msgstr "第 %u 步的模式或延遲無效"
+
+#, c-format
+msgid "Step %u: "
+msgstr "第 %u 步："
+
+msgid "Sequence exceeds byte or structural limits"
+msgstr "序列超出位元組或結構限制"
+
+msgid "Unsupported sequence version"
+msgstr "不支援的序列版本"
+
+msgid "Sequence needs 1–256 steps"
+msgstr "序列需要 1–256 個步驟"
+
+msgid "Invalid repeat count"
+msgstr "重複次數無效"
+
+#, c-format
+msgid "Negative %s"
+msgstr "%s 不能為負數"
+
+msgid "Invalid expect options"
+msgstr "等待條件選項無效"
+
+msgid "Invalid expect pattern or timeout (1–60000 ms)"
+msgstr "等待模式或逾時無效 (1–60000 ms)"
+
+msgid "A send callback is required"
+msgstr "需要傳送回呼"
+
+msgid "Sequence stopped: transport, expect, or timeout failed"
+msgstr "序列已停止：傳輸、等待條件或逾時失敗"
+
+msgid "Steps run top to bottom. Expect uses only new RX after send acceptance. Literal supports text escapes; regex uses bytes (8 KiB limit). Delay follows expect and write completion."
+msgstr "步驟由上而下執行。等待條件僅比對傳送獲接受後新收到的 RX。原文模式支援文字跳脫；正規表示式依位元組比對（上限 8 KiB）。等待條件處理及寫入完成後才開始延遲。"
+
+msgid "Continuous"
+msgstr "連續"
+
+msgid "Passes"
+msgstr "輪數"
+
+msgid "Number of passes (unless continuous)"
+msgstr "執行輪數（連續模式除外）"
+
+msgid "Expect pattern (optional)"
+msgstr "等待模式（選填）"
+
+msgid "No expect"
+msgstr "不等待"
+
+msgid "Abort on timeout"
+msgstr "逾時中止"
+
+msgid "Continue on timeout"
+msgstr "逾時繼續"
+
+msgid "Expect timeout (ms)"
+msgstr "等待逾時 (ms)"
+
+msgid "Connect and stop the current send before starting another"
+msgstr "請先連線並停止目前傳送，再開始新的傳送"
+
+msgid "Dock on right"
+msgstr "停駐右側"
+
+msgid "Serial control failed"
+msgstr "序列埠控制失敗"
+
+msgid "Choose a serial port first"
+msgstr "請先選擇序列埠"
+
+msgid "Connect this session before sending"
+msgstr "請先連線此工作階段再傳送"
+
+msgid "Send failed"
+msgstr "傳送失敗"
+
+msgid "Invalid command group or command"
+msgstr "指令群組或指令無效"
+
+msgid "Quick commands"
+msgstr "快捷指令"
+
+msgid "Command"
+msgstr "指令"
+
+msgid "Invalid command groups JSON"
+msgstr "指令群組 JSON 無效"
+
+msgid "Invalid command groups or size limit exceeded"
+msgstr "指令群組無效或超出大小限制"
+
+msgid "Invalid payload options or payload exceeds 64 KiB"
+msgstr "酬載選項無效或酬載超過 64 KiB"
+
+msgid "HEX"
+msgstr "HEX"
+
+msgid "LF"
+msgstr "LF"
+
+msgid "CR"
+msgstr "CR"
+
+msgid "CRLF"
+msgstr "CRLF"
+
+msgid "CRC"
+msgstr "CRC"
+
+msgid "CRC8"
+msgstr "CRC8"
+
+msgid "MODBUS"
+msgstr "MODBUS"
+
+msgid "CRC32"
+msgstr "CRC32"
+
+msgid "CRC-8"
+msgstr "CRC-8"
+
+msgid "CRC-16/MODBUS"
+msgstr "CRC-16/MODBUS"
+
+msgid "CRC-32"
+msgstr "CRC-32"
+
+msgid "Sum8"
+msgstr "Sum8"
+
+msgid "XOR"
+msgstr "XOR"
+
+msgid "Connect first; manual RTS is unavailable with RTS/CTS flow control"
+msgstr "請先連線；RTS/CTS 流量控制時無法手動控制 RTS"
+
+msgid "Break duration (ms)"
+msgstr "Break 時長 (ms)"
+
+msgid "Text escapes"
+msgstr "跳脫文字"
+
+msgid "Literal text"
+msgstr "原文"
+
+msgid "No send history"
+msgstr "尚無傳送歷史"
+
+msgid "Dual"
+msgstr "雙向"
+
+#, c-format
+msgid "Pass %u · Step %u"
+msgstr "第 %u 輪 · 第 %u 步"
+
+#, c-format
+msgid "Paused · Pass %u · Step %u"
+msgstr "已暫停 · 第 %u 輪 · 第 %u 步"
+
+#: src/command_deck.c:326
+msgid "Orange"
+msgstr "橘色"
+
+#: src/command_deck.c:326
+msgid "Green"
+msgstr "綠色"
+
+#: src/command_deck.c:326
+msgid "Blue"
+msgstr "藍色"
+
+#: src/command_deck.c:326
+msgid "Purple"
+msgstr "紫色"
+
+#: src/command_deck.c:326
+msgid "Red"
+msgstr "紅色"
+
+#: src/command_deck.c:328
+msgid "Color"
+msgstr "顏色"
+
+#: src/command_deck.c:339
+msgid "Hide"
+msgstr "隱藏"
+
+#: src/command_deck.c:344
+msgid "Edit"
+msgstr "編輯"
+
+#: src/command_deck.c:344
+msgid "Duplicate"
+msgstr "建立副本"
+
+#: src/command_deck.c:344
+msgid "Send once"
+msgstr "傳送一次"
+
+#: src/command_deck.c:344
+msgid "Load into timed auto-send"
+msgstr "載入定時傳送"
+
+#: src/crt_display.c:206 src/crt_display.c:253
+msgid "HEX + ASCII"
+msgstr "HEX + ASCII"
+
+#: src/crt_display.c:290
+msgid "new lines"
+msgstr "新增行"
+
+#: src/crt_lines.c:27
+msgid "Configured or driver-acknowledged output; electrical level not measured"
+msgstr "已設定或已獲驅動程式確認的輸出；未量測實際電位"
+
+#: src/crt_mouse.c:86
+msgid "Clipboard contains unsupported control characters"
+msgstr "剪貼簿含有不支援的控制字元"
+
+#: src/crt_mouse.c:130 src/crt_mouse.c:157
+msgid "Save selection to log snippet…"
+msgstr "將選取範圍儲存為日誌片段…"
+
+#: src/crt_mouse.c:159
+msgid "Clear terminal"
+msgstr "清除終端機"
+
+#: src/crt_mouse_io.h:9
+msgid "Choose a regular file; symbolic links and special files are not supported"
+msgstr "請選擇一般檔案；不支援符號連結或特殊檔案"
+
+#: src/crt_mouse_io.h:34 src/crt_mouse_io.h:52
+msgid "Snippet destination changed; choose it again"
+msgstr "片段儲存目標已變更，請重新選擇"
+
+#: src/crt_mouse_io.h:38 src/crt_mouse_io.h:87
+msgid "Choose a local snippet file"
+msgstr "請選擇本機片段檔案"
+
+#: src/crt_mouse_io.h:69
+msgid "Selection saved to log snippet"
+msgstr "選取範圍已儲存為日誌片段"
+
+#: src/crt_mouse_io.h:99
+msgid "Replace the existing snippet file?"
+msgstr "取代現有的片段檔案？"
+
+#: src/crt_mouse_io.h:100
+msgid "Replace"
+msgstr "取代"
+
+#: src/desktop_instrument_lines.c:83
+msgid "Serial line state confirmed by tio"
+msgstr "序列埠訊號線狀態已由 tio 確認"
+
+#: src/desktop_instrument_lines.c:83
+msgid "Serial line command failed: readback differs"
+msgstr "序列埠訊號線命令失敗：讀回狀態不符"
+
+#: src/desktop_instrument_lines.c:86
+msgid "Break requested; tio does not report whether it succeeded"
+msgstr "已請求傳送 Break；tio 不回報是否成功"
+
+#: src/desktop_instrument_lines.c:97
+msgid "Break requested; line readback unavailable"
+msgstr "已請求傳送 Break；無法讀回訊號線狀態"
+
+#: src/desktop_instrument_lines.c:98
+msgid "Serial line command failed: tio could not read or set modem lines"
+msgstr "序列埠訊號線命令失敗：tio 無法讀取或設定數據機訊號線"
+
+#: src/desktop_instrument_lines.c:98
+msgid "Timed out waiting for tio line state"
+msgstr "等待 tio 訊號線狀態逾時"
+
+#: src/desktop_instrument_lines.c:130
+msgid "Break requested; waiting for tio"
+msgstr "已請求傳送 Break；正在等待 tio"
+
+#: src/desktop_instrument_lines.c:135
+msgid "Unknown serial line action"
+msgstr "未知的序列埠訊號線操作"
+
+#: src/desktop_instrument_lines.c:138
+msgid "Manual RTS is unavailable with hardware flow control or RS-485"
+msgstr "使用硬體流量控制或 RS-485 時無法手動控制 RTS"
+
+#: src/desktop_instrument_lines.c:147
+msgid "Serial line already has the requested state (tio readback)"
+msgstr "序列埠訊號線已處於要求的狀態（tio 讀回）"
+
+#: src/desktop_instrument_lines.c:151
+msgid "Serial line command submitted; waiting for readback"
+msgstr "序列埠訊號線命令已提交；正在等待讀回"
+
+#: src/desktop_serial_tools.c:123
+msgid "Receive file transfer started"
+msgstr "檔案接收已開始"
+
+#: src/desktop_serial_tools.c:123
+msgid "Send file transfer started"
+msgstr "檔案傳送已開始"
+
+#: src/native_bridge.c:24
+msgid "Transfer bridge failed"
+msgstr "傳輸橋接失敗"
+
+#: src/native_bridge.c:54
+msgid "Transfer socket path is too long"
+msgstr "傳輸通訊端路徑過長"
+
+#: src/native_bridge.c:70
+msgid "Transfer receive queue overflow"
+msgstr "傳輸接收佇列溢位"
+
+#: src/native_console_controls.c:50
+msgid "Epoch"
+msgstr "Unix 時間戳記"
+
+#: src/native_console_session.c:309
+msgid "Connect first and finish any current recording"
+msgstr "請先連線並結束目前錄製"
+
+#: src/native_console_settings.c:73
+msgid "Choose a settings file up to 2 MiB"
+msgstr "請選擇不超過 2 MiB 的設定檔"
+
+#: src/native_instrument.c:56 src/native_instrument.c:103 src/native_instrument.c:114
+msgid "Serial line command queued"
+msgstr "序列埠訊號線命令已加入佇列"
+
+#: src/native_serial.c:50
+msgid "Event queue full; disconnected to avoid silently losing data"
+msgstr "事件佇列已滿；已中斷連線以免資料在未通知的情況下遺失"
+
+#: src/native_serial.c:286
+msgid "Waiting for matching serial device"
+msgstr "正在等待相符的序列埠裝置"
+
+#: src/native_serial.c:363
+msgid "Receive queue full; disconnected to avoid silently losing data"
+msgstr "接收佇列已滿；已中斷連線以免資料在未通知的情況下遺失"
+
+#: src/native_serial.c:376 src/serial_agent.c:165
+msgid "Invalid serial configuration"
+msgstr "序列埠設定無效"
+
+#: src/native_serial.c:380
+msgid "Enter a COM port, for example COM3"
+msgstr "請輸入 COM 連接埠，例如 COM3"
+
+#: src/native_serial.c:383
+msgid "Invalid COM port"
+msgstr "COM 連接埠無效"
+
+#: src/native_serial.c:418
+msgid "Not connected or send queue full"
+msgstr "尚未連線或傳送佇列已滿"
+
+#: src/native_serial_lines.c:17
+msgid "Break completed (driver acknowledged)"
+msgstr "Break 已完成（驅動程式已確認）"
+
+#: src/native_serial_lines.c:18
+#, c-format
+msgid "%s %s (driver acknowledged; electrical level not measured)"
+msgstr "%s %s（驅動程式已確認；未量測實際電位）"
+
+#: src/serial_composer.c:74
+msgid "Invalid HEX"
+msgstr "HEX 資料無效"
+
+#: src/serial_composer.c:342
+msgid "ASCII (escapes)"
+msgstr "ASCII（跳脫）"
+
+#: src/serial_composer.c:342
+msgid "ASCII"
+msgstr "ASCII"
+
+#: src/serial_composer.c:346
+msgid "Count"
+msgstr "次數"
+
+#: src/win_wave_display.c:102
+msgid "Break queued"
+msgstr "Break 已加入佇列"
+
+#: src/win_wave_display.c:102
+msgid "Serial control queued"
+msgstr "序列埠控制已加入佇列"
+
+#: src/native_serial_lines.c
+msgid "DTR High (driver acknowledged; electrical level not measured)"
+msgstr "DTR 高電位（驅動程式已確認；未量測實際電位）"
+
+#: src/native_serial_lines.c
+msgid "DTR Low (driver acknowledged; electrical level not measured)"
+msgstr "DTR 低電位（驅動程式已確認；未量測實際電位）"
+
+#: src/native_serial_lines.c
+msgid "RTS High (driver acknowledged; electrical level not measured)"
+msgstr "RTS 高電位（驅動程式已確認；未量測實際電位）"
+
+#: src/native_serial_lines.c
+msgid "RTS Low (driver acknowledged; electrical level not measured)"
+msgstr "RTS 低電位（驅動程式已確認；未量測實際電位）"
+
+#: src/desktop_instrument_lines.c
+msgid "Cannot access this tio session's serial handle; use an explicit advanced action"
+msgstr "無法存取此 tio 工作階段的序列埠控制代碼，可在進階設定中手動操作"
+
+#: src/desktop_instrument_lines.c
+msgid "Line command submitted; inspect tio response (hardware state unknown)"
+msgstr "已送出線路指令，請查看 tio 回應（硬體狀態未知）"
+
+#: src/desktop_instrument_lines.c
+msgid "Manual tio command submitted; inspect tio response (hardware state unknown)"
+msgstr "已送出手動 tio 指令，請查看回應（硬體狀態未知）"
+
+#: src/desktop_instrument_lines.c
+msgid "Manual tio command: waiting for filename prompt; hardware state unknown"
+msgstr "手動 tio 指令正等待檔名提示，硬體狀態未知"
+
+#: src/desktop_instrument_lines.c
+msgid "Preparing manual tio command; use only at normal tio input, never another CLI prompt"
+msgstr "正在準備手動 tio 指令，僅適用於 tio 的一般輸入畫面"
+
+#: src/desktop_instrument_lines.c
+msgid "Serial line ioctl failed"
+msgstr "序列埠控制線 ioctl 失敗"
+
+#: src/desktop_instrument_lines.c
+msgid "Serial line readback failed or differs"
+msgstr "控制線讀回失敗或與要求的狀態不符"
+
+#: src/desktop_instrument_lines.c
+msgid "Serial line state confirmed by driver (electrical level not measured)"
+msgstr "驅動程式已確認控制線狀態（未量測實際電位）"
+
+#: src/desktop_instrument_lines.c
+msgid "Serial modem state unavailable"
+msgstr "無法讀取數據機線路狀態"
+
+#: src/desktop_instrument_lines.c
+msgid "Serial pulse active; waiting for reset"
+msgstr "控制線脈衝進行中，等待還原"
+
+#: src/desktop_instrument_lines.c
+msgid "Serial pulse cancelled: connection changed"
+msgstr "連線已變更，控制線脈衝已取消"
+
+#: src/desktop_instrument_lines.c
+msgid "Serial pulse completed and reset"
+msgstr "控制線脈衝完成，已還原原本狀態"
+
+#: src/desktop_instrument_lines.c
+msgid "Serial pulse failed; reset could not be confirmed"
+msgstr "控制線脈衝失敗，無法確認還原狀態"
+
+#: src/desktop_instrument_lines.c
+msgid "Serial pulse reset failed"
+msgstr "控制線脈衝還原失敗"
+
+#: src/desktop_instrument_lines.c
+msgid "RTS ownership changed; disconnect to cancel the pending tio prompt"
+msgstr "RTS 控制權已變更，請中斷連線以取消等待中的 tio 輸入"
+
+#: src/desktop_instrument_lines.c
+msgid "Serial child identity changed; reconnect before controlling lines"
+msgstr "序列埠程序已變更，請重新連線後再操作控制線"
+
+#: src/crt_lines.c
+msgid "Asserted"
+msgstr "已設位"
+
+#: src/crt_lines.c
+msgid "Released"
+msgstr "已釋放"

@@ -1641,3 +1641,635 @@ msgstr "Aufzeichnung: %s (keine automatische Bereinigung in diesem Verzeichnis, 
 #, c-format
 msgid "Log queue full. Dropped %s log bytes."
 msgstr "Log-Warteschlange voll. %s Log-Bytes verworfen."
+
+msgid "Saved"
+msgstr "Gespeichert"
+
+msgid "Select a command"
+msgstr "Befehl auswählen"
+
+msgid "Select a command or group"
+msgstr "Befehl oder Gruppe auswählen"
+
+msgid "Command groups"
+msgstr "Befehlsgruppen"
+
+msgid "Group name"
+msgstr "Gruppenname"
+
+msgid "Add group"
+msgstr "Gruppe hinzufügen"
+
+msgid "Rename group"
+msgstr "Gruppe umbenennen"
+
+msgid "Delete group"
+msgstr "Gruppe löschen"
+
+msgid "Filter commands"
+msgstr "Befehle filtern"
+
+msgid "Load into composer"
+msgstr "In Eingabe laden"
+
+msgid "Move up"
+msgstr "Nach oben"
+
+msgid "Move down"
+msgstr "Nach unten"
+
+msgid "Delete command"
+msgstr "Befehl löschen"
+
+msgid "Command name"
+msgstr "Befehlsname"
+
+msgid "Add command"
+msgstr "Befehl hinzufügen"
+
+msgid "Save command"
+msgstr "Befehl speichern"
+
+msgid "Import JSON"
+msgstr "JSON importieren"
+
+msgid "Export JSON"
+msgstr "JSON exportieren"
+
+msgid "Command groups exported"
+msgstr "Befehlsgruppen exportiert"
+
+msgid "Command groups imported"
+msgstr "Befehlsgruppen importiert"
+
+msgid "Command groups exceed 1 MiB"
+msgstr "Befehlsgruppen überschreiten 1 MiB"
+
+msgid "Bottom / right dock"
+msgstr "Unten / rechts"
+
+msgid "bytes"
+msgstr "Bytes"
+
+msgid "Preview"
+msgstr "Vorschau"
+
+msgid "Invalid payload"
+msgstr "Ungültige Nutzdaten"
+
+msgid "Use HEX byte pairs or valid text escapes: \\r \\n \\t \\e \\\\ \\xNN"
+msgstr "HEX-Bytepaare oder gültige Text-Escapes verwenden: \\r \\n \\t \\e \\\\ \\xNN"
+
+msgid "Periodic send"
+msgstr "Periodisch"
+
+msgid "Auto"
+msgstr "Zeitgesteuert"
+
+msgid "Completed"
+msgstr "Abgeschlossen"
+
+msgid " — Send failed"
+msgstr " — Senden fehlgeschlagen"
+
+msgid "Literal"
+msgstr "Literal"
+
+msgid "Interval (ms)"
+msgstr "Intervall (ms)"
+
+msgid "Count (0 = unlimited)"
+msgstr "Anzahl (0 = unbegrenzt)"
+
+msgid "Save selection…"
+msgstr "Auswahl speichern…"
+
+msgid "Copy"
+msgstr "Kopieren"
+
+msgid "Copy as HEX"
+msgstr "Als HEX kopieren"
+
+msgid "Select All"
+msgstr "Alles auswählen"
+
+msgid "Resume display"
+msgstr "Anzeige fortsetzen"
+
+msgid "Pause display"
+msgstr "Anzeige pausieren"
+
+msgid "CRT mouse: select to copy, right-click to paste"
+msgstr "CRT-Maus: Auswahl kopieren, Rechtsklick einfügen"
+
+msgid "Hex + ASCII"
+msgstr "HEX + ASCII"
+
+msgid "Display mode"
+msgstr "Anzeigemodus"
+
+#, c-format
+msgid "RX %llu B · %.0f B/s (%.1f%%) · TX %llu B · %.0f B/s (%.1f%%)"
+msgstr "RX %llu B · %.0f B/s (%.1f%%) · TX %llu B · %.0f B/s (%.1f%%)"
+
+#, c-format
+msgid "%s · %lu buffered lines · %lu evicted"
+msgstr "%s · %lu Zeilen gepuffert · %lu verworfen"
+
+#, c-format
+msgid "%s · %llu buffered lines · %llu evicted"
+msgstr "%s · %llu Zeilen gepuffert · %llu verworfen"
+
+msgid "Unavailable"
+msgstr "Nicht verfügbar"
+
+msgid "Hardware support varies by adapter."
+msgstr "Die Hardwareunterstützung hängt vom Adapter ab."
+
+msgid "A sequence needs a name and 1–256 steps"
+msgstr "Eine Sequenz benötigt einen Namen und 1–256 Schritte"
+
+#, c-format
+msgid "Invalid mode or delay at step %u"
+msgstr "Ungültiger Modus oder ungültige Verzögerung in Schritt %u"
+
+#, c-format
+msgid "Step %u: "
+msgstr "Schritt %u: "
+
+msgid "Sequence exceeds byte or structural limits"
+msgstr "Sequenz überschreitet Größen- oder Strukturgrenzen"
+
+msgid "Unsupported sequence version"
+msgstr "Nicht unterstützte Sequenzversion"
+
+msgid "Sequence needs 1–256 steps"
+msgstr "Eine Sequenz benötigt 1–256 Schritte"
+
+msgid "Invalid repeat count"
+msgstr "Ungültige Wiederholungsanzahl"
+
+#, c-format
+msgid "Negative %s"
+msgstr "Negativer Wert für %s"
+
+msgid "Invalid expect options"
+msgstr "Ungültige Empfangsbedingung"
+
+msgid "Invalid expect pattern or timeout (1–60000 ms)"
+msgstr "Ungültiges Empfangsmuster oder Zeitlimit (1–60000 ms)"
+
+msgid "A send callback is required"
+msgstr "Ein Sende-Callback ist erforderlich"
+
+msgid "Sequence stopped: transport, expect, or timeout failed"
+msgstr "Sequenz gestoppt: Übertragung, Empfangsbedingung oder Zeitlimit fehlgeschlagen"
+
+msgid "Steps run top to bottom. Expect uses only new RX after send acceptance. Literal supports text escapes; regex uses bytes (8 KiB limit). Delay follows expect and write completion."
+msgstr "Schritte laufen von oben nach unten. Empfangsbedingungen prüfen nur neue RX-Daten nach Sendeannahme. Literal unterstützt Text-Escapes; Regex arbeitet byteweise (max. 8 KiB). Die Verzögerung beginnt nach Abschluss der Empfangsprüfung und des Schreibens."
+
+msgid "Continuous"
+msgstr "Endlos"
+
+msgid "Passes"
+msgstr "Durchläufe"
+
+msgid "Number of passes (unless continuous)"
+msgstr "Anzahl der Durchläufe (außer bei Endlos)"
+
+msgid "Expect pattern (optional)"
+msgstr "Empfangsmuster (optional)"
+
+msgid "No expect"
+msgstr "Ohne Bedingung"
+
+msgid "Abort on timeout"
+msgstr "Bei Zeitlimit abbrechen"
+
+msgid "Continue on timeout"
+msgstr "Bei Zeitlimit fortsetzen"
+
+msgid "Expect timeout (ms)"
+msgstr "Empfangszeitlimit (ms)"
+
+msgid "Connect and stop the current send before starting another"
+msgstr "Vor einem weiteren Senden verbinden und den laufenden Sendevorgang stoppen"
+
+msgid "Dock on right"
+msgstr "Rechts andocken"
+
+msgid "Serial control failed"
+msgstr "Serielle Steuerung fehlgeschlagen"
+
+msgid "Choose a serial port first"
+msgstr "Zuerst einen seriellen Port auswählen"
+
+msgid "Connect this session before sending"
+msgstr "Diese Sitzung vor dem Senden verbinden"
+
+msgid "Send failed"
+msgstr "Senden fehlgeschlagen"
+
+msgid "Invalid command group or command"
+msgstr "Ungültige Befehlsgruppe oder ungültiger Befehl"
+
+msgid "Quick commands"
+msgstr "Schnellbefehle"
+
+msgid "Command"
+msgstr "Befehl"
+
+msgid "Invalid command groups JSON"
+msgstr "Ungültiges JSON für Befehlsgruppen"
+
+msgid "Invalid command groups or size limit exceeded"
+msgstr "Ungültige Befehlsgruppen oder Größenlimit überschritten"
+
+msgid "Invalid payload options or payload exceeds 64 KiB"
+msgstr "Ungültige Nutzdatenoptionen oder Nutzdaten größer als 64 KiB"
+
+msgid "HEX"
+msgstr "HEX"
+
+msgid "LF"
+msgstr "LF"
+
+msgid "CR"
+msgstr "CR"
+
+msgid "CRLF"
+msgstr "CRLF"
+
+msgid "CRC"
+msgstr "CRC"
+
+msgid "CRC8"
+msgstr "CRC8"
+
+msgid "MODBUS"
+msgstr "MODBUS"
+
+msgid "CRC32"
+msgstr "CRC32"
+
+msgid "CRC-8"
+msgstr "CRC-8"
+
+msgid "CRC-16/MODBUS"
+msgstr "CRC-16/MODBUS"
+
+msgid "CRC-32"
+msgstr "CRC-32"
+
+msgid "Sum8"
+msgstr "Sum8"
+
+msgid "XOR"
+msgstr "XOR"
+
+msgid "Connect first; manual RTS is unavailable with RTS/CTS flow control"
+msgstr "Zuerst verbinden; bei RTS/CTS-Flusssteuerung ist RTS nicht manuell steuerbar"
+
+msgid "Break duration (ms)"
+msgstr "Break-Dauer (ms)"
+
+msgid "Text escapes"
+msgstr "Text mit Escapes"
+
+msgid "Literal text"
+msgstr "Text unverändert"
+
+msgid "No send history"
+msgstr "Kein Sendeverlauf"
+
+msgid "Dual"
+msgstr "RX/TX"
+
+#, c-format
+msgid "Pass %u · Step %u"
+msgstr "Durchlauf %u · Schritt %u"
+
+#, c-format
+msgid "Paused · Pass %u · Step %u"
+msgstr "Pausiert · Durchlauf %u · Schritt %u"
+
+#: src/command_deck.c:326
+msgid "Orange"
+msgstr "Orange"
+
+#: src/command_deck.c:326
+msgid "Green"
+msgstr "Grün"
+
+#: src/command_deck.c:326
+msgid "Blue"
+msgstr "Blau"
+
+#: src/command_deck.c:326
+msgid "Purple"
+msgstr "Violett"
+
+#: src/command_deck.c:326
+msgid "Red"
+msgstr "Rot"
+
+#: src/command_deck.c:328
+msgid "Color"
+msgstr "Farbe"
+
+#: src/command_deck.c:339
+msgid "Hide"
+msgstr "Ausblenden"
+
+#: src/command_deck.c:344
+msgid "Edit"
+msgstr "Bearbeiten"
+
+#: src/command_deck.c:344
+msgid "Duplicate"
+msgstr "Duplizieren"
+
+#: src/command_deck.c:344
+msgid "Send once"
+msgstr "Einmal senden"
+
+#: src/command_deck.c:344
+msgid "Load into timed auto-send"
+msgstr "Für zeitgesteuertes Senden laden"
+
+#: src/crt_display.c:206 src/crt_display.c:253
+msgid "HEX + ASCII"
+msgstr "HEX + ASCII"
+
+#: src/crt_display.c:290
+msgid "new lines"
+msgstr "neue Zeilen"
+
+#: src/crt_lines.c:27
+msgid "Configured or driver-acknowledged output; electrical level not measured"
+msgstr "Konfigurierter oder vom Treiber bestätigter Ausgang; elektrischer Pegel nicht gemessen"
+
+#: src/crt_mouse.c:86
+msgid "Clipboard contains unsupported control characters"
+msgstr "Die Zwischenablage enthält nicht unterstützte Steuerzeichen"
+
+#: src/crt_mouse.c:130 src/crt_mouse.c:157
+msgid "Save selection to log snippet…"
+msgstr "Auswahl als Protokollausschnitt speichern…"
+
+#: src/crt_mouse.c:159
+msgid "Clear terminal"
+msgstr "Terminal leeren"
+
+#: src/crt_mouse_io.h:9
+msgid "Choose a regular file; symbolic links and special files are not supported"
+msgstr "Wählen Sie eine reguläre Datei; symbolische Links und Spezialdateien werden nicht unterstützt"
+
+#: src/crt_mouse_io.h:34 src/crt_mouse_io.h:52
+msgid "Snippet destination changed; choose it again"
+msgstr "Das Speicherziel für den Ausschnitt hat sich geändert; wählen Sie es erneut"
+
+#: src/crt_mouse_io.h:38 src/crt_mouse_io.h:87
+msgid "Choose a local snippet file"
+msgstr "Wählen Sie eine lokale Datei für den Ausschnitt"
+
+#: src/crt_mouse_io.h:69
+msgid "Selection saved to log snippet"
+msgstr "Auswahl als Protokollausschnitt gespeichert"
+
+#: src/crt_mouse_io.h:99
+msgid "Replace the existing snippet file?"
+msgstr "Vorhandene Ausschnittdatei ersetzen?"
+
+#: src/crt_mouse_io.h:100
+msgid "Replace"
+msgstr "Ersetzen"
+
+#: src/desktop_instrument_lines.c:83
+msgid "Serial line state confirmed by tio"
+msgstr "Serielle Leitungszustände von tio bestätigt"
+
+#: src/desktop_instrument_lines.c:83
+msgid "Serial line command failed: readback differs"
+msgstr "Befehl für serielle Leitung fehlgeschlagen: Rücklesewert weicht ab"
+
+#: src/desktop_instrument_lines.c:86
+msgid "Break requested; tio does not report whether it succeeded"
+msgstr "Break angefordert; tio meldet nicht, ob der Vorgang erfolgreich war"
+
+#: src/desktop_instrument_lines.c:97
+msgid "Break requested; line readback unavailable"
+msgstr "Break angefordert; Leitungszustände können nicht zurückgelesen werden"
+
+#: src/desktop_instrument_lines.c:98
+msgid "Serial line command failed: tio could not read or set modem lines"
+msgstr "Befehl für serielle Leitung fehlgeschlagen: tio konnte Modemleitungen nicht lesen oder setzen"
+
+#: src/desktop_instrument_lines.c:98
+msgid "Timed out waiting for tio line state"
+msgstr "Zeitüberschreitung beim Warten auf Leitungszustände von tio"
+
+#: src/desktop_instrument_lines.c:130
+msgid "Break requested; waiting for tio"
+msgstr "Break angefordert; auf tio wird gewartet"
+
+#: src/desktop_instrument_lines.c:135
+msgid "Unknown serial line action"
+msgstr "Unbekannte Aktion für serielle Leitung"
+
+#: src/desktop_instrument_lines.c:138
+msgid "Manual RTS is unavailable with hardware flow control or RS-485"
+msgstr "Manuelle RTS-Steuerung ist bei Hardware-Flusssteuerung oder RS-485 nicht verfügbar"
+
+#: src/desktop_instrument_lines.c:147
+msgid "Serial line already has the requested state (tio readback)"
+msgstr "Serielle Leitung hat bereits den angeforderten Zustand (von tio zurückgelesen)"
+
+#: src/desktop_instrument_lines.c:151
+msgid "Serial line command submitted; waiting for readback"
+msgstr "Befehl für serielle Leitung übermittelt; auf Rücklesewert wird gewartet"
+
+#: src/desktop_serial_tools.c:123
+msgid "Receive file transfer started"
+msgstr "Dateiempfang gestartet"
+
+#: src/desktop_serial_tools.c:123
+msgid "Send file transfer started"
+msgstr "Dateiversand gestartet"
+
+#: src/native_bridge.c:24
+msgid "Transfer bridge failed"
+msgstr "Übertragungsbrücke fehlgeschlagen"
+
+#: src/native_bridge.c:54
+msgid "Transfer socket path is too long"
+msgstr "Socket-Pfad für die Übertragung ist zu lang"
+
+#: src/native_bridge.c:70
+msgid "Transfer receive queue overflow"
+msgstr "Empfangswarteschlange für die Übertragung übergelaufen"
+
+#: src/native_console_controls.c:50
+msgid "Epoch"
+msgstr "Unix-Zeit"
+
+#: src/native_console_session.c:309
+msgid "Connect first and finish any current recording"
+msgstr "Stellen Sie zuerst eine Verbindung her und beenden Sie die laufende Aufzeichnung"
+
+#: src/native_console_settings.c:73
+msgid "Choose a settings file up to 2 MiB"
+msgstr "Wählen Sie eine Einstellungsdatei mit höchstens 2 MiB"
+
+#: src/native_instrument.c:56 src/native_instrument.c:103 src/native_instrument.c:114
+msgid "Serial line command queued"
+msgstr "Befehl für serielle Leitung eingereiht"
+
+#: src/native_serial.c:50
+msgid "Event queue full; disconnected to avoid silently losing data"
+msgstr "Ereigniswarteschlange voll; Verbindung getrennt, um unbemerkten Datenverlust zu vermeiden"
+
+#: src/native_serial.c:286
+msgid "Waiting for matching serial device"
+msgstr "Auf passendes serielles Gerät wird gewartet"
+
+#: src/native_serial.c:363
+msgid "Receive queue full; disconnected to avoid silently losing data"
+msgstr "Empfangswarteschlange voll; Verbindung getrennt, um unbemerkten Datenverlust zu vermeiden"
+
+#: src/native_serial.c:376 src/serial_agent.c:165
+msgid "Invalid serial configuration"
+msgstr "Ungültige serielle Konfiguration"
+
+#: src/native_serial.c:380
+msgid "Enter a COM port, for example COM3"
+msgstr "Geben Sie einen COM-Port ein, zum Beispiel COM3"
+
+#: src/native_serial.c:383
+msgid "Invalid COM port"
+msgstr "Ungültiger COM-Port"
+
+#: src/native_serial.c:418
+msgid "Not connected or send queue full"
+msgstr "Nicht verbunden oder Sendewarteschlange voll"
+
+#: src/native_serial_lines.c:17
+msgid "Break completed (driver acknowledged)"
+msgstr "Break abgeschlossen (vom Treiber bestätigt)"
+
+#: src/native_serial_lines.c:18
+#, c-format
+msgid "%s %s (driver acknowledged; electrical level not measured)"
+msgstr "%s %s (vom Treiber bestätigt; elektrischer Pegel nicht gemessen)"
+
+#: src/serial_composer.c:74
+msgid "Invalid HEX"
+msgstr "Ungültige HEX-Daten"
+
+#: src/serial_composer.c:342
+msgid "ASCII (escapes)"
+msgstr "ASCII (Escape-Sequenzen)"
+
+#: src/serial_composer.c:342
+msgid "ASCII"
+msgstr "ASCII"
+
+#: src/serial_composer.c:346
+msgid "Count"
+msgstr "Anzahl"
+
+#: src/win_wave_display.c:102
+msgid "Break queued"
+msgstr "Break eingereiht"
+
+#: src/win_wave_display.c:102
+msgid "Serial control queued"
+msgstr "Serielle Steuerung eingereiht"
+
+#: src/native_serial_lines.c
+msgid "DTR High (driver acknowledged; electrical level not measured)"
+msgstr "DTR High (vom Treiber bestätigt; elektrischer Pegel nicht gemessen)"
+
+#: src/native_serial_lines.c
+msgid "DTR Low (driver acknowledged; electrical level not measured)"
+msgstr "DTR Low (vom Treiber bestätigt; elektrischer Pegel nicht gemessen)"
+
+#: src/native_serial_lines.c
+msgid "RTS High (driver acknowledged; electrical level not measured)"
+msgstr "RTS High (vom Treiber bestätigt; elektrischer Pegel nicht gemessen)"
+
+#: src/native_serial_lines.c
+msgid "RTS Low (driver acknowledged; electrical level not measured)"
+msgstr "RTS Low (vom Treiber bestätigt; elektrischer Pegel nicht gemessen)"
+
+#: src/desktop_instrument_lines.c
+msgid "Cannot access this tio session's serial handle; use an explicit advanced action"
+msgstr "Kein Zugriff auf den seriellen Handle dieser tio-Sitzung. Verwenden Sie eine Aktion in den erweiterten Einstellungen."
+
+#: src/desktop_instrument_lines.c
+msgid "Line command submitted; inspect tio response (hardware state unknown)"
+msgstr "Leitungsbefehl übermittelt. Prüfen Sie die tio-Antwort (Hardwarezustand unbekannt)."
+
+#: src/desktop_instrument_lines.c
+msgid "Manual tio command submitted; inspect tio response (hardware state unknown)"
+msgstr "Manueller tio-Befehl übermittelt. Prüfen Sie die Antwort (Hardwarezustand unbekannt)."
+
+#: src/desktop_instrument_lines.c
+msgid "Manual tio command: waiting for filename prompt; hardware state unknown"
+msgstr "Manueller tio-Befehl wartet auf die Dateinameneingabe. Hardwarezustand unbekannt."
+
+#: src/desktop_instrument_lines.c
+msgid "Preparing manual tio command; use only at normal tio input, never another CLI prompt"
+msgstr "Manueller tio-Befehl wird vorbereitet. Nur in der normalen tio-Eingabe verwenden."
+
+#: src/desktop_instrument_lines.c
+msgid "Serial line ioctl failed"
+msgstr "ioctl für die serielle Steuerleitung fehlgeschlagen"
+
+#: src/desktop_instrument_lines.c
+msgid "Serial line readback failed or differs"
+msgstr "Rückmeldung der Steuerleitung fehlgeschlagen oder abweichend"
+
+#: src/desktop_instrument_lines.c
+msgid "Serial line state confirmed by driver (electrical level not measured)"
+msgstr "Treiber hat den Leitungszustand bestätigt (elektrischer Pegel nicht gemessen)"
+
+#: src/desktop_instrument_lines.c
+msgid "Serial modem state unavailable"
+msgstr "Zustand der Modemleitungen nicht verfügbar"
+
+#: src/desktop_instrument_lines.c
+msgid "Serial pulse active; waiting for reset"
+msgstr "Steuerimpuls aktiv. Warte auf Rückstellung."
+
+#: src/desktop_instrument_lines.c
+msgid "Serial pulse cancelled: connection changed"
+msgstr "Steuerimpuls abgebrochen. Verbindung geändert."
+
+#: src/desktop_instrument_lines.c
+msgid "Serial pulse completed and reset"
+msgstr "Steuerimpuls beendet und Leitung zurückgestellt"
+
+#: src/desktop_instrument_lines.c
+msgid "Serial pulse failed; reset could not be confirmed"
+msgstr "Steuerimpuls fehlgeschlagen. Rückstellung konnte nicht bestätigt werden."
+
+#: src/desktop_instrument_lines.c
+msgid "Serial pulse reset failed"
+msgstr "Rückstellung des Steuerimpulses fehlgeschlagen"
+
+#: src/desktop_instrument_lines.c
+msgid "RTS ownership changed; disconnect to cancel the pending tio prompt"
+msgstr "RTS-Steuerung geändert. Trennen Sie die Verbindung, um die ausstehende tio-Eingabe abzubrechen."
+
+#: src/desktop_instrument_lines.c
+msgid "Serial child identity changed; reconnect before controlling lines"
+msgstr "Serieller Kindprozess geändert. Stellen Sie die Verbindung vor der Leitungssteuerung erneut her."
+
+#: src/crt_lines.c
+msgid "Asserted"
+msgstr "Gesetzt"
+
+#: src/crt_lines.c
+msgid "Released"
+msgstr "Freigegeben"

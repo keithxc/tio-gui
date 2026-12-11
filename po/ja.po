@@ -1638,3 +1638,635 @@ msgstr "記録中: %s（このディレクトリでは自動削除できない�
 #, c-format
 msgid "Log queue full. Dropped %s log bytes."
 msgstr "ログキューが満杯です。ログの %s バイトを破棄しました。"
+
+msgid "Saved"
+msgstr "保存済み"
+
+msgid "Select a command"
+msgstr "コマンドを選択"
+
+msgid "Select a command or group"
+msgstr "コマンドかグループを選択"
+
+msgid "Command groups"
+msgstr "コマンドグループ"
+
+msgid "Group name"
+msgstr "グループ名"
+
+msgid "Add group"
+msgstr "グループ追加"
+
+msgid "Rename group"
+msgstr "グループ名変更"
+
+msgid "Delete group"
+msgstr "グループ削除"
+
+msgid "Filter commands"
+msgstr "コマンドを絞り込み"
+
+msgid "Load into composer"
+msgstr "入力欄に読み込み"
+
+msgid "Move up"
+msgstr "上へ"
+
+msgid "Move down"
+msgstr "下へ"
+
+msgid "Delete command"
+msgstr "コマンド削除"
+
+msgid "Command name"
+msgstr "コマンド名"
+
+msgid "Add command"
+msgstr "コマンド追加"
+
+msgid "Save command"
+msgstr "コマンド保存"
+
+msgid "Import JSON"
+msgstr "JSON 読込"
+
+msgid "Export JSON"
+msgstr "JSON 書出"
+
+msgid "Command groups exported"
+msgstr "コマンドグループを書き出しました"
+
+msgid "Command groups imported"
+msgstr "コマンドグループを読み込みました"
+
+msgid "Command groups exceed 1 MiB"
+msgstr "コマンドグループが 1 MiB を超えています"
+
+msgid "Bottom / right dock"
+msgstr "下部 / 右側"
+
+msgid "bytes"
+msgstr "バイト"
+
+msgid "Preview"
+msgstr "プレビュー"
+
+msgid "Invalid payload"
+msgstr "無効な送信内容"
+
+msgid "Use HEX byte pairs or valid text escapes: \\r \\n \\t \\e \\\\ \\xNN"
+msgstr "HEX のバイト対または有効なエスケープを使用: \\r \\n \\t \\e \\\\ \\xNN"
+
+msgid "Periodic send"
+msgstr "定期送信"
+
+msgid "Auto"
+msgstr "定期送信"
+
+msgid "Completed"
+msgstr "完了"
+
+msgid " — Send failed"
+msgstr " — 送信失敗"
+
+msgid "Literal"
+msgstr "リテラル"
+
+msgid "Interval (ms)"
+msgstr "間隔 (ms)"
+
+msgid "Count (0 = unlimited)"
+msgstr "回数 (0 = 無制限)"
+
+msgid "Save selection…"
+msgstr "選択範囲を保存…"
+
+msgid "Copy"
+msgstr "コピー"
+
+msgid "Copy as HEX"
+msgstr "HEX でコピー"
+
+msgid "Select All"
+msgstr "すべて選択"
+
+msgid "Resume display"
+msgstr "表示を再開"
+
+msgid "Pause display"
+msgstr "表示を一時停止"
+
+msgid "CRT mouse: select to copy, right-click to paste"
+msgstr "CRT マウス: 選択でコピー、右クリックで貼り付け"
+
+msgid "Hex + ASCII"
+msgstr "HEX + ASCII"
+
+msgid "Display mode"
+msgstr "表示モード"
+
+#, c-format
+msgid "RX %llu B · %.0f B/s (%.1f%%) · TX %llu B · %.0f B/s (%.1f%%)"
+msgstr "RX %llu B · %.0f B/s (%.1f%%) · TX %llu B · %.0f B/s (%.1f%%)"
+
+#, c-format
+msgid "%s · %lu buffered lines · %lu evicted"
+msgstr "%s · %lu 行保持 · %lu 行破棄"
+
+#, c-format
+msgid "%s · %llu buffered lines · %llu evicted"
+msgstr "%s · %llu 行保持 · %llu 行破棄"
+
+msgid "Unavailable"
+msgstr "利用不可"
+
+msgid "Hardware support varies by adapter."
+msgstr "ハードウェアの対応状況はアダプターにより異なります。"
+
+msgid "A sequence needs a name and 1–256 steps"
+msgstr "シーケンスには名前と 1～256 ステップが必要です"
+
+#, c-format
+msgid "Invalid mode or delay at step %u"
+msgstr "ステップ %u のモードまたは遅延が無効です"
+
+#, c-format
+msgid "Step %u: "
+msgstr "ステップ %u: "
+
+msgid "Sequence exceeds byte or structural limits"
+msgstr "シーケンスがバイト数または構造の制限を超えています"
+
+msgid "Unsupported sequence version"
+msgstr "未対応のシーケンスバージョン"
+
+msgid "Sequence needs 1–256 steps"
+msgstr "シーケンスには 1～256 ステップが必要です"
+
+msgid "Invalid repeat count"
+msgstr "繰り返し回数が無効です"
+
+#, c-format
+msgid "Negative %s"
+msgstr "%s が負の値です"
+
+msgid "Invalid expect options"
+msgstr "受信待機の設定が無効です"
+
+msgid "Invalid expect pattern or timeout (1–60000 ms)"
+msgstr "受信待機パターンまたはタイムアウトが無効です (1～60000 ms)"
+
+msgid "A send callback is required"
+msgstr "送信コールバックが必要です"
+
+msgid "Sequence stopped: transport, expect, or timeout failed"
+msgstr "シーケンス停止: 転送、受信待機、またはタイムアウトの失敗"
+
+msgid "Steps run top to bottom. Expect uses only new RX after send acceptance. Literal supports text escapes; regex uses bytes (8 KiB limit). Delay follows expect and write completion."
+msgstr "ステップは上から順に実行されます。受信待機は送信受付後の新しい RX のみを対象とします。リテラルはエスケープに対応し、正規表現はバイト単位です（上限 8 KiB）。受信待機と書き込みの完了後に遅延が始まります。"
+
+msgid "Continuous"
+msgstr "連続"
+
+msgid "Passes"
+msgstr "周回数"
+
+msgid "Number of passes (unless continuous)"
+msgstr "周回数（連続モードを除く）"
+
+msgid "Expect pattern (optional)"
+msgstr "受信待機パターン（任意）"
+
+msgid "No expect"
+msgstr "待機なし"
+
+msgid "Abort on timeout"
+msgstr "タイムアウトで中止"
+
+msgid "Continue on timeout"
+msgstr "タイムアウトで続行"
+
+msgid "Expect timeout (ms)"
+msgstr "受信待機時間 (ms)"
+
+msgid "Connect and stop the current send before starting another"
+msgstr "接続し、現在の送信を停止してから次の送信を開始してください"
+
+msgid "Dock on right"
+msgstr "右に配置"
+
+msgid "Serial control failed"
+msgstr "シリアル制御に失敗しました"
+
+msgid "Choose a serial port first"
+msgstr "先にシリアルポートを選択してください"
+
+msgid "Connect this session before sending"
+msgstr "送信する前にこのセッションを接続してください"
+
+msgid "Send failed"
+msgstr "送信に失敗しました"
+
+msgid "Invalid command group or command"
+msgstr "コマンドグループまたはコマンドが無効です"
+
+msgid "Quick commands"
+msgstr "クイックコマンド"
+
+msgid "Command"
+msgstr "コマンド"
+
+msgid "Invalid command groups JSON"
+msgstr "コマンドグループの JSON が無効です"
+
+msgid "Invalid command groups or size limit exceeded"
+msgstr "コマンドグループが無効か、サイズ制限を超えています"
+
+msgid "Invalid payload options or payload exceeds 64 KiB"
+msgstr "送信内容の設定が無効か、64 KiB を超えています"
+
+msgid "HEX"
+msgstr "HEX"
+
+msgid "LF"
+msgstr "LF"
+
+msgid "CR"
+msgstr "CR"
+
+msgid "CRLF"
+msgstr "CRLF"
+
+msgid "CRC"
+msgstr "CRC"
+
+msgid "CRC8"
+msgstr "CRC8"
+
+msgid "MODBUS"
+msgstr "MODBUS"
+
+msgid "CRC32"
+msgstr "CRC32"
+
+msgid "CRC-8"
+msgstr "CRC-8"
+
+msgid "CRC-16/MODBUS"
+msgstr "CRC-16/MODBUS"
+
+msgid "CRC-32"
+msgstr "CRC-32"
+
+msgid "Sum8"
+msgstr "Sum8"
+
+msgid "XOR"
+msgstr "XOR"
+
+msgid "Connect first; manual RTS is unavailable with RTS/CTS flow control"
+msgstr "先に接続してください。RTS/CTS フロー制御中は RTS を手動操作できません"
+
+msgid "Break duration (ms)"
+msgstr "Break 時間 (ms)"
+
+msgid "Text escapes"
+msgstr "エスケープ付きテキスト"
+
+msgid "Literal text"
+msgstr "テキストそのまま"
+
+msgid "No send history"
+msgstr "送信履歴なし"
+
+msgid "Dual"
+msgstr "双方向"
+
+#, c-format
+msgid "Pass %u · Step %u"
+msgstr "%u 周目 · ステップ %u"
+
+#, c-format
+msgid "Paused · Pass %u · Step %u"
+msgstr "一時停止 · %u 周目 · ステップ %u"
+
+#: src/command_deck.c:326
+msgid "Orange"
+msgstr "オレンジ"
+
+#: src/command_deck.c:326
+msgid "Green"
+msgstr "緑"
+
+#: src/command_deck.c:326
+msgid "Blue"
+msgstr "青"
+
+#: src/command_deck.c:326
+msgid "Purple"
+msgstr "紫"
+
+#: src/command_deck.c:326
+msgid "Red"
+msgstr "赤"
+
+#: src/command_deck.c:328
+msgid "Color"
+msgstr "色"
+
+#: src/command_deck.c:339
+msgid "Hide"
+msgstr "非表示"
+
+#: src/command_deck.c:344
+msgid "Edit"
+msgstr "編集"
+
+#: src/command_deck.c:344
+msgid "Duplicate"
+msgstr "複製"
+
+#: src/command_deck.c:344
+msgid "Send once"
+msgstr "1回送信"
+
+#: src/command_deck.c:344
+msgid "Load into timed auto-send"
+msgstr "定期送信に読み込む"
+
+#: src/crt_display.c:206 src/crt_display.c:253
+msgid "HEX + ASCII"
+msgstr "HEX + ASCII"
+
+#: src/crt_display.c:290
+msgid "new lines"
+msgstr "新規行"
+
+#: src/crt_lines.c:27
+msgid "Configured or driver-acknowledged output; electrical level not measured"
+msgstr "設定済みまたはドライバーが確認した出力です。実際の電気レベルは測定していません"
+
+#: src/crt_mouse.c:86
+msgid "Clipboard contains unsupported control characters"
+msgstr "クリップボードに未対応の制御文字が含まれています"
+
+#: src/crt_mouse.c:130 src/crt_mouse.c:157
+msgid "Save selection to log snippet…"
+msgstr "選択範囲をログの抜粋として保存…"
+
+#: src/crt_mouse.c:159
+msgid "Clear terminal"
+msgstr "ターミナルをクリア"
+
+#: src/crt_mouse_io.h:9
+msgid "Choose a regular file; symbolic links and special files are not supported"
+msgstr "通常のファイルを選択してください。シンボリックリンクや特殊ファイルには対応していません"
+
+#: src/crt_mouse_io.h:34 src/crt_mouse_io.h:52
+msgid "Snippet destination changed; choose it again"
+msgstr "抜粋の保存先が変更されました。選択し直してください"
+
+#: src/crt_mouse_io.h:38 src/crt_mouse_io.h:87
+msgid "Choose a local snippet file"
+msgstr "抜粋の保存先としてローカルファイルを選択してください"
+
+#: src/crt_mouse_io.h:69
+msgid "Selection saved to log snippet"
+msgstr "選択範囲をログの抜粋として保存しました"
+
+#: src/crt_mouse_io.h:99
+msgid "Replace the existing snippet file?"
+msgstr "既存の抜粋ファイルを置き換えますか？"
+
+#: src/crt_mouse_io.h:100
+msgid "Replace"
+msgstr "置き換える"
+
+#: src/desktop_instrument_lines.c:83
+msgid "Serial line state confirmed by tio"
+msgstr "シリアル信号線の状態を tio が確認しました"
+
+#: src/desktop_instrument_lines.c:83
+msgid "Serial line command failed: readback differs"
+msgstr "シリアル信号線の操作に失敗しました：読み戻した状態が一致しません"
+
+#: src/desktop_instrument_lines.c:86
+msgid "Break requested; tio does not report whether it succeeded"
+msgstr "Break を要求しました。tio は成否を報告しません"
+
+#: src/desktop_instrument_lines.c:97
+msgid "Break requested; line readback unavailable"
+msgstr "Break を要求しました。信号線の状態を読み戻せません"
+
+#: src/desktop_instrument_lines.c:98
+msgid "Serial line command failed: tio could not read or set modem lines"
+msgstr "シリアル信号線の操作に失敗しました：tio がモデム信号線を読み取りまたは設定できませんでした"
+
+#: src/desktop_instrument_lines.c:98
+msgid "Timed out waiting for tio line state"
+msgstr "tio の信号線状態の待機がタイムアウトしました"
+
+#: src/desktop_instrument_lines.c:130
+msgid "Break requested; waiting for tio"
+msgstr "Break を要求しました。tio を待機中です"
+
+#: src/desktop_instrument_lines.c:135
+msgid "Unknown serial line action"
+msgstr "不明なシリアル信号線の操作です"
+
+#: src/desktop_instrument_lines.c:138
+msgid "Manual RTS is unavailable with hardware flow control or RS-485"
+msgstr "ハードウェアフロー制御または RS-485 使用時は RTS を手動操作できません"
+
+#: src/desktop_instrument_lines.c:147
+msgid "Serial line already has the requested state (tio readback)"
+msgstr "シリアル信号線はすでに要求された状態です（tio の読み戻し）"
+
+#: src/desktop_instrument_lines.c:151
+msgid "Serial line command submitted; waiting for readback"
+msgstr "シリアル信号線の操作を要求しました。状態の読み戻しを待機中です"
+
+#: src/desktop_serial_tools.c:123
+msgid "Receive file transfer started"
+msgstr "ファイルの受信を開始しました"
+
+#: src/desktop_serial_tools.c:123
+msgid "Send file transfer started"
+msgstr "ファイルの送信を開始しました"
+
+#: src/native_bridge.c:24
+msgid "Transfer bridge failed"
+msgstr "転送ブリッジでエラーが発生しました"
+
+#: src/native_bridge.c:54
+msgid "Transfer socket path is too long"
+msgstr "転送用ソケットのパスが長すぎます"
+
+#: src/native_bridge.c:70
+msgid "Transfer receive queue overflow"
+msgstr "転送用の受信キューがあふれました"
+
+#: src/native_console_controls.c:50
+msgid "Epoch"
+msgstr "Unix 時刻"
+
+#: src/native_console_session.c:309
+msgid "Connect first and finish any current recording"
+msgstr "先に接続し、進行中の記録を終了してください"
+
+#: src/native_console_settings.c:73
+msgid "Choose a settings file up to 2 MiB"
+msgstr "2 MiB 以下の設定ファイルを選択してください"
+
+#: src/native_instrument.c:56 src/native_instrument.c:103 src/native_instrument.c:114
+msgid "Serial line command queued"
+msgstr "シリアル信号線の操作をキューに追加しました"
+
+#: src/native_serial.c:50
+msgid "Event queue full; disconnected to avoid silently losing data"
+msgstr "イベントキューがいっぱいです。通知のないデータ損失を防ぐため切断しました"
+
+#: src/native_serial.c:286
+msgid "Waiting for matching serial device"
+msgstr "一致するシリアルデバイスを待機中です"
+
+#: src/native_serial.c:363
+msgid "Receive queue full; disconnected to avoid silently losing data"
+msgstr "受信キューがいっぱいです。通知のないデータ損失を防ぐため切断しました"
+
+#: src/native_serial.c:376 src/serial_agent.c:165
+msgid "Invalid serial configuration"
+msgstr "シリアル設定が無効です"
+
+#: src/native_serial.c:380
+msgid "Enter a COM port, for example COM3"
+msgstr "COM3 などの COM ポートを入力してください"
+
+#: src/native_serial.c:383
+msgid "Invalid COM port"
+msgstr "COM ポートが無効です"
+
+#: src/native_serial.c:418
+msgid "Not connected or send queue full"
+msgstr "未接続、または送信キューがいっぱいです"
+
+#: src/native_serial_lines.c:17
+msgid "Break completed (driver acknowledged)"
+msgstr "Break が完了しました（ドライバー確認済み）"
+
+#: src/native_serial_lines.c:18
+#, c-format
+msgid "%s %s (driver acknowledged; electrical level not measured)"
+msgstr "%s %s（ドライバー確認済み。実際の電気レベルは未測定）"
+
+#: src/serial_composer.c:74
+msgid "Invalid HEX"
+msgstr "HEX データが無効です"
+
+#: src/serial_composer.c:342
+msgid "ASCII (escapes)"
+msgstr "ASCII（エスケープ）"
+
+#: src/serial_composer.c:342
+msgid "ASCII"
+msgstr "ASCII"
+
+#: src/serial_composer.c:346
+msgid "Count"
+msgstr "回数"
+
+#: src/win_wave_display.c:102
+msgid "Break queued"
+msgstr "Break をキューに追加しました"
+
+#: src/win_wave_display.c:102
+msgid "Serial control queued"
+msgstr "シリアル制御をキューに追加しました"
+
+#: src/native_serial_lines.c
+msgid "DTR High (driver acknowledged; electrical level not measured)"
+msgstr "DTR High（ドライバー確認済み。実際の電気レベルは未測定）"
+
+#: src/native_serial_lines.c
+msgid "DTR Low (driver acknowledged; electrical level not measured)"
+msgstr "DTR Low（ドライバー確認済み。実際の電気レベルは未測定）"
+
+#: src/native_serial_lines.c
+msgid "RTS High (driver acknowledged; electrical level not measured)"
+msgstr "RTS High（ドライバー確認済み。実際の電気レベルは未測定）"
+
+#: src/native_serial_lines.c
+msgid "RTS Low (driver acknowledged; electrical level not measured)"
+msgstr "RTS Low（ドライバー確認済み。実際の電気レベルは未測定）"
+
+#: src/desktop_instrument_lines.c
+msgid "Cannot access this tio session's serial handle; use an explicit advanced action"
+msgstr "この tio セッションのシリアルハンドルにアクセスできません。詳細設定から手動操作してください"
+
+#: src/desktop_instrument_lines.c
+msgid "Line command submitted; inspect tio response (hardware state unknown)"
+msgstr "ラインコマンド送信済み。tio の応答を確認してください（ハードウェア状態は不明）"
+
+#: src/desktop_instrument_lines.c
+msgid "Manual tio command submitted; inspect tio response (hardware state unknown)"
+msgstr "手動 tio コマンド送信済み。応答を確認してください（ハードウェア状態は不明）"
+
+#: src/desktop_instrument_lines.c
+msgid "Manual tio command: waiting for filename prompt; hardware state unknown"
+msgstr "手動 tio コマンドはファイル名の入力待ちです。ハードウェア状態は不明です"
+
+#: src/desktop_instrument_lines.c
+msgid "Preparing manual tio command; use only at normal tio input, never another CLI prompt"
+msgstr "手動 tio コマンドを準備中です。通常の tio 入力画面でのみ使用してください"
+
+#: src/desktop_instrument_lines.c
+msgid "Serial line ioctl failed"
+msgstr "シリアル制御線の ioctl に失敗しました"
+
+#: src/desktop_instrument_lines.c
+msgid "Serial line readback failed or differs"
+msgstr "制御線の読み戻しに失敗したか、要求した状態と異なります"
+
+#: src/desktop_instrument_lines.c
+msgid "Serial line state confirmed by driver (electrical level not measured)"
+msgstr "ドライバーが制御線の状態を確認しました（電気レベルは未測定）"
+
+#: src/desktop_instrument_lines.c
+msgid "Serial modem state unavailable"
+msgstr "モデム制御線の状態を取得できません"
+
+#: src/desktop_instrument_lines.c
+msgid "Serial pulse active; waiting for reset"
+msgstr "制御線のパルスを出力中。復帰を待っています"
+
+#: src/desktop_instrument_lines.c
+msgid "Serial pulse cancelled: connection changed"
+msgstr "接続が変わったため制御線のパルスを中止しました"
+
+#: src/desktop_instrument_lines.c
+msgid "Serial pulse completed and reset"
+msgstr "制御線のパルスが終了し、元の状態に戻りました"
+
+#: src/desktop_instrument_lines.c
+msgid "Serial pulse failed; reset could not be confirmed"
+msgstr "制御線のパルスに失敗し、復帰を確認できませんでした"
+
+#: src/desktop_instrument_lines.c
+msgid "Serial pulse reset failed"
+msgstr "制御線のパルスから復帰できませんでした"
+
+#: src/desktop_instrument_lines.c
+msgid "RTS ownership changed; disconnect to cancel the pending tio prompt"
+msgstr "RTS の制御元が変わりました。接続を切って tio の入力待ちを取り消してください"
+
+#: src/desktop_instrument_lines.c
+msgid "Serial child identity changed; reconnect before controlling lines"
+msgstr "シリアル子プロセスが変わりました。再接続してから制御線を操作してください"
+
+#: src/crt_lines.c
+msgid "Asserted"
+msgstr "アサート"
+
+#: src/crt_lines.c
+msgid "Released"
+msgstr "解除"

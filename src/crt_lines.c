@@ -12,7 +12,7 @@ typedef struct {
     gchar *accessible[6], *descriptions[6];
 } Lines;
 static const char *const ids[] = {
-    "High", "Low", "Unavailable", "Break", "Send Break",
+    "Asserted", "Released", "Unavailable", "Break", "Send Break",
     "Connect before controlling serial lines",
     "Configured or driver-acknowledged output; electrical level not measured",
     "Hardware support varies by adapter.", "Serial lines"
