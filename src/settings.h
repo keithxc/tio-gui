@@ -41,6 +41,7 @@ typedef struct {
     gchar *log_file; /* empty means tio-gui generates a dated name */
     gboolean log_append;
     gboolean log_strip;
+    GPtrArray *quick_groups; /* TioQuickGroup *, NULL until legacy migration */
     gchar *quick_labels[TIO_GUI_QUICK_BUTTON_COUNT];
     gchar *quick_payloads[TIO_GUI_QUICK_BUTTON_COUNT];
     guint quick_delays[TIO_GUI_QUICK_BUTTON_COUNT]; /* milliseconds before sending */
@@ -70,6 +71,7 @@ typedef struct {
     /* Restore the last session tabs and their settings by default, without
        automatically connecting to their serial ports. */
     gboolean restore_tabs;
+    gboolean crt_mouse;
     GPtrArray *profiles;    /* TioProfile *, in display order */
     gchar *highlight_rules;
     GPtrArray *sequences;  /* serialized named sequences */
@@ -107,3 +109,6 @@ void tio_settings_clear_history(TioSettings *settings);
 
 /* Share profiles/buttons/sequences without local paths, device identity or history. */
 gboolean tio_settings_export_portable(const TioSettings *settings, const char *path, GError **error);
+
+/* Materialize the legacy four buttons only once; empty groups stay empty. */
+GPtrArray *tio_quick_groups_ensure(TioSessionConfig *config);

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 
 #include "settings_internal.h"
+#include "quick_groups.h"
 
 void tio_settings_replace_string(gchar **destination, const char *value)
 {
@@ -65,6 +66,8 @@ void tio_session_config_copy(TioSessionConfig *destination, const TioSessionConf
         return;
     }
 
+    g_clear_pointer(&destination->quick_groups, g_ptr_array_unref);
+    destination->quick_groups = tio_quick_groups_copy(source->quick_groups);
     tio_settings_replace_string(&destination->tab_name, source->tab_name);
     tio_settings_replace_string(&destination->device, source->device);
     tio_settings_replace_string(&destination->device_id, source->device_id);
@@ -119,6 +122,7 @@ void tio_session_config_clear(TioSessionConfig *config)
         return;
     }
 
+    g_clear_pointer(&config->quick_groups, g_ptr_array_unref);
     g_clear_pointer(&config->rs485_config, g_free);
     g_clear_pointer(&config->exclude_devices, g_free);
     g_clear_pointer(&config->exclude_drivers, g_free);

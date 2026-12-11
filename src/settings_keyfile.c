@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 
 #include "settings_internal.h"
+#include "quick_groups.h"
 
 #include <string.h>
 
@@ -69,6 +70,8 @@ static void session_config_read(GKeyFile *key_file,
                                 const char *group,
                                 TioSessionConfig *config)
 {
+    g_autofree gchar *groups_json = g_key_file_get_string(key_file, group, "command-groups", NULL);
+    if (groups_json) tio_quick_groups_decode(&config->quick_groups, groups_json, strlen(groups_json), NULL);
     replace_string_from_key(key_file, group, "device", &config->device);
     replace_string_from_key(key_file, group, "tab-name", &config->tab_name);
     replace_string_from_key(key_file, group, "device-id", &config->device_id);
@@ -136,6 +139,10 @@ static void session_config_write(GKeyFile *key_file,
                                  const char *group,
                                  const TioSessionConfig *config)
 {
+    if (config->quick_groups) {
+        g_autofree gchar *json = tio_quick_groups_encode(config->quick_groups, NULL);
+        if (json) g_key_file_set_string(key_file, group, "command-groups", json);
+    }
     if (config->device != NULL) {
         g_key_file_set_string(key_file, group, "device", config->device);
     }
@@ -235,6 +242,7 @@ void tio_settings_read_key_file(TioSettings *settings, GKeyFile *key_file)
         session_config_read_legacy(key_file, &settings->defaults);
     }
 
+    replace_boolean_from_key(key_file, "general", "crt-mouse", &settings->crt_mouse);
     replace_string_from_key(key_file, "general", "language", &settings->language);
     replace_string_from_key(key_file, "general", "theme", &settings->theme);
     replace_uint_from_key(key_file, "general", "font-size", &settings->font_size, 40);
@@ -322,6 +330,12 @@ gboolean tio_settings_check_key_file(GKeyFile *file, GError **error)
         g_auto(GStrv) values = g_key_file_get_string_list(file, "send", keys[k], &length, NULL);
         if (length > limits[k]) goto invalid;
     }
+    for (gsize i = 0; i < count; ++i) {
+        if (!g_key_file_has_key(file, groups[i], "command-groups", NULL)) continue;
+        g_autofree gchar *json = g_key_file_get_string(file, groups[i], "command-groups", error);
+        g_autoptr(GPtrArray) parsed = NULL;
+        if (!json || !tio_quick_groups_decode(&parsed, json, strlen(json), error)) return FALSE;
+    }
     guint profiles = 0;
     for (gsize i = 0; i < count; ++i) {
         if (g_str_has_prefix(groups[i], TIO_GUI_PROFILE_PREFIX) && ++profiles > TIO_SETTINGS_PROFILES)
@@ -358,7 +372,18 @@ gchar *tio_settings_serialize(const TioSettings *settings, gsize *length, GError
             return NULL;
         }
     }
+    /* Validate all group collections before writing any snapshot. */
+    for (guint i = 0; i <= settings->profiles->len + settings->tab_configs->len; ++i) {
+        const TioSessionConfig *c = i == 0 ? &settings->defaults :
+            i <= settings->profiles->len ? &((TioProfile *)settings->profiles->pdata[i - 1])->session :
+            settings->tab_configs->pdata[i - settings->profiles->len - 1];
+        if (c->quick_groups) {
+            g_autofree gchar *json = tio_quick_groups_encode(c->quick_groups, error);
+            if (!json) return NULL;
+        }
+    }
     g_autoptr(GKeyFile) key_file = g_key_file_new();
+    g_key_file_set_boolean(key_file, "general", "crt-mouse", settings->crt_mouse);
     g_key_file_set_string(key_file, "general", "language", settings->language);
     g_key_file_set_string(key_file, "general", "theme", settings->theme);
     g_key_file_set_integer(key_file, "general", "font-size", (gint)settings->font_size);

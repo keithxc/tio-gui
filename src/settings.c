@@ -165,6 +165,7 @@ gboolean tio_settings_export_portable(const TioSettings *settings, const char *p
     make_session_portable(&portable.defaults);
     tio_settings_replace_string(&portable.language, settings->language);
     tio_settings_replace_string(&portable.theme, settings->theme);
+    portable.crt_mouse = settings->crt_mouse;
     portable.font_size = settings->font_size;
     portable.log_warning_mb = settings->log_warning_mb;
     for (guint i = 0; i < settings->profiles->len; ++i) {
