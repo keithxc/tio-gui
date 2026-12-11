@@ -1,24 +1,26 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+#include "native_display.h"
 #include "native_console_private.h"
 #include "console_search.h"
 #include "session_request.h"
+#include "serial_composer.h"
 
 void tio_native_console_serial_search(Tab *tab, gboolean forward, gboolean reset)
 {
-    if (!tab->view) return;
+    if (!native_display_active_view(tab)) return;
     const char *query = gtk_editable_get_text(GTK_EDITABLE(tab->search));
     g_autofree gchar *key = g_strdup_printf("%d:%d:%s", gtk_toggle_button_get_active(tab->search_case), gtk_toggle_button_get_active(tab->search_regex), query);
     if (!tab->searching || (!reset && g_strcmp0(key, tab->search_query_key))) reset = TRUE;
     g_free(tab->search_query_key); tab->search_query_key = g_strdup(key);
     tab->searching = *query != 0;
     if (*query) gtk_check_button_set_active(tab->follow, FALSE);
-    tio_console_search(tab->view, query, gtk_toggle_button_get_active(tab->search_case), gtk_toggle_button_get_active(tab->search_regex),
+    tio_console_search(native_display_active_view(tab), query, gtk_toggle_button_get_active(tab->search_case), gtk_toggle_button_get_active(tab->search_regex),
                        forward, reset, tab->search_feedback, GTK_WIDGET(tab->search));
 }
 static gboolean refresh_serial_search(gpointer data)
 {
     Tab *tab = data; tab->search_refresh = 0;
-    if (tab->searching) tio_console_search(tab->view,
+    if (tab->searching) tio_console_search(native_display_active_view(tab),
         gtk_editable_get_text(GTK_EDITABLE(tab->search)), gtk_toggle_button_get_active(tab->search_case), gtk_toggle_button_get_active(tab->search_regex),
         TRUE, TIO_SEARCH_REFRESH, tab->search_feedback, GTK_WIDGET(tab->search));
     return G_SOURCE_REMOVE;
@@ -54,16 +56,18 @@ gboolean tio_native_console_search_key(GtkEventControllerKey *controller, guint 
         g_free(tab->search_query_key);
         tab->search_query_key = g_strdup_printf("%d:%d:%s", gtk_toggle_button_get_active(tab->search_case), gtk_toggle_button_get_active(tab->search_regex),
             gtk_editable_get_text(GTK_EDITABLE(tab->search)));
-        tio_console_search(tab->view, "", FALSE, FALSE, TRUE, TIO_SEARCH_FIRST,
+        tio_console_search(native_display_active_view(tab), "", FALSE, FALSE, TRUE, TIO_SEARCH_FIRST,
                            tab->search_feedback, GTK_WIDGET(tab->search));
-        gtk_widget_grab_focus(GTK_WIDGET(tab->view)); return TRUE;
+        gtk_widget_grab_focus(GTK_WIDGET(native_display_active_view(tab))); return TRUE;
     }
     return FALSE;
 }
 static gboolean paste_connection_current(guint64 generation, gpointer data)
 {
     Tab *tab = data;
-    return !tab->closing && tab->connected && generation == tab->connection_generation;
+    return !tab->closing && tab->connected && generation == tab->connection_generation &&
+        !tab->bridge && !tab->quick_send_timer && !tio_sequence_runner_active(tab->sequence_runner) &&
+        !tio_composer_active(tab->page) && tio_native_send_ready(tab->serial);
 }
 void tio_native_console_paste_text(GtkWidget *page, guint64 generation, const char *text)
 {
@@ -92,11 +96,11 @@ gboolean tio_native_console_key_pressed(GtkEventControllerKey *controller, guint
     copy_modifier = copy_modifier || (state & GDK_META_MASK);
 #endif
     if (copy_modifier && (key == GDK_KEY_c || key == GDK_KEY_C)) {
-        GtkTextView *view = tio_native_console_checked(tab->highlight_toggle) ? tab->view : tio_terminal_view(tab->terminal);
-        gtk_text_buffer_copy_clipboard(gtk_text_view_get_buffer(view), gtk_widget_get_clipboard(GTK_WIDGET(tab->view))); return TRUE;
+        GtkTextView *view = native_display_active_view(tab);
+        gtk_text_buffer_copy_clipboard(gtk_text_view_get_buffer(view), gtk_widget_get_clipboard(GTK_WIDGET(view))); return TRUE;
     }
     if (copy_modifier && (key == GDK_KEY_v || key == GDK_KEY_V)) {
-        if (tab->connected) gdk_clipboard_read_text_async(gtk_widget_get_clipboard(GTK_WIDGET(tab->view)), NULL, paste_done,
+        if (tab->connected) gdk_clipboard_read_text_async(gtk_widget_get_clipboard(GTK_WIDGET(native_display_active_view(tab))), NULL, paste_done,
             tio_session_request_new(tab->page, tab->connection_generation));
         return TRUE;
     }

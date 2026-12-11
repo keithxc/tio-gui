@@ -114,7 +114,7 @@ struct _App {
     guint64 next_id;
     GtkDropDown *theme, *language;
     GtkSpinButton *font_size;
-    GtkCheckButton *restore_tabs;
+    GtkCheckButton *restore_tabs, *crt_mouse_check;
     guint system_theme_timer, quit_timer;
 };
 

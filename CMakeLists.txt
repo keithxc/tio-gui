@@ -27,6 +27,12 @@ if(NOT TIO_GUI_BUILD_DESKTOP)
 endif()
 
 include(cmake/SettingsSources.cmake)
+set(TIO_SERIAL_WORKSPACE_SOURCES
+  src/sequence.c src/sequence_runner.c
+  src/periodic.c src/serial_composer.c
+  src/serial_frame.c src/crt_display.c src/crt_mouse.c src/crt_lines.c
+  src/command_deck.c src/command_deck_io.c
+)
 
 set(TIO_GUI_SERIAL_DEFAULT OFF)
 if(WIN32 OR APPLE)

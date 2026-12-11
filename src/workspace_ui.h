@@ -1,6 +1,13 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #pragma once
 #include <gtk/gtk.h>
+#ifndef _
+#ifdef TIO_NATIVE_I18N
+#include "native_i18n.h"
+#else
+#include "ui_language.h"
+#endif
+#endif
 #include "retro_theme.h"
 #include "window_chrome.h"
 #include "ui_wrap_layout.h"
@@ -9,7 +16,7 @@
 /* The application workspace is shared by tio/VTE and native serial backends.
  * Capabilities remove actions; backends never choose a different row/order/style. */
 typedef struct {
-    GtkWidget *root, *toolbar, *options, *advanced, *search, *console, *send, *quick;
+    GtkWidget *root, *toolbar, *options, *advanced, *search, *console, *side, *send, *quick;
 } TioWorkspaceUi;
 typedef struct {
     GtkLabel *device_label, *baud_label;
@@ -75,9 +82,15 @@ static inline TioWorkspaceUi tio_workspace_ui_new(void)
     ui.advanced = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     ui.search = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     ui.console = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+    GtkWidget *instruments = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    ui.side = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
+    gtk_widget_set_visible(ui.side, FALSE);
+    gtk_widget_set_hexpand(ui.console, TRUE);
+    gtk_box_append(GTK_BOX(instruments), ui.console);
+    gtk_box_append(GTK_BOX(instruments), ui.side);
     ui.send = tio_ui_wrap_row(2); ui.quick = tio_ui_wrap_row(5);
     gtk_widget_add_css_class(ui.send, "tio-composer");
-    GtkWidget *rows[] = {ui.toolbar, ui.options, ui.advanced, ui.search, ui.console, ui.send, ui.quick};
+    GtkWidget *rows[] = {ui.toolbar, ui.options, ui.advanced, ui.search, instruments, ui.send, ui.quick};
     for (guint i = 0; i < G_N_ELEMENTS(rows); i++) gtk_box_append(GTK_BOX(ui.root), rows[i]);
     /* Invisible optional slots must not introduce empty rows/gaps. */
     gtk_widget_set_visible(ui.advanced, FALSE); gtk_widget_set_visible(ui.search, FALSE);
@@ -95,15 +108,10 @@ static inline void tio_ui_set_label_if_changed(GtkLabel *label, const char *text
  * event. Keep the two parts separate for a live language switch. */
 static inline void tio_ui_device_status(GtkLabel *label, const char *device, const char *message)
 {
-    const char *id = NULL;
-    if (!g_strcmp0(message, "Connected")) id = "Connected";
-    if (!g_strcmp0(message, "Disconnected")) id = "Disconnected";
-    g_autofree gchar *text = g_strdup_printf("%s — %s", device, id ? _(id) : message);
+    g_autofree gchar *text = g_strdup_printf("%s — %s", device, _(message));
     tio_ui_set_label_if_changed(label, text);
-    if (id) {
-        g_object_set_data_full(G_OBJECT(label), "i18n-device", g_strdup(device), g_free);
-        g_object_set_data(G_OBJECT(label), "i18n-event", (gpointer)id);
-    }
+    g_object_set_data_full(G_OBJECT(label), "i18n-device", g_strdup(device), g_free);
+    g_object_set_data_full(G_OBJECT(label), "i18n-event", g_strdup(message), g_free);
 }
 static inline void tio_ui_set_tooltip_if_changed(GtkWidget *widget, const char *text)
 {

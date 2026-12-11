@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "native_console_private.h"
 #include "serial_tools.h"
+#include "native_instrument.h"
 
 static GtkSpinButton *tool_spin(GtkWidget *box, const char *label, guint maximum, guint value)
 {
@@ -71,11 +72,12 @@ void tio_native_console_tools_controls(Tab *tab)
     for (guint i = 0; i < G_N_ELEMENTS(actions); i++) {
         GtkWidget *b;
         if (actions[i] >= 0) {
-            b = tio_native_console_button(r, _(names[i]), G_CALLBACK(tio_native_console_line_clicked), tab); g_object_set_data(G_OBJECT(b), "line", GINT_TO_POINTER(actions[i]));
+            b = tio_native_console_button(r, _(names[i]), G_CALLBACK(native_instrument_line_clicked), tab); g_object_set_data(G_OBJECT(b), "line", GINT_TO_POINTER(actions[i]));
         } else {
-            b = tio_native_console_button(r, _(names[i]), G_CALLBACK(tio_native_console_pulse_clicked), tab);
+            b = tio_native_console_button(r, _(names[i]), G_CALLBACK(native_instrument_pulse_clicked), tab);
             g_object_set_data(G_OBJECT(b), "pulse-line", GUINT_TO_POINTER(actions[i] == -2));
         }
+        native_instrument_register_line(tab, b, actions[i] >= 0 ? (guint)actions[i] / 2 : actions[i] == -2 ? 1u : 0u);
     }
     tio_native_console_tool_hint(box, _("Defaults and output delays apply on the next connection. RS-485 automatic direction requires an adapter with hardware auto-direction on macOS."));
     box = tool_section(tab, _("Reconnect")); r = tio_ui_wrap_row(8); tio_native_console_append(box, r);

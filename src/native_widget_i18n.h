@@ -45,8 +45,11 @@ static inline void native_translate_widgets(GtkWidget *widget)
                 items[i] = g_strdup(translated_label(widget, key, gtk_string_list_get_string(GTK_STRING_LIST(model), i)));
             }
             GtkStringList *replacement = gtk_string_list_new((const char *const *)items);
+            g_object_freeze_notify(G_OBJECT(widget));
             gtk_drop_down_set_model(GTK_DROP_DOWN(widget), G_LIST_MODEL(replacement));
-            gtk_drop_down_set_selected(GTK_DROP_DOWN(widget), selected); g_object_unref(replacement); g_strfreev(items);
+            gtk_drop_down_set_selected(GTK_DROP_DOWN(widget), selected);
+            g_object_thaw_notify(G_OBJECT(widget));
+            g_object_unref(replacement); g_strfreev(items);
         }
         return;
     }

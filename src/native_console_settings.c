@@ -1,5 +1,13 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "native_console_private.h"
+#include "crt_mouse.h"
+
+static void crt_mouse_changed(GtkCheckButton *control, gpointer data)
+{
+    App *app = data;
+    app->settings.crt_mouse = gtk_check_button_get_active(control);
+}
+
 #include "serial_tools.h"
 
 void tio_native_console_profile_save(GtkButton *b, gpointer data)
@@ -92,6 +100,7 @@ gboolean tio_native_console_import_settings(App *app, const char *path, GError *
     gtk_drop_down_set_selected(app->language, native_language_index(app->settings.language));
     gtk_spin_button_set_value(app->font_size, app->settings.font_size);
     gtk_check_button_set_active(app->restore_tabs, app->settings.restore_tabs);
+    gtk_check_button_set_active(app->crt_mouse_check, app->settings.crt_mouse);
     for (guint i = 0; i < app->settings.tab_configs->len; i++) tio_native_console_new_tab(app, g_ptr_array_index(app->settings.tab_configs, i));
     if (!app->tabs->len) tio_native_console_new_tab(app, &app->settings.defaults);
     tio_native_console_translate_widgets(GTK_WIDGET(app->window)); app->translating = FALSE; return TRUE;
@@ -147,6 +156,9 @@ void tio_native_console_tools_preferences(GtkWidget *box, App *app)
     tio_native_console_append(r, GTK_WIDGET(app->font_size)); g_signal_connect(app->font_size, "value-changed", G_CALLBACK(font_changed), app);
     app->restore_tabs = tio_native_console_check(card, _("Reopen sessions on startup"), app->settings.restore_tabs);
     gtk_widget_set_tooltip_text(GTK_WIDGET(app->restore_tabs), _("Reopen the tabs that were open last time, without connecting"));
+    app->crt_mouse_check = GTK_CHECK_BUTTON(tio_crt_mouse_preference(app->settings.crt_mouse,
+        native_translate, G_CALLBACK(crt_mouse_changed), app));
+    tio_native_console_append(card, GTK_WIDGET(app->crt_mouse_check));
     card = tools_card(box, _("Backup")); r = tio_ui_wrap_row(8); tio_native_console_append(card, r);
     GtkWidget *b = tio_native_console_button(r, _("Export settings…"), G_CALLBACK(settings_file), app); g_object_set_data(G_OBJECT(b), "mode", GUINT_TO_POINTER(1));
     gtk_widget_set_hexpand(b, TRUE); gtk_widget_set_hexpand(tio_native_console_button(r, _("Import settings…"), G_CALLBACK(settings_file), app), TRUE);

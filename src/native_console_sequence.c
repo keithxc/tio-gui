@@ -10,12 +10,12 @@ static TioSequenceSendResult sequence_send(TioSequenceOperation operation, const
 {
     Tab *tab = data;
     if (!tab->connected || tab->bridge) return TIO_SEQUENCE_ERROR;
-    if (!tio_native_idle(tab->serial)) return TIO_SEQUENCE_WAIT;
+    if (!tio_native_send_ready(tab->serial)) return TIO_SEQUENCE_WAIT;
     if (operation == TIO_SEQUENCE_PROBE) return TIO_SEQUENCE_ACCEPT;
     if (operation != TIO_SEQUENCE_WRITE || !payload) return TIO_SEQUENCE_ERROR;
     if (!payload->len) return TIO_SEQUENCE_ACCEPT;
     g_autoptr(GBytes) bytes = g_bytes_new(payload->data, payload->len);
-    return tio_native_send(tab->serial, bytes, NULL) ? TIO_SEQUENCE_ACCEPT : TIO_SEQUENCE_ERROR;
+    return tio_native_send_exclusive(tab->serial, bytes, NULL) ? TIO_SEQUENCE_ACCEPT : TIO_SEQUENCE_ERROR;
 }
 #include "sequence_ui.h"
 

@@ -1,5 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "native_console_private.h"
+#include "serial_composer.h"
+#include "native_display.h"
+#include "crt_display.h"
+#include "native_instrument.h"
 #include "log_io_ui.h"
 #include "serial_tools.h"
 #include "session_request.h"
@@ -12,7 +16,7 @@ static GtkScrolledWindow *visible_console(Tab *tab)
 
 void tio_native_console_follow_bottom(Tab *tab)
 {
-    if (tio_native_console_checked(tab->follow))
+    if (!native_display_paused(tab) && tio_native_console_checked(tab->follow))
         tio_ui_console_scroll_to_bottom(visible_console(tab));
 }
 typedef struct { GtkWidget *page; GApplication *application; } LogCompletion;
@@ -48,7 +52,7 @@ static void start_log(Tab *tab)
 static void display(Tab *tab, const guint8 *bytes, gsize length, gboolean received)
 {
     tio_terminal_feed(tab->terminal, bytes, length);
-    if (received && gtk_toggle_button_get_active(tab->hex_rx)) {
+    if (received && !tio_crt_display_get(tab->page) && gtk_toggle_button_get_active(tab->hex_rx)) {
         GString *hex = g_string_sized_new(length * 3 + 1);
         for (gsize i = 0; i < length; i++) {
             g_string_append_printf(hex, "%02X%s", bytes[i], ++tab->hex_column == 16 ? "\n" : " ");
@@ -65,17 +69,19 @@ static void display(Tab *tab, const guint8 *bytes, gsize length, gboolean receiv
 gboolean tio_native_console_tick(gpointer data)
 {
     Tab *tab = data;
+    native_display_tick(tab);
+    native_instrument_refresh(tab);
     transfer_update(tab);
     gboolean can_send = tab->connected && !tab->bridge && !tab->quick_send_timer && !tio_sequence_runner_active(tab->sequence_runner);
-    tio_ui_set_sensitive_if_changed(GTK_WIDGET(tab->send), can_send);
-    tio_ui_set_sensitive_if_changed(GTK_WIDGET(tab->send_button), can_send);
+    can_send = can_send && !tio_composer_active(tab->page);
+    tio_composer_refresh(tab->page);
     for (guint i = 0; i < 4; i++) tio_ui_set_sensitive_if_changed(GTK_WIDGET(tab->quick.buttons[i]), can_send);
     if (!tab->serial) { tio_terminal_render(tab->terminal, tio_native_console_checked(tab->follow) && !tio_ui_console_pointer_down(visible_console(tab))); return G_SOURCE_CONTINUE; }
     TioNativeEvent *event;
     /* Bound work per frame; backend has an explicit queue-overflow disconnect. */
     gsize budget = 0; guint events = 0; gboolean log_failed = FALSE, ended = FALSE, displayed = FALSE;
     while (events++ < 256 && budget < 256 * 1024 && (event = tio_native_poll(tab->serial))) {
-        if (event->kind == TIO_NATIVE_DONE) { ended = TRUE; tio_native_event_free(event); continue; }
+        if (event->kind == TIO_NATIVE_DONE) { tio_composer_disconnected(tab->page); ended = TRUE; tio_native_event_free(event); continue; }
         if (event->kind == TIO_NATIVE_STATUS) {
             gboolean was_connected = tab->connected;
             if (was_connected != event->connected) ++tab->connection_generation;
@@ -105,10 +111,12 @@ gboolean tio_native_console_tick(gpointer data)
             tio_ui_device_status(tab->status, tio_native_console_entry(tab->device), event->message);
         } else {
             gsize length; const guint8 *bytes = g_bytes_get_data(event->bytes, &length); budget += length;
+            native_display_feed(tab, event->kind == TIO_NATIVE_RX, bytes, length, event->arrival_us);
             if (tab->capture) tio_capture_record(tab->capture,
                 event->kind == TIO_NATIVE_RX ? TIO_CAPTURE_RX : TIO_CAPTURE_TX, bytes, length, g_get_real_time());
             if (event->kind == TIO_NATIVE_RX) {
                 tab->rx += length;
+                tio_sequence_runner_feed_at(tab->sequence_runner, bytes, length, event->arrival_us);
                 tio_log_model_feed(tab->log_model, bytes, length, g_get_real_time());
                 if (tab->log) {
                     g_autoptr(GBytes) formatted = tio_serial_format(&tab->log_format, bytes, length,
@@ -121,7 +129,7 @@ gboolean tio_native_console_tick(gpointer data)
                         tio_transfer_cancel(tab->transfer); tio_native_console_set_status(tab, error->message);
                     }
                 } else { display(tab, bytes, length, TRUE); displayed = TRUE; }
-            } else { tab->tx += length; if (tio_native_console_checked(tab->echo)) { display(tab, bytes, length, FALSE); displayed = TRUE; } }
+            } else { tio_composer_tx(tab->page, length); tab->tx += length; if (tio_native_console_checked(tab->echo)) { display(tab, bytes, length, FALSE); displayed = TRUE; } }
         }
         tio_native_event_free(event);
     }
@@ -147,6 +155,7 @@ gboolean tio_native_console_tick(gpointer data)
 }
 gboolean tio_native_console_stop_tab(Tab *tab)
 {
+    tio_composer_disconnected(tab->page);
     tab->stopping = TRUE;
     ++tab->connection_generation;
     tio_native_console_cancel_sends(tab);
@@ -222,7 +231,7 @@ void tio_native_console_connect_clicked(GtkButton *button_, gpointer data)
 }
 gboolean tio_native_console_send_bytes(Tab *tab, GBytes *bytes)
 {
-    if (tab->bridge || tio_sequence_runner_active(tab->sequence_runner) || tab->quick_send_timer) {
+    if (tio_composer_active(tab->page) || tab->bridge || tio_sequence_runner_active(tab->sequence_runner) || tab->quick_send_timer) {
         tio_native_console_set_status(tab, _("Stop the current send before starting another")); return FALSE;
     }
     g_autoptr(GError) error = NULL;
@@ -237,17 +246,9 @@ void tio_native_console_send_literal(Tab *tab, const char *value)
 {
     g_autoptr(GBytes) bytes = g_bytes_new(value, strlen(value)); tio_native_console_send_bytes(tab, bytes);
 }
-static gboolean send_text(Tab *tab, const char *value, gboolean hex, guint ending)
-{
-    g_autoptr(GError) error = NULL;
-    g_autoptr(GByteArray) payload = tio_payload_build(value, hex, ending, 0, &error);
-    if (!payload) { tio_native_console_set_status(tab, error->message); return FALSE; }
-    g_autoptr(GBytes) bytes = g_bytes_new(payload->data, payload->len); return tio_native_console_send_bytes(tab, bytes);
-}
 void tio_native_console_send_clicked(GtkWidget *widget, gpointer data)
 {
-    (void)widget; Tab *tab = data;
-    if (send_text(tab, tio_native_console_entry(tab->send), tio_native_console_checked(tab->hex_tx), tio_native_console_choice(tab->ending))) tio_settings_push_history(&tab->app->settings, tio_native_console_entry(tab->send));
+    (void)widget; Tab *tab = data; tio_composer_send(tab->page);
 }
 void tio_native_console_line_clicked(GtkButton *b, gpointer data)
 {
@@ -255,7 +256,15 @@ void tio_native_console_line_clicked(GtkButton *b, gpointer data)
     g_autoptr(GError) error = NULL;
     if (!tio_native_line(tab->serial, action / 2, action % 2, &error)) tio_native_console_set_status(tab, error->message);
 }
-void tio_native_console_clear_clicked(GtkButton *b, gpointer data) { (void)b; Tab *tab = data; tio_highlighter_clear(tab->highlighter); tio_log_model_clear(tab->log_model); tio_terminal_clear(tab->terminal); tab->hex_column = 0; }
+void tio_native_console_clear_clicked(GtkButton *b, gpointer data)
+{
+    (void)b; Tab *tab = data;
+    tio_highlighter_clear(tab->highlighter);
+    tio_log_model_clear(tab->log_model);
+    tio_terminal_clear(tab->terminal);
+    tio_crt_display_clear(tio_crt_display_get(tab->page));
+    tab->hex_column = 0;
+}
 void tio_native_console_port_selected(GObject *object, GParamSpec *pspec, gpointer data)
 {
     (void)pspec; Tab *tab = data;
@@ -372,7 +381,7 @@ static void transfer_update(Tab *tab)
 }
 gboolean tio_native_console_start_transfer(Tab *tab, const char *path, gboolean receive, GError **error)
 {
-    if (!tab->connected || tab->bridge || !tio_native_idle(tab->serial) || tio_transfer_active(tab->transfer) ||
+    if (tio_composer_active(tab->page) || !tab->connected || tab->bridge || !tio_native_idle(tab->serial) || tio_transfer_active(tab->transfer) ||
         tio_sequence_runner_active(tab->sequence_runner) || tab->quick_send_timer) {
         g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_BUSY, "Connect and stop pending sends before transferring files"); return FALSE;
     }
@@ -408,7 +417,7 @@ void tio_native_console_transfer_cancel(GtkButton *b, gpointer data) { (void)b; 
 void tio_native_console_modbus_rtu(GtkButton *b, gpointer data)
 {
     (void)b; Tab *tab = data;
-    if (!tab->connected || tab->bridge || !tio_native_idle(tab->serial) || tab->quick_send_timer || tio_sequence_runner_active(tab->sequence_runner)) {
+    if (tio_composer_active(tab->page) || !tab->connected || tab->bridge || !tio_native_idle(tab->serial) || tab->quick_send_timer || tio_sequence_runner_active(tab->sequence_runner)) {
         tio_native_console_set_status(tab, _("Connect and stop pending sends before using Modbus RTU")); return;
     }
     g_autoptr(GError) error = NULL;

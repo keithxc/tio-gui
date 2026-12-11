@@ -7,6 +7,7 @@
 #include <windows.h>
 #endif
 #include "native_i18n.h"
+#include "win_wave.h"
 
 gchar *windows_console_native_font_path;
 
@@ -75,7 +76,8 @@ void windows_console_snapshot(Tab *tab)
     replace(&c->flow, flow[MIN(choice(tab->flow), 2)]);
     replace(&c->line_ending, endings[MIN(choice(tab->ending), 3)]);
     replace(&c->log_file, entry(tab->log_path));
-    c->local_echo = checked(tab->echo); c->hex_output = gtk_toggle_button_get_active(tab->hex_rx);
+    c->local_echo = checked(tab->echo); c->hex_output = tab->display_mode == 1;
+    c->dtr_default = choice(tab->dtr_default); c->rts_default = choice(tab->rts_default);
     c->reconnect = checked(tab->reconnect); c->logging = checked(tab->logging);
 
 }
@@ -143,11 +145,6 @@ static void preferences_changed(GtkDropDown *dropdown, GParamSpec *pspec, gpoint
         replace(&app->settings.language, native_language_id(selected)); windows_console_native_language(app->settings.language);
         app->translating = TRUE;
         native_translate_widgets(GTK_WIDGET(app->window));
-        for (guint i = 0; i < app->tabs->len; i++) {
-            Tab *tab = g_ptr_array_index(app->tabs, i);
-            native_translate_widgets(GTK_WIDGET(tab->quick_window));
-            gtk_window_set_title(tab->quick_window, _("Customize quick buttons"));
-        }
         GListModel *windows = gtk_window_get_toplevels();
         for (guint i = 0; i < g_list_model_get_n_items(windows); i++) {
             g_autoptr(GtkWindow) window = g_list_model_get_item(windows, i);
@@ -168,6 +165,7 @@ GtkWidget *windows_console_preferences(App *app)
 {
     TioAppearanceUi ui = tio_appearance_ui_new(native_language_names(), native_language_index(app->settings.language),
         !g_strcmp0(app->settings.theme, "dark") ? 2 : !g_strcmp0(app->settings.theme, "light") ? 1 : 0);
+    append(ui.root, win_wave_mouse_preference(app));
     app->theme = ui.theme; app->language = ui.language;
     g_object_set_data(G_OBJECT(app->language), "user-content", GINT_TO_POINTER(1));
     g_signal_connect(app->theme, "notify::selected", G_CALLBACK(preferences_changed), app);

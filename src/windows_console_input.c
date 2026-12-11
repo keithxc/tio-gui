@@ -77,9 +77,17 @@ static void paste_done(GObject *source, GAsyncResult *result, gpointer data)
     g_autoptr(GError) error = NULL;
     g_autofree gchar *value = gdk_clipboard_read_text_finish(GDK_CLIPBOARD(source), result, &error);
     if (tab && !tab->closing && tab->connected && request->generation == tab->connection_generation && value)
-        windows_console_send_text(tab, value, FALSE, 0);
+    {
+        g_autoptr(GBytes) bytes = g_bytes_new(value, strlen(value));
+        windows_console_send_bytes(tab, bytes);
+    }
 }
 
+static void terminal_text(Tab *tab, const char *value)
+{
+    g_autoptr(GBytes) bytes = g_bytes_new(value, strlen(value));
+    windows_console_send_bytes(tab, bytes);
+}
 gboolean windows_console_key_pressed(GtkEventControllerKey *controller, guint key, guint code, GdkModifierType state, gpointer data)
 {
     (void)controller; (void)code; Tab *tab = data;
@@ -118,7 +126,7 @@ gboolean windows_console_key_pressed(GtkEventControllerKey *controller, guint ke
     }
     char byte;
     if (control && key >= GDK_KEY_a && key <= GDK_KEY_z) { byte = (char)(key - GDK_KEY_a + 1); g_autoptr(GBytes) bytes = g_bytes_new(&byte, 1); windows_console_send_bytes(tab, bytes); return TRUE; }
-    if (sequence) { windows_console_send_text(tab, sequence, FALSE, 0); return TRUE; }
+    if (sequence) { terminal_text(tab, sequence); return TRUE; }
     /* Some native IM contexts leave ordinary keys unhandled. The controller
      * emits key-pressed only after IM filtering, so this cannot double-send a
      * committed character. Keep application shortcuts out of the serial stream. */
@@ -126,7 +134,7 @@ gboolean windows_console_key_pressed(GtkEventControllerKey *controller, guint ke
         gunichar character = gdk_keyval_to_unicode(key);
         if (character && g_unichar_isprint(character)) {
             char utf8[7] = {0}; g_unichar_to_utf8(character, utf8);
-            windows_console_send_text(tab, utf8, FALSE, 0); return TRUE;
+            terminal_text(tab, utf8); return TRUE;
         }
     }
     return FALSE;
@@ -139,7 +147,7 @@ void windows_console_input_focus_leave(GtkEventControllerFocus *controller, gpoi
 {
     (void)controller; gtk_im_context_focus_out(GTK_IM_CONTEXT(data));
 }
-void windows_console_committed(GtkIMContext *context, const char *value, gpointer data) { (void)context; windows_console_send_text(data, value, FALSE, 0); }
+void windows_console_committed(GtkIMContext *context, const char *value, gpointer data) { (void)context; terminal_text(data, value); }
 gboolean windows_console_scroll_console(GtkEventControllerScroll *controller, double dx, double dy, gpointer data)
 {
     (void)dx; Tab *tab = data;

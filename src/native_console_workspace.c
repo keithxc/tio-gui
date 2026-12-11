@@ -1,11 +1,18 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "native_console_private.h"
+#include "native_composer.h"
+#include "native_display.h"
+#include "native_instrument.h"
+#include "native_deck.h"
+#include "command_deck.h"
 #include "log_io_ui.h"
 #include "serial_tools.h"
 static void rename_tab(GtkGestureClick *gesture, int presses, double x, double y, gpointer data);
 
 void tio_native_console_tab_free(Tab *tab)
 {
+    tio_command_deck_page_shutdown(tab->page);
+    tio_composer_shutdown(tab->page);
     tab->closing = TRUE; g_object_set_data(G_OBJECT(tab->page), "tab", NULL);
     g_signal_handlers_disconnect_by_data(tab->follow, tab);
     if (tab->timer) g_source_remove(tab->timer);
@@ -17,6 +24,7 @@ void tio_native_console_tab_free(Tab *tab)
     g_clear_handle_id(&tab->capture_timer, g_source_remove);
     g_clear_pointer(&tab->capture, tio_capture_unref);
     g_clear_pointer(&tab->log_model, tio_log_model_free);
+    native_display_cleanup(tab);
     g_clear_pointer(&tab->terminal, tio_terminal_free);
     gtk_window_destroy(tab->quick_window); g_clear_object(&tab->follow); tio_highlighter_free(tab->highlighter); tio_session_config_clear(&tab->config); g_free(tab);
 }
@@ -55,6 +63,8 @@ static gboolean close_after_recording(gpointer data)
 void tio_native_console_remove_tab(Tab *tab)
 {
     if (tab->closing || tab->app->closing) return;
+    tio_command_deck_page_shutdown(tab->page);
+    tio_composer_shutdown(tab->page);
     tab->closing = TRUE;
     tio_native_console_stop_tab(tab);
     gtk_widget_set_sensitive(tab->page, FALSE);
@@ -289,10 +299,10 @@ void tio_native_console_new_tab(App *app, const TioSessionConfig *config)
     TioSendUi send = tio_send_ui_new(tab->workspace.send, TRUE);
     tio_native_console_setup_history(tab, send.history);
     tab->send = send.entry; tab->ending = send.ending; tab->send_button = send.send;
-    g_signal_connect(tab->send, "activate", G_CALLBACK(tio_native_console_send_clicked), tab);
-    g_signal_connect(send.send, "clicked", G_CALLBACK(tio_native_console_send_clicked), tab);
     guint ending = g_str_equal(config->line_ending, "lf") ? 1 : g_str_equal(config->line_ending, "cr") ? 2 : g_str_equal(config->line_ending, "crlf") ? 3 : 0;
     gtk_drop_down_set_selected(tab->ending, ending);
+    tio_native_composer_setup(tab);
+    gtk_widget_set_visible(GTK_WIDGET(tab->hex_tx), FALSE);
     tab->quick = tio_quick_ui_new(tab->workspace.quick, TRUE, TRUE); tab->hex_rx = tab->quick.hex;
     gtk_toggle_button_set_active(tab->hex_rx, config->hex_output);
     g_signal_connect(tab->quick.sequences, "clicked", G_CALLBACK(tio_native_console_on_sequences_clicked), tab);
@@ -366,6 +376,9 @@ void tio_native_console_new_tab(App *app, const TioSessionConfig *config)
     GtkEventController *device_focus = gtk_event_controller_focus_new();
     g_signal_connect(device_focus, "leave", G_CALLBACK(manual_device_done), tab); gtk_widget_add_controller(GTK_WIDGET(tab->device), device_focus);
     g_signal_connect(tab->search_bar, "notify::search-mode-enabled", G_CALLBACK(tio_native_console_search_mode_changed), tab);
+    native_display_attach(tab);
+    native_instrument_setup(tab);
+    native_deck_attach(tab);
     tab->timer = g_timeout_add(30, tio_native_console_tick, tab); tio_native_console_refresh_clicked(NULL, tab);
 }
 void tio_native_console_tabs_reordered(GtkNotebook *notebook, GtkWidget *child, guint page, gpointer data)

@@ -17,7 +17,8 @@ if(WIN32)
     src/windows_console_runtime.c
     src/windows_console_session.c
     src/windows_console_input.c
-    src/windows_console_tabs.c)
+    src/windows_console_tabs.c
+    src/win_wave_send.c src/win_wave_display.c src/win_wave_deck.c)
 else()
   set(NATIVE_MAIN src/serial_main.c)
   set(NATIVE_CONSOLE_SOURCES
@@ -25,7 +26,8 @@ else()
     src/native_console_settings.c src/native_console_session.c
     src/native_console_input.c src/native_console_workspace.c
     src/native_console_quick.c src/native_console_controls.c
-    src/native_console_dialogs.c src/native_console_sequence.c)
+    src/native_console_dialogs.c src/native_console_sequence.c
+    src/native_composer.c src/native_display.c src/native_instrument.c src/native_deck.c)
   find_package(Intl REQUIRED)
   link_libraries(Intl::Intl)
   pkg_check_modules(GIO_UNIX REQUIRED IMPORTED_TARGET gio-unix-2.0)
@@ -37,7 +39,7 @@ else()
   if(APPLE)
     set(NATIVE_PLUGIN src/plugin_macos.c)
   endif()
-  set(NATIVE_TOOLS src/native_terminal.c src/modbus.c src/modbus_ui.c src/native_i18n.c src/serial_format.c src/native_bridge.c src/transfer.c src/sequence.c src/sequence_runner.c src/periodic.c src/serial_composer.c src/quick_presets.c src/capture.c src/capture_retention.c src/log_model.c src/analyzer.c src/plugin_ui.c ${NATIVE_PLUGIN})
+  set(NATIVE_TOOLS src/native_terminal.c src/modbus.c src/modbus_ui.c src/native_i18n.c src/serial_format.c src/native_bridge.c src/transfer.c src/quick_presets.c src/capture.c src/capture_retention.c src/log_model.c src/analyzer.c src/plugin_ui.c ${NATIVE_PLUGIN})
   if(APPLE)
     list(APPEND NATIVE_TOOLS src/macos_window.c)
   endif()
@@ -45,10 +47,10 @@ else()
 endif()
 if(WIN32)
   add_executable(tio-gui WIN32 ${NATIVE_MAIN} src/console_search.c src/log_io.c src/native_i18n.c
-    src/native_serial.c src/native_serial_lines.c src/highlighter.c src/payload.c ${TIO_SETTINGS_SOURCES})
+    ${TIO_SERIAL_WORKSPACE_SOURCES} src/native_serial.c src/native_serial_lines.c src/highlighter.c ${TIO_SETTINGS_SOURCES})
 else()
   add_library(native-console STATIC ${NATIVE_TOOLS} ${NATIVE_CONSOLE_SOURCES} src/console_search.c src/log_io.c
-    src/native_serial.c src/native_serial_lines.c src/highlighter.c src/payload.c ${TIO_SETTINGS_SOURCES})
+    ${TIO_SERIAL_WORKSPACE_SOURCES} src/native_serial.c src/native_serial_lines.c src/highlighter.c ${TIO_SETTINGS_SOURCES})
   target_include_directories(native-console PUBLIC src)
   target_link_libraries(native-console PUBLIC PkgConfig::GTK4 PkgConfig::PCRE2
     Intl::Intl PkgConfig::VTERM PkgConfig::JSON_GLIB PRIVATE m)
@@ -159,7 +161,7 @@ if(BUILD_TESTING AND NOT WIN32)
     else()
       set(component_source src/${component}.c)
     endif()
-    add_executable(native-${test_name}-test tests/${component}_test.c ${component_source} src/payload.c ${TIO_SETTINGS_SOURCES})
+    add_executable(native-${test_name}-test tests/${component}_test.c ${component_source} ${TIO_SETTINGS_SOURCES})
     target_include_directories(native-${test_name}-test PRIVATE src)
     target_link_libraries(native-${test_name}-test PRIVATE PkgConfig::GTK4 PkgConfig::PCRE2)
     if(component STREQUAL "sequence")

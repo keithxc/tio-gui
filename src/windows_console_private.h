@@ -19,46 +19,53 @@ const char *windows_console_native_translate(const char *id) G_GNUC_FORMAT(1);
 #include "highlighter.h"
 #include "payload.h"
 #include "workspace_ui.h"
+#include "sequence.h"
 
 typedef struct _App App;
 typedef struct {
     App *app;
     TioWorkspaceUi workspace;
     TioConnectionUi connection;
-    TioQuickUi quick;
     GtkSearchBar *search_bar;
-    GtkWindow *quick_window;
     GtkButton *send_button;
     GtkWidget *bottom_button;
     GtkWidget *page, *controls, *advanced, *search_row, *status_led;
     GtkLabel *title, *status, *counts;
     GtkEntry *device, *baud, *send, *log_path, *profile;
     GtkDropDown *ports, *bits, *stops, *parity, *flow, *ending;
-    GtkCheckButton *reconnect, *echo, *hex_tx, *logging, *follow;
+    GtkCheckButton *reconnect, *echo, *logging, *follow;
     GtkButton *connect;
+    GtkDropDown *dtr_default, *rts_default;
     GtkTextView *view;
+    GtkStack *display_stack;
+    GtkWidget *live_console;
+    GtkWidget *line_controls;
     GtkSearchEntry *search;
-    GtkToggleButton *search_case, *search_regex, *hex_rx;
+    GtkToggleButton *search_case, *search_regex;
     GtkLabel *search_feedback;
     guint search_refresh;
     gboolean searching;
     gchar *search_query_key;
     GtkScrolledWindow *scroll;
-    GtkEntry *quick_text[4], *quick_label[4];
-    GtkDropDown *quick_mode[4];
-    GtkDropDown *quick_ending[4];
     TioHighlighter *highlighter;
     TioNativeSerial *serial;
     TioSessionConfig config;
-    guint timer, hex_column;
+    guint timer;
     guint64 rx, tx, shown_rx, shown_tx;
     gboolean connected, closing, stopping, refreshing, shown_counts;
     TioLogWriter *log;
-    guint64 connection_generation;
+    guint64 connection_generation, log_generation;
     gboolean ever_connected, log_error, log_closing, log_started;
     guint64 log_dropped;
     gboolean log_io_error;
+    TioSequenceRunner *sequence_runner;
+    gboolean sequence_paused;
+    guint quick_send_timer;
+    GtkWidget *sequence_window;
+    GCancellable *dialogs;
+    guint display_mode;
 } Tab;
+typedef Tab TioTab;
 struct _App {
     GtkApplication *application;
     GtkWindow *window;

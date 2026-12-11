@@ -1,11 +1,13 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "native_console_private.h"
+#include "serial_composer.h"
 #include "serial_tools.h"
 #include "quick_preset_io.h"
 #include "dialog_layout.h"
 
 void tio_native_console_cancel_sends(Tab *tab)
 {
+    tio_composer_disconnected(tab->page);
     if (tab->closing && tab->quick_window)
         tio_quick_request_cancel(G_OBJECT(tab->quick_window));
     g_clear_handle_id(&tab->quick_send_timer, g_source_remove);
@@ -16,14 +18,14 @@ static gboolean quick_due(gpointer data)
 {
     Tab *tab = data; tab->quick_send_timer = 0;
     g_autoptr(GError) error = NULL;
-    if (!tio_native_send(tab->serial, tab->quick_pending, &error)) tio_native_console_set_status(tab, error->message);
+    if (!tio_native_send_exclusive(tab->serial, tab->quick_pending, &error)) tio_native_console_set_status(tab, error->message);
     g_clear_pointer(&tab->quick_pending, g_bytes_unref);
     return G_SOURCE_REMOVE;
 }
 void tio_native_console_quick_clicked(GtkButton *b, gpointer data)
 {
     Tab *tab = data; guint i = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(b), "index"));
-    if (!tab->connected || tab->bridge || tab->quick_send_timer || tio_sequence_runner_active(tab->sequence_runner)) {
+    if (tio_composer_active(tab->page) || !tab->connected || tab->bridge || !tio_native_send_ready(tab->serial) || tab->quick_send_timer || tio_sequence_runner_active(tab->sequence_runner)) {
         tio_native_console_set_status(tab, _("Stop the current send before starting another")); return;
     }
     g_autoptr(GError) error = NULL;
@@ -35,7 +37,7 @@ void tio_native_console_quick_clicked(GtkButton *b, gpointer data)
     else quick_due(tab);
 }
 void tio_native_console_quick_cancel(GtkButton *b, gpointer data) { (void)b; Tab *tab = data; gtk_widget_set_visible(GTK_WIDGET(tab->quick_window), FALSE); }
-static void history_use(GtkButton *b, gpointer data) { Tab *tab = data; tio_native_console_text(tab->send, gtk_button_get_label(b)); }
+static void history_use(GtkButton *b, gpointer data) { Tab *tab = data; tio_composer_history_load(tab->page, g_object_get_data(G_OBJECT(b), "history-text")); }
 static void history_visible(GObject *object, GParamSpec *spec, gpointer data)
 {
     (void)spec; Tab *tab = data; if (!gtk_widget_get_visible(GTK_WIDGET(object))) return;
@@ -43,6 +45,8 @@ static void history_visible(GObject *object, GParamSpec *spec, gpointer data)
     GPtrArray *history = tab->app->settings.history;
     for (guint i = history->len; i > 0; i--) {
         GtkWidget *button = tio_native_console_button(box, g_ptr_array_index(history, i - 1), G_CALLBACK(history_use), tab);
+        g_object_set_data_full(G_OBJECT(button), "history-text", g_strdup(g_ptr_array_index(history, i - 1)), g_free);
+        g_object_set_data(G_OBJECT(button), "user-content", GINT_TO_POINTER(TRUE));
         GtkLabel *label = GTK_LABEL(gtk_button_get_child(GTK_BUTTON(button)));
         tio_dialog_wrap(label);
         gtk_label_set_max_width_chars(label, 40);
