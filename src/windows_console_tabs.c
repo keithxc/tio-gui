@@ -30,6 +30,7 @@ static GtkDropDown *dropdown(GtkWidget *box, const char *label, const char *cons
 {
     if (label) append(box, tio_ui_label(label));
     GtkDropDown *d = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(items));
+    tio_adaptive_dropdown_configure(d, FALSE);
     gtk_drop_down_set_selected(d, selected); append(box, GTK_WIDGET(d)); return d;
 }
 /* Widgets may remain alive through outstanding dialog/page references. */
@@ -157,6 +158,8 @@ void windows_console_new_tab(App *app, const TioSessionConfig *config)
     tab->workspace = tio_workspace_ui_new(); GtkWidget *root = tab->workspace.root; tab->page = root;
     g_object_set_data(G_OBJECT(root), "tab", tab);
     tab->connection = tio_connection_ui_new(tab->workspace.toolbar);
+    tio_adaptive_dropdown_configure(tab->connection.device, TRUE);
+    tio_adaptive_dropdown_configure(tab->connection.baud, FALSE);
     tab->ports = tab->connection.device; g_object_set_data(G_OBJECT(tab->ports), "user-content", GINT_TO_POINTER(1)); tab->baud = tab->connection.custom_baud;
     tab->controls = GTK_WIDGET(tab->ports); tab->connect = tab->connection.connect;
     text(tab->baud, config->baud);
@@ -214,7 +217,7 @@ void windows_console_new_tab(App *app, const TioSessionConfig *config)
     gtk_label_set_ellipsize(tab->counts, PANGO_ELLIPSIZE_NONE); gtk_widget_set_hexpand(GTK_WIDGET(tab->counts), FALSE);
     GtkWidget *labels[] = {GTK_WIDGET(tab->status), GTK_WIDGET(tab->counts)};
     for (guint i = 0; i < 2; i++) { gtk_widget_add_css_class(labels[i], "dim-label"); gtk_widget_add_css_class(labels[i], "session-status"); append(options, labels[i]); }
-    button(options, _("Clear"), G_CALLBACK(windows_console_clear_clicked), tab);
+    g_signal_connect(tab->workspace.clear, "clicked", G_CALLBACK(windows_console_clear_clicked), tab);
     TioSearchUi search = tio_search_ui_new(); tab->search_bar = search.bar;
     tab->search_row = tab->workspace.search; append(tab->search_row, GTK_WIDGET(search.bar));
     g_object_bind_property(search.bar, "search-mode-enabled", tab->search_row, "visible", G_BINDING_SYNC_CREATE);
@@ -235,6 +238,7 @@ void windows_console_new_tab(App *app, const TioSessionConfig *config)
     g_signal_connect(gtk_text_view_get_buffer(tab->view), "changed", G_CALLBACK(windows_console_serial_search_buffer_changed), tab);
     tab->scroll = GTK_SCROLLED_WINDOW(gtk_scrolled_window_new()); gtk_widget_set_vexpand(GTK_WIDGET(tab->scroll), TRUE);
     gtk_scrolled_window_set_child(tab->scroll, GTK_WIDGET(tab->view));
+    gtk_widget_add_css_class(GTK_WIDGET(tab->scroll), "tio-terminal-viewport");
     GtkWidget *overlay = gtk_overlay_new(); gtk_overlay_set_child(GTK_OVERLAY(overlay), GTK_WIDGET(tab->scroll));
     tab->bottom_button = gtk_button_new_with_label(_("Back to bottom ↓"));
     gtk_widget_add_css_class(tab->bottom_button, "scroll-bottom");
@@ -264,6 +268,7 @@ void windows_console_new_tab(App *app, const TioSessionConfig *config)
     g_signal_connect(scroll, "scroll", G_CALLBACK(windows_console_scroll_console), tab); gtk_widget_add_controller(GTK_WIDGET(tab->scroll), scroll);
     TioSendUi send = tio_send_ui_new(tab->workspace.send, TRUE);
     tab->send = send.entry; tab->ending = send.ending; tab->send_button = send.send;
+    tio_adaptive_dropdown_configure(tab->ending, FALSE);
 
     guint ending = g_str_equal(config->line_ending, "lf") ? 1 : g_str_equal(config->line_ending, "cr") ? 2 : g_str_equal(config->line_ending, "crlf") ? 3 : 0;
     gtk_drop_down_set_selected(tab->ending, ending);

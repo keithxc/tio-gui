@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "crt_display.h"
+#include "ui_adaptive_bar.h"
+#include "ui_adaptive_controls.h"
 #include "workspace_ui.h"
 #include <string.h>
 #define DISPLAY_LIMIT (256 * 1024)
@@ -11,7 +13,7 @@ struct _TioCrtDisplay {
     GtkWidget *dual_scroll, *snapshot_scroll, *controls;
     GtkDropDown *mode;
     GtkButton *pause;
-    GtkLabel *status;
+    GtkLabel *status, *telemetry;
     GtkTextTag *rx, *tx;
     GtkEventController *pointer, *scroll, *key;
     TioDisplayTranslate tr;
@@ -22,10 +24,11 @@ struct _TioCrtDisplay {
     guint follow_tick, settled;
     gboolean dirty, rebuild, timestamps, pointer_down;
     gboolean follow_pending, follow_enabled, adjusting, geometry_changed;
+    gboolean toolbar_set;
     double follow_upper, follow_page, geometry_value;
     guint64 rendered_first, rendered_last, frozen_text_lines;
     gint64 status_us;
-    gchar *status_prefix;
+    gchar *status_prefix, *framing;
 };
 static void snapshot_bounds(GtkTextView *view, GtkTextIter *start, GtkTextIter *end, gint *top_line);
 static void update_status(TioCrtDisplay *d);
@@ -292,14 +295,27 @@ static GtkWidget *view_new(GtkTextView **view)
     *view = GTK_TEXT_VIEW(gtk_text_view_new()); tio_ui_console_text(*view);
     gtk_text_view_set_wrap_mode(*view, GTK_WRAP_NONE);
     GtkWidget *scroll = gtk_scrolled_window_new();
+    gtk_widget_add_css_class(scroll, "tio-terminal-viewport");
     gtk_widget_set_hexpand(scroll, TRUE); gtk_widget_set_vexpand(scroll, TRUE);
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll), GTK_WIDGET(*view)); return scroll;
+}
+static void disconnect_controls(TioCrtDisplay *d)
+{
+    g_signal_handlers_disconnect_by_data(d->mode, d);
+    g_signal_handlers_disconnect_by_data(d->pause, d);
+    if (d->toolbar_set) {
+        /* The bar can outlive this display and owns its items. Keep only the
+         * controls alive, never the bar/page, and make retained items inert. */
+        gtk_widget_set_sensitive(GTK_WIDGET(d->pause), FALSE);
+        gtk_widget_set_visible(GTK_WIDGET(d->pause), FALSE);
+        gtk_widget_set_sensitive(GTK_WIDGET(d->telemetry), FALSE);
+        gtk_widget_set_visible(GTK_WIDGET(d->telemetry), FALSE);
+    }
 }
 static void display_free(gpointer data)
 {
     TioCrtDisplay *d = data;
-    g_signal_handlers_disconnect_by_data(d->mode, d);
-    g_signal_handlers_disconnect_by_data(d->pause, d);
+    disconnect_controls(d);
     g_clear_handle_id(&d->redraw, g_source_remove);
     cancel_follow(d);
     g_signal_handlers_disconnect_by_data(d->dual, d);
@@ -311,7 +327,8 @@ static void display_free(gpointer data)
     g_signal_handlers_disconnect_by_data(d->key, d);
     tio_serial_frames_clear(&d->frames);
     g_object_unref(d->dual_scroll);
-    g_object_unref(d->mode); g_object_unref(d->pause); g_free(d->status_prefix); g_free(d);
+    g_object_unref(d->mode); g_object_unref(d->pause); g_clear_object(&d->telemetry);
+    g_free(d->status_prefix); g_free(d->framing); g_free(d);
 }
 TioCrtDisplay *tio_crt_display_attach(GtkWidget *page, GtkStack *stack, GtkBox *controls,
     TioDisplayTranslate tr, TioDisplaySnapshot snapshot, TioDisplayLive live, gpointer backend)
@@ -361,9 +378,11 @@ TioCrtDisplay *tio_crt_display_attach(GtkWidget *page, GtkStack *stack, GtkBox *
     d->controls = tio_ui_wrap_row(6); gtk_box_append(controls, d->controls);
     const char *modes[] = {tr("Text"), tr("HEX"), tr("HEX + ASCII"), NULL};
     d->mode = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(modes));
+    tio_adaptive_dropdown_configure(d->mode, FALSE);
     g_object_ref_sink(d->mode); gtk_box_append(GTK_BOX(d->controls), GTK_WIDGET(d->mode));
     gtk_widget_set_tooltip_text(GTK_WIDGET(d->mode), tr("Display mode"));
     d->pause = GTK_BUTTON(gtk_button_new_with_label(tr("Pause")));
+    gtk_widget_set_tooltip_text(GTK_WIDGET(d->pause), tr("Pause display"));
     g_object_ref_sink(d->pause); gtk_box_append(GTK_BOX(d->controls), GTK_WIDGET(d->pause));
     d->status = GTK_LABEL(gtk_label_new("")); gtk_label_set_xalign(d->status, 0);
     PangoAttrList *attrs = pango_attr_list_new();
@@ -376,6 +395,27 @@ TioCrtDisplay *tio_crt_display_attach(GtkWidget *page, GtkStack *stack, GtkBox *
     g_signal_connect(d->pause, "clicked", G_CALLBACK(pause_clicked), d);
     g_object_set_data_full(G_OBJECT(page), "tio-crt-display", d, display_free); return d;
 }
+void tio_crt_display_set_toolbar(TioCrtDisplay *d, GtkWidget *toolbar, GtkWidget *clear, GtkWidget *lines)
+{
+    if (!d || !toolbar || d->toolbar_set) return;
+    d->telemetry = GTK_LABEL(gtk_label_new(""));
+    g_object_ref_sink(d->telemetry);
+    gtk_label_set_single_line_mode(d->telemetry, TRUE);
+    gtk_label_set_xalign(d->telemetry, 0);
+    /* Fixed count fields need equal glyph advances, including spaces/units. */
+    PangoAttrList *attrs = pango_attr_list_new();
+    pango_attr_list_insert(attrs, pango_attr_family_new("monospace"));
+    pango_attr_list_insert(attrs, pango_attr_font_features_new("tnum=1"));
+    gtk_label_set_attributes(d->telemetry, attrs); pango_attr_list_unref(attrs);
+    gtk_widget_add_css_class(GTK_WIDGET(d->telemetry), "tio-telemetry");
+    gtk_box_remove(GTK_BOX(d->controls), GTK_WIDGET(d->pause));
+    tio_adaptive_bar_append(toolbar, GTK_WIDGET(d->pause), 70);
+    tio_adaptive_bar_append(toolbar, clear, 60);
+    tio_adaptive_bar_append(toolbar, GTK_WIDGET(d->telemetry), 40);
+    tio_adaptive_bar_append(toolbar, lines, 10);
+    d->toolbar_set = TRUE;
+    update_status(d);
+}
 void tio_crt_display_set_mode(TioCrtDisplay *d, guint mode)
 {
     if (d && !d->frames.paused && mode <= TIO_DISPLAY_DUAL) gtk_drop_down_set_selected(d->mode, mode);
@@ -387,6 +427,7 @@ TioCrtDisplay *tio_crt_display_get(GtkWidget *page)
 void tio_crt_display_detach(GtkWidget *page)
 {
     TioCrtDisplay *d = tio_crt_display_get(page); if (!d) return;
+    disconnect_controls(d);
     cancel_follow(d);
     g_signal_handlers_disconnect_by_data(gtk_text_view_get_buffer(d->dual), d);
     g_signal_handlers_disconnect_by_data(gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(d->dual_scroll)), d);
@@ -409,10 +450,32 @@ static void rate_text(double rate, gchar *out, gsize size)
     if (rate >= 1000) g_snprintf(out, size, "%.1f KB/s", rate / 1000);
     else g_snprintf(out, size, "%.0f B/s", rate);
 }
+static void count_text(guint64 count, gchar *out, gsize size)
+{
+    /* Exactly four ASCII cells through UINT64_MAX; precision lives in tooltip. */
+    if (count < 1000) { g_snprintf(out, size, "%4" G_GUINT64_FORMAT, count); return; }
+    const char units[] = "KMGTPE";
+    guint64 divisor = 1000;
+    guint unit = 0;
+    while (unit < G_N_ELEMENTS(units) - 2 &&
+        (count / divisor > 999 || (count / divisor == 999 && count % divisor >= divisor / 2))) {
+        divisor *= 1000; ++unit;
+    }
+    /* Divide before rounding so neither scaling nor rounding can overflow. */
+    guint64 whole = count / divisor, remainder = count % divisor, step = divisor / 10;
+    guint64 tenths = whole * 10 + remainder / step + (remainder % step >= step / 2);
+    if (tenths < 100)
+        g_snprintf(out, size, "%u.%u%c", (guint)(tenths / 10), (guint)(tenths % 10), units[unit]);
+    else
+        g_snprintf(out, size, "%3" G_GUINT64_FORMAT "%c", whole + (remainder >= divisor / 2), units[unit]);
+}
 static void translations(TioCrtDisplay *d)
 {
     const char *label = d->tr(d->frames.paused ? "Resume" : "Pause");
     if (g_strcmp0(gtk_button_get_label(d->pause), label)) gtk_button_set_label(d->pause, label);
+    const char *tip = d->tr(d->frames.paused ? "Resume display" : "Pause display");
+    if (g_strcmp0(gtk_widget_get_tooltip_text(GTK_WIDGET(d->pause)), tip))
+        gtk_widget_set_tooltip_text(GTK_WIDGET(d->pause), tip);
     const char *ids[] = {"Text", "HEX", "HEX + ASCII"};
     GtkStringList *model = GTK_STRING_LIST(gtk_drop_down_get_model(d->mode));
     for (guint i = 0; i < G_N_ELEMENTS(ids); ++i) {
@@ -442,6 +505,9 @@ void tio_crt_display_tick(TioCrtDisplay *d, const TioSessionConfig *config, gint
     char p = !strcmp(parity, "odd") ? 'O' : !strcmp(parity, "even") ? 'E' :
         !strcmp(parity, "mark") ? 'M' : !strcmp(parity, "space") ? 'S' : 'N';
     gchar rx[32], tx[32]; rate_text(d->frames.rate[0], rx, sizeof rx); rate_text(d->frames.rate[1], tx, sizeof tx);
+    g_free(d->framing);
+    d->framing = g_strdup_printf("%s%c%s", config->data_bits ? config->data_bits : "8", p,
+        config->stop_bits ? config->stop_bits : "1");
     g_free(d->status_prefix);
     d->status_prefix = g_strdup_printf("%s %s%c%s · RX %s / %" G_GUINT64_FORMAT " B · TX %s / %" G_GUINT64_FORMAT " B",
         config->baud ? config->baud : "115200", config->data_bits ? config->data_bits : "8", p,
@@ -459,6 +525,14 @@ static void update_status(TioCrtDisplay *d)
         ? g_strdup_printf("%s · +%" G_GUINT64_FORMAT "%s %s", stats, MIN(pending, (guint64)9999),
             pending > 9999 ? "+" : "", d->tr("new lines")) : g_strdup(stats);
     if (g_strcmp0(gtk_label_get_text(d->status), status)) gtk_label_set_text(d->status, status);
+    if (d->telemetry) {
+        gchar rx[32], tx[32];
+        count_text(d->frames.total[0], rx, sizeof rx); count_text(d->frames.total[1], tx, sizeof tx);
+        g_autofree gchar *compact = g_strdup_printf("%s · RX %s · TX %s", d->framing, rx, tx);
+        if (g_strcmp0(gtk_label_get_text(d->telemetry), compact)) gtk_label_set_text(d->telemetry, compact);
+        if (g_strcmp0(gtk_widget_get_tooltip_text(GTK_WIDGET(d->telemetry)), status))
+            gtk_widget_set_tooltip_text(GTK_WIDGET(d->telemetry), status);
+    }
 }
 static void snapshot_bounds(GtkTextView *view, GtkTextIter *start, GtkTextIter *end, gint *top_line)
 {

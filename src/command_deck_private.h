@@ -10,7 +10,7 @@ typedef struct {
     TioCommandDeckCallbacks cb;
     gpointer data;
     guint selected, edit_index, edit_group;
-    gboolean refreshing, editing, right, collapsed;
+    gboolean refreshing, editing, right, keys_right, collapsed;
 } TioDeck;
 const char *tio_deck_tr(TioDeck *d, const char *id);
 void tio_deck_status(TioDeck *d, const char *text);

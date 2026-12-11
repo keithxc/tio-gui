@@ -103,8 +103,9 @@ static void line_command(GtkWidget *host, guint line, gboolean high)
 }
 static void display_create(Tab *tab)
 {
-    tio_crt_display_attach(tab->page, tab->display_stack, GTK_BOX(tab->workspace.options),
+    TioCrtDisplay *display = tio_crt_display_attach(tab->page, tab->display_stack, GTK_BOX(tab->workspace.options),
         windows_console_native_translate, snapshot, live, tab);
+    tio_crt_display_set_toolbar(display, tab->workspace.toolbar, tab->workspace.clear, tab->workspace.lines);
     TioCrtMouseAdapter adapter = {.translate=windows_console_native_translate,
         .generation=generation, .connected=connected, .enabled=enabled,
         .selection=selection, .text=selected_text, .paste=paste, .select_all=select_all,

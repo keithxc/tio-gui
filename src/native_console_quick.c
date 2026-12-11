@@ -249,5 +249,6 @@ void tio_native_console_quick_edit(GtkButton *button_, gpointer data)
         gtk_drop_down_set_selected(tab->quick_crc[i], tab->config.quick_crcs[i]);
         gtk_spin_button_set_value(tab->quick_delay[i], tab->config.quick_delays[i]);
     }
+    if (!gtk_widget_get_realized(GTK_WIDGET(tab->quick_window))) tio_adaptive_window_clamp_min(tab->quick_window);
     gtk_window_present(tab->quick_window);
 }

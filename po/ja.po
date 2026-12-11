@@ -2290,3 +2290,24 @@ msgstr "パルスの読み戻しに失敗しました。元の状態に戻しま
 #: src/desktop_instrument_lines.c
 msgid "Serial pulse reset handle unavailable"
 msgstr "パルス復帰用のハンドルを取得できません"
+
+#: src/workspace_ui.h
+msgid "Lines / Options"
+msgstr "信号線 / 設定"
+
+#: src/workspace_ui.h
+msgid "Commands"
+msgstr "コマンド"
+
+#: src/workspace_ui.h
+msgid "Timed"
+msgstr "定期送信"
+
+msgid "Serial lines and connection options"
+msgstr "シリアル制御線と接続オプション"
+
+msgid "Timed auto-send"
+msgstr "定期自動送信"
+
+msgid "HEX payload and checksum"
+msgstr "16進データとチェックサム"

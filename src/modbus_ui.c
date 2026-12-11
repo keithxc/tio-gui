@@ -2,6 +2,8 @@
 #include "modbus_ui.h"
 #include "modbus.h"
 #include "dialog_layout.h"
+#include "ui_adaptive_controls.h"
+#include "ui_vertical_layout.h"
 #include "payload.h"
 #ifdef TIO_NATIVE_I18N
 #include "native_i18n.h"
@@ -79,7 +81,7 @@ static void run(GtkButton *button, gpointer data)
 }
 static GtkSpinButton *spin(GtkWidget *row, const char *label, guint maximum, guint initial)
 {
-    GtkWidget *field = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
+    GtkWidget *field = tio_ui_vertical(4);
     GtkWidget *caption = gtk_label_new(label);
     tio_dialog_wrap(GTK_LABEL(caption));
     gtk_box_append(GTK_BOX(field), caption);
@@ -87,7 +89,7 @@ static GtkSpinButton *spin(GtkWidget *row, const char *label, guint maximum, gui
     gtk_editable_set_width_chars(GTK_EDITABLE(widget), 5);
     gtk_spin_button_set_value(widget, initial);
     gtk_box_append(GTK_BOX(field), GTK_WIDGET(widget));
-    tio_dialog_bank_append(row, field);
+    tio_adaptive_wrap_box_append(row, field);
     return widget;
 }
 GtkWidget *tio_modbus_window(GtkWindow *parent, const char *socket_path)
@@ -98,35 +100,35 @@ GtkWidget *tio_modbus_window(GtkWindow *parent, const char *socket_path)
     gtk_window_set_transient_for(GTK_WINDOW(view->window), parent); gtk_window_set_destroy_with_parent(GTK_WINDOW(view->window), TRUE);
     gtk_window_set_modal(GTK_WINDOW(view->window), TRUE); gtk_window_set_default_size(GTK_WINDOW(view->window), 720, 500);
     g_object_set_data_full(G_OBJECT(view->window), "modbus-view", view, free_view);
-    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8); gtk_window_set_child(GTK_WINDOW(view->window), box);
+    GtkWidget *box = tio_ui_vertical(8); gtk_window_set_child(GTK_WINDOW(view->window), box);
     gtk_widget_set_margin_start(box, 12); gtk_widget_set_margin_end(box, 12); gtk_widget_set_margin_top(box, 12); gtk_widget_set_margin_bottom(box, 12);
     GtkWidget *hint = gtk_label_new(_("Addresses are zero-based protocol addresses. Functions 1–4 read; 5–6 write one coil/register. Coil write values are 0 or 1. No automatic retries."));
     gtk_widget_add_css_class(hint, "tio-caption");
     gtk_label_set_wrap(GTK_LABEL(hint), TRUE); gtk_label_set_xalign(GTK_LABEL(hint), 0); gtk_box_append(GTK_BOX(box), hint);
-    GtkWidget *card = gtk_box_new(GTK_ORIENTATION_VERTICAL, 9);
+    GtkWidget *card = tio_ui_vertical(9);
     gtk_widget_add_css_class(card, "tio-card");
     gtk_box_append(GTK_BOX(box), card);
-    GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    GtkWidget *row = tio_adaptive_wrap_box_new(8);
     const char *functions[] = {_("01 Read coils"), _("02 Read discrete inputs"), _("03 Read holding registers"), _("04 Read input registers"), _("05 Write single coil"), _("06 Write single register"), NULL};
     view->function = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(functions)); gtk_drop_down_set_selected(view->function, 2);
+    tio_adaptive_dropdown_configure(view->function, FALSE);
     gtk_widget_set_valign(GTK_WIDGET(view->function), GTK_ALIGN_END);
-    gtk_widget_set_hexpand(GTK_WIDGET(view->function), TRUE); gtk_box_append(GTK_BOX(row), GTK_WIDGET(view->function));
-    GtkWidget *unit = tio_dialog_bank();
-    view->unit = spin(unit, _("Unit"), 247, 1);
-    gtk_box_append(GTK_BOX(row), unit);
+    gtk_widget_set_hexpand(GTK_WIDGET(view->function), TRUE); tio_adaptive_wrap_box_append(row, GTK_WIDGET(view->function));
+    view->unit = spin(row, _("Unit"), 247, 1);
     gtk_box_append(GTK_BOX(card), row);
-    row = tio_dialog_bank();
+    row = tio_adaptive_wrap_box_new(6);
     view->address = spin(row, _("Address"), 65535, 0); view->quantity = spin(row, _("Read count"), 2000, 2); view->value = spin(row, _("Write value"), 65535, 0);
     gtk_box_append(GTK_BOX(card), row);
     view->preview = GTK_LABEL(gtk_label_new("")); gtk_label_set_selectable(view->preview, TRUE); tio_dialog_wrap(view->preview);
     gtk_label_set_xalign(view->preview, 0); gtk_widget_add_css_class(GTK_WIDGET(view->preview), "monospace"); gtk_box_append(GTK_BOX(card), GTK_WIDGET(view->preview));
-    view->echo_options = gtk_box_new(GTK_ORIENTATION_VERTICAL, 5);
-    row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    gtk_box_append(GTK_BOX(row), gtk_label_new(_("Local echo")));
+    view->echo_options = tio_ui_vertical(5);
+    row = tio_adaptive_wrap_box_new(8);
+    tio_adaptive_wrap_box_append(row, gtk_label_new(_("Local echo")));
     const char *echo_labels[] = {_("Unknown"), _("No local echo"), _("Request is echoed"), NULL};
     view->echo_policy = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(echo_labels));
+    tio_adaptive_dropdown_configure(view->echo_policy, FALSE);
     gtk_widget_set_hexpand(GTK_WIDGET(view->echo_policy), TRUE);
-    gtk_box_append(GTK_BOX(row), GTK_WIDGET(view->echo_policy));
+    tio_adaptive_wrap_box_append(row, GTK_WIDGET(view->echo_policy));
     gtk_box_append(GTK_BOX(view->echo_options), row);
     view->echo_hint = GTK_LABEL(gtk_label_new("")); tio_dialog_wrap(view->echo_hint);
     gtk_label_set_xalign(view->echo_hint, 0); gtk_widget_add_css_class(GTK_WIDGET(view->echo_hint), "tio-caption");
@@ -144,5 +146,7 @@ GtkWidget *tio_modbus_window(GtkWindow *parent, const char *socket_path)
     for (guint i = 0; i < G_N_ELEMENTS(spins); ++i) g_signal_connect(spins[i], "value-changed", G_CALLBACK(changed), view);
     g_signal_connect(view->function, "notify::selected", G_CALLBACK(selected), view);
     g_signal_connect(view->echo_policy, "notify::selected", G_CALLBACK(selected), view);
-    preview(view); gtk_window_present(GTK_WINDOW(view->window)); return view->window;
+    preview(view);
+    tio_adaptive_window_clamp_min(GTK_WINDOW(view->window));
+    gtk_window_present(GTK_WINDOW(view->window)); return view->window;
 }

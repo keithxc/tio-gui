@@ -11,12 +11,15 @@
 #include "retro_theme.h"
 #include "window_chrome.h"
 #include "ui_wrap_layout.h"
+#include "ui_adaptive_bar.h"
+#include "ui_adaptive_controls.h"
 #include "tab_caption.h"
 
 /* The application workspace is shared by tio/VTE and native serial backends.
  * Capabilities remove actions; backends never choose a different row/order/style. */
 typedef struct {
     GtkWidget *root, *toolbar, *options, *advanced, *search, *console, *side, *send, *quick;
+    GtkWidget *clear, *lines;
 } TioWorkspaceUi;
 typedef struct {
     GtkLabel *device_label, *baud_label;
@@ -76,9 +79,10 @@ static inline void tio_ui_connection_label(GtkButton *button, gboolean active)
 static inline TioWorkspaceUi tio_workspace_ui_new(void)
 {
     TioWorkspaceUi ui = {0};
-    ui.root = gtk_box_new(GTK_ORIENTATION_VERTICAL, 5); tio_ui_margins(ui.root, 10);
-    ui.toolbar = tio_ui_wrap_row(6); gtk_widget_add_css_class(ui.toolbar, "tio-panel-strip");
-    ui.options = tio_ui_wrap_row(10);
+    ui.root = gtk_box_new(GTK_ORIENTATION_VERTICAL, 1);
+    gtk_widget_set_margin_start(ui.root, 2); gtk_widget_set_margin_end(ui.root, 2);
+    ui.toolbar = tio_adaptive_bar_new(0); gtk_widget_add_css_class(ui.toolbar, "tio-panel-strip");
+    ui.options = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
     ui.advanced = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     ui.search = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     ui.console = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
@@ -88,9 +92,37 @@ static inline TioWorkspaceUi tio_workspace_ui_new(void)
     gtk_widget_set_hexpand(ui.console, TRUE);
     gtk_box_append(GTK_BOX(instruments), ui.console);
     gtk_box_append(GTK_BOX(instruments), ui.side);
-    ui.send = tio_ui_wrap_row(2); ui.quick = tio_ui_wrap_row(5);
+    ui.send = tio_adaptive_bar_new(0); ui.quick = tio_adaptive_wrap_box_new(3);
+    g_object_set_data(G_OBJECT(ui.root), "tio-send-bar", ui.send);
+    GtkWidget *lines = tio_ui_message(gtk_menu_button_new(), "i18n-label", "Lines / Options");
+    gtk_menu_button_set_label(GTK_MENU_BUTTON(lines), _("Lines / Options"));
+    gtk_widget_add_css_class(lines, "tio-lines-options");
+    gtk_widget_set_tooltip_text(lines, _("Serial lines and connection options"));
+    tio_ui_message(lines, "i18n-tooltip", "Serial lines and connection options");
+    GtkWidget *popover = gtk_popover_new();
+    tio_ui_margins(ui.options, 6);
+    gtk_popover_set_child(GTK_POPOVER(popover), ui.options);
+    gtk_menu_button_set_popover(GTK_MENU_BUTTON(lines), popover);
+    ui.lines = lines;
+    ui.clear = tio_ui_message(gtk_button_new_with_label(_("Clear")), "i18n-label", "Clear");
+    const char *clear_hint = "Clear the terminal and its scrollback history";
+    gtk_widget_set_tooltip_text(ui.clear, _(clear_hint));
+    tio_ui_message(ui.clear, "i18n-tooltip", clear_hint);
+    /* The display backend installs these after Pause in the completed bar.
+     * Standalone workspaces also own their unparented controls. */
+    g_object_set_data_full(G_OBJECT(ui.toolbar), "tio-lines-options", g_object_ref_sink(lines), g_object_unref);
+    g_object_set_data_full(G_OBJECT(ui.toolbar), "tio-clear", g_object_ref_sink(ui.clear), g_object_unref);
+    GtkWidget *commands = tio_ui_message(gtk_toggle_button_new_with_label(_("Commands")), "i18n-label", "Commands");
+    gtk_widget_add_css_class(commands, "tio-commands-toggle");
+    gtk_widget_set_tooltip_text(commands, _("Quick commands"));
+    tio_ui_message(commands, "i18n-tooltip", "Quick commands");
+    g_object_bind_property(commands, "active", ui.quick, "visible", G_BINDING_SYNC_CREATE);
+    g_object_set_data(G_OBJECT(ui.quick), "tio-commands-toggle", commands);
+    g_object_set_data(G_OBJECT(ui.send), "tio-commands-toggle", commands);
+    g_object_set_data_full(G_OBJECT(ui.send), "tio-pending-commands-toggle",
+                           g_object_ref_sink(commands), g_object_unref);
     gtk_widget_add_css_class(ui.send, "tio-composer");
-    GtkWidget *rows[] = {ui.toolbar, ui.options, ui.advanced, ui.search, instruments, ui.send, ui.quick};
+    GtkWidget *rows[] = {ui.toolbar, ui.advanced, ui.search, instruments, ui.send, ui.quick};
     for (guint i = 0; i < G_N_ELEMENTS(rows); i++) gtk_box_append(GTK_BOX(ui.root), rows[i]);
     /* Invisible optional slots must not introduce empty rows/gaps. */
     gtk_widget_set_visible(ui.advanced, FALSE); gtk_widget_set_visible(ui.search, FALSE);
@@ -163,34 +195,8 @@ static inline void tio_ui_sync_string_dropdown(GtkDropDown *dropdown, GtkStringL
 }
 #include "workspace_scroll.h"
 
-static inline void tio_ui_device_item_setup(GtkSignalListItemFactory *factory, GObject *item, gpointer data)
-{
-    (void)factory; (void)data;
-    GtkWidget *label = gtk_label_new(NULL);
-    gtk_label_set_xalign(GTK_LABEL(label), 0.0F);
-    tio_ui_wrap_label(GTK_LABEL(label), 32);
-    gtk_label_set_width_chars(GTK_LABEL(label), 14);
-    gtk_list_item_set_child(GTK_LIST_ITEM(item), label);
-}
-static inline void tio_ui_device_item_bind(GtkSignalListItemFactory *factory, GObject *item, gpointer data)
-{
-    (void)factory; (void)data;
-    GtkStringObject *entry = gtk_list_item_get_item(GTK_LIST_ITEM(item));
-    GtkWidget *label = gtk_list_item_get_child(GTK_LIST_ITEM(item));
-    if (entry && label) {
-        const char *text = gtk_string_object_get_string(entry);
-        gtk_label_set_text(GTK_LABEL(label), text);
-        gtk_widget_set_tooltip_text(label, text);
-    }
-}
 static inline void tio_ui_wrap_string_dropdown(GtkDropDown *dropdown)
-{
-    GtkListItemFactory *factory = gtk_signal_list_item_factory_new();
-    g_signal_connect(factory, "setup", G_CALLBACK(tio_ui_device_item_setup), NULL);
-    g_signal_connect(factory, "bind", G_CALLBACK(tio_ui_device_item_bind), NULL);
-    gtk_drop_down_set_factory(dropdown, factory);
-    g_object_unref(factory);
-}
+{ tio_adaptive_dropdown_configure(dropdown, TRUE); }
 static inline TioConnectionUi tio_connection_ui_new(GtkWidget *row)
 {
     TioConnectionUi ui = {0};
@@ -204,6 +210,7 @@ static inline TioConnectionUi tio_connection_ui_new(GtkWidget *row)
     GtkStringList *rates = gtk_string_list_new(tio_ui_baud_rates);
     gtk_string_list_append(rates, _("Custom…"));
     ui.baud = GTK_DROP_DOWN(gtk_drop_down_new(G_LIST_MODEL(rates), NULL));
+    tio_adaptive_dropdown_configure(ui.baud, FALSE);
     g_autofree gchar *custom_row = g_strdup_printf("i18n-choice-%u", (guint)TIO_UI_CUSTOM_BAUD);
     tio_ui_message(GTK_WIDGET(ui.baud), custom_row, "Custom…");
     ui.custom_baud = GTK_ENTRY(gtk_entry_new());
@@ -221,16 +228,20 @@ static inline TioConnectionUi tio_connection_ui_new(GtkWidget *row)
     gtk_accessible_update_state(GTK_ACCESSIBLE(ui.status_led), GTK_ACCESSIBLE_STATE_HIDDEN, TRUE, -1);
     gtk_widget_add_css_class(GTK_WIDGET(ui.baud), "tio-rate");
     gtk_widget_add_css_class(GTK_WIDGET(ui.custom_baud), "tio-rate");
-    GtkWidget *device = tio_ui_row(6), *baud = tio_ui_row(6);
+    GtkWidget *device = tio_ui_row(3), *baud = tio_ui_row(3);
     gtk_widget_set_hexpand(device, TRUE);
-    GtkWidget *device_widgets[] = {ui.status_led, GTK_WIDGET(ui.device_label), GTK_WIDGET(ui.device), GTK_WIDGET(ui.refresh)};
-    for (guint i = 0; i < G_N_ELEMENTS(device_widgets); i++) gtk_box_append(GTK_BOX(device), device_widgets[i]);
+    gtk_box_append(GTK_BOX(device), ui.status_led);
+    gtk_box_append(GTK_BOX(device), GTK_WIDGET(ui.device_label));
+    gtk_box_append(GTK_BOX(device), GTK_WIDGET(ui.device));
     GtkWidget *divider = gtk_separator_new(GTK_ORIENTATION_VERTICAL);
     gtk_widget_add_css_class(divider, "tio-divider");
-    GtkWidget *baud_widgets[] = {divider, GTK_WIDGET(ui.baud_label), GTK_WIDGET(ui.baud), GTK_WIDGET(ui.custom_baud)};
-    for (guint i = 0; i < G_N_ELEMENTS(baud_widgets); i++) gtk_box_append(GTK_BOX(baud), baud_widgets[i]);
-    gtk_box_append(GTK_BOX(row), device); gtk_box_append(GTK_BOX(row), baud);
-    gtk_box_append(GTK_BOX(row), GTK_WIDGET(ui.connect));
+    gtk_box_append(GTK_BOX(baud), divider);
+    gtk_box_append(GTK_BOX(baud), GTK_WIDGET(ui.baud_label));
+    gtk_box_append(GTK_BOX(baud), GTK_WIDGET(ui.baud));
+    gtk_box_append(GTK_BOX(baud), GTK_WIDGET(ui.custom_baud));
+    tio_adaptive_bar_append(row, device, 90); tio_adaptive_bar_append(row, baud, 30);
+    tio_adaptive_bar_append(row, GTK_WIDGET(ui.refresh), 20);
+    tio_adaptive_bar_append(row, GTK_WIDGET(ui.connect), 100);
     return ui;
 }
 static inline TioSendUi tio_send_ui_new(GtkWidget *row, gboolean history)
@@ -240,20 +251,23 @@ static inline TioSendUi tio_send_ui_new(GtkWidget *row, gboolean history)
         ui.history = GTK_MENU_BUTTON(gtk_menu_button_new());
         gtk_menu_button_set_icon_name(ui.history, "document-open-recent-symbolic");
         gtk_widget_set_tooltip_text(GTK_WIDGET(ui.history), _("Send history"));
-        gtk_box_append(GTK_BOX(row), GTK_WIDGET(ui.history));
+        tio_adaptive_bar_append(row, GTK_WIDGET(ui.history), 10);
     }
     ui.entry = GTK_ENTRY(gtk_entry_new()); gtk_entry_set_placeholder_text(ui.entry, _("Send text…"));
-    gtk_editable_set_width_chars(GTK_EDITABLE(ui.entry), 12);
+    /* The bar reserves the complete localized placeholder, then gives the
+     * editable the remaining width for its horizontally scrolling payload. */
+    gtk_editable_set_width_chars(GTK_EDITABLE(ui.entry), 8);
     gtk_widget_set_hexpand(GTK_WIDGET(ui.entry), TRUE); gtk_widget_set_sensitive(GTK_WIDGET(ui.entry), FALSE);
-    const char *endings[] = {_("No line ending"), "LF (\\n)", "CR (\\r)", "CR+LF (\\r\\n)", NULL};
+    const char *endings[] = {_("None"), "LF", "CR", "CR+LF", NULL};
     ui.ending = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(endings)); gtk_drop_down_set_selected(ui.ending, 2);
-    tio_ui_message(GTK_WIDGET(ui.ending), "i18n-choice-0", "No line ending");
+    tio_adaptive_dropdown_configure(ui.ending, FALSE);
+    tio_ui_message(GTK_WIDGET(ui.ending), "i18n-choice-0", "None");
     tio_ui_message(GTK_WIDGET(ui.ending), "i18n-tooltip", "Line ending");
     gtk_widget_set_tooltip_text(GTK_WIDGET(ui.ending), _("Line ending"));
     ui.send = GTK_BUTTON(gtk_button_new_with_label(_("Send"))); gtk_widget_set_sensitive(GTK_WIDGET(ui.send), FALSE);
     gtk_widget_add_css_class(GTK_WIDGET(ui.send), "tio-send-button");
-    gtk_box_append(GTK_BOX(row), GTK_WIDGET(ui.entry)); gtk_box_append(GTK_BOX(row), GTK_WIDGET(ui.ending));
-    gtk_box_append(GTK_BOX(row), GTK_WIDGET(ui.send)); return ui;
+    tio_adaptive_bar_append(row, GTK_WIDGET(ui.entry), 90); tio_adaptive_bar_append(row, GTK_WIDGET(ui.ending), 40);
+    tio_adaptive_bar_append(row, GTK_WIDGET(ui.send), 100); return ui;
 }
 static inline TioQuickUi tio_quick_ui_new(GtkWidget *row, gboolean sequences, gboolean analyzer)
 {
@@ -277,7 +291,8 @@ static inline TioQuickUi tio_quick_ui_new(GtkWidget *row, gboolean sequences, gb
 static inline TioSearchUi tio_search_ui_new(void)
 {
     TioSearchUi ui = {0}; ui.bar = GTK_SEARCH_BAR(gtk_search_bar_new());
-    GtkWidget *row = tio_ui_wrap_row(6), *navigation = tio_ui_row(6);
+    GtkWidget *row = tio_adaptive_bar_new(4), *navigation = tio_ui_row(4);
+    gtk_widget_set_hexpand(row, TRUE);
     ui.entry = GTK_SEARCH_ENTRY(gtk_search_entry_new());
     gtk_search_entry_set_placeholder_text(ui.entry, _("Search terminal…"));
     gtk_widget_set_hexpand(GTK_WIDGET(ui.entry), TRUE);
@@ -294,8 +309,9 @@ static inline TioSearchUi tio_search_ui_new(void)
     ui.feedback = GTK_LABEL(gtk_label_new("")); tio_ui_wrap_label(ui.feedback, 28);
     GtkWidget *widgets[] = {GTK_WIDGET(ui.previous), GTK_WIDGET(ui.next), GTK_WIDGET(ui.match_case), GTK_WIDGET(ui.regex)};
     for (guint i = 0; i < G_N_ELEMENTS(widgets); i++) gtk_box_append(GTK_BOX(navigation), widgets[i]);
-    gtk_box_append(GTK_BOX(row), GTK_WIDGET(ui.entry)); gtk_box_append(GTK_BOX(row), navigation);
-    gtk_box_append(GTK_BOX(row), GTK_WIDGET(ui.feedback));
+    tio_adaptive_bar_append(row, GTK_WIDGET(ui.entry), 100);
+    tio_adaptive_bar_append(row, navigation, 60);
+    tio_adaptive_bar_append(row, GTK_WIDGET(ui.feedback), 30);
     gtk_search_bar_set_child(ui.bar, row); gtk_search_bar_connect_entry(ui.bar, GTK_EDITABLE(ui.entry));
     gtk_search_bar_set_show_close_button(ui.bar, TRUE); return ui;
 }
@@ -310,6 +326,7 @@ static inline GtkWidget *tio_ui_advanced_scroll(GtkWidget *content)
 static inline GtkWidget *tio_ui_console_frame(GtkWidget *content)
 {
     GtkWidget *frame = gtk_frame_new(NULL); gtk_widget_add_css_class(frame, "terminal-frame");
+    gtk_widget_add_css_class(frame, "tio-terminal-viewport");
     gtk_widget_set_hexpand(frame, TRUE); gtk_widget_set_vexpand(frame, TRUE);
     gtk_frame_set_child(GTK_FRAME(frame), content); return frame;
 }
@@ -351,8 +368,9 @@ static inline TioQuickFieldsUi tio_ui_quick_fields_new(GtkGrid *grid, guint inde
     gtk_editable_set_width_chars(GTK_EDITABLE(ui.label), 10);
     gtk_editable_set_width_chars(GTK_EDITABLE(ui.payload), 16);
     gtk_widget_set_hexpand(GTK_WIDGET(ui.payload), TRUE);
-    const char *modes[] = {_("Text"), "HEX", NULL}, *endings[] = {_("None"), "LF", "CR", "CRLF", NULL};
+    const char *modes[] = {_("Text"), "HEX", NULL}, *endings[] = {_("None"), "LF", "CR", "CR+LF", NULL};
     ui.mode = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(modes)); ui.ending = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(endings));
+    tio_adaptive_dropdown_configure(ui.mode, FALSE); tio_adaptive_dropdown_configure(ui.ending, FALSE);
     gtk_drop_down_set_selected(ui.mode, MIN(mode, 1)); gtk_drop_down_set_selected(ui.ending, MIN(ending, 3));
     GtkWidget *widgets[] = {number_label, GTK_WIDGET(ui.label), GTK_WIDGET(ui.payload), GTK_WIDGET(ui.mode), GTK_WIDGET(ui.ending)};
     for (guint i = 0; i < G_N_ELEMENTS(widgets); i++) gtk_grid_attach(grid, widgets[i], (gint)i, (gint)index * 3 + 1, 1, 1);
@@ -378,6 +396,7 @@ static inline TioAppearanceUi tio_appearance_ui_new(const char *const *languages
     ui.theme = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(themes));
     tio_ui_message(GTK_WIDGET(ui.theme), "i18n-choice-0", "Follow system"); gtk_drop_down_set_selected(ui.theme, theme);
     ui.language = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(languages)); gtk_drop_down_set_selected(ui.language, language);
+    tio_adaptive_dropdown_configure(ui.theme, FALSE); tio_adaptive_dropdown_configure(ui.language, FALSE);
     ui.theme_label = GTK_LABEL(gtk_label_new(_("Theme"))); ui.language_label = GTK_LABEL(gtk_label_new(_("Language")));
     GtkLabel *labels[] = {ui.theme_label, ui.language_label}; GtkDropDown *choices[] = {ui.theme, ui.language};
     for (guint i = 0; i < 2; i++) {

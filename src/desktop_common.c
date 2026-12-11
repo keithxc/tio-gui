@@ -90,6 +90,7 @@ GtkDropDown *make_string_dropdown(const char *const *values, guint selected)
 {
     GtkStringList *model = gtk_string_list_new(values);
     GtkDropDown *dropdown = GTK_DROP_DOWN(gtk_drop_down_new(G_LIST_MODEL(model), NULL));
+    tio_adaptive_dropdown_configure(dropdown, FALSE);
     gtk_drop_down_set_selected(dropdown, selected);
     return dropdown;
 }

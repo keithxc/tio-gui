@@ -35,6 +35,14 @@ static inline void native_translate_widgets(GtkWidget *widget)
         if (popover) native_translate_widgets(GTK_WIDGET(popover));
         return;
     }
+    if (GTK_IS_EXPANDER(widget)) {
+        const char *label = gtk_expander_get_label(GTK_EXPANDER(widget));
+        g_autofree gchar *copy = g_strdup(translated_label(widget, "i18n-label", label));
+        gtk_expander_set_label(GTK_EXPANDER(widget), copy);
+        GtkWidget *child = gtk_expander_get_child(GTK_EXPANDER(widget));
+        if (child) native_translate_widgets(child);
+        return;
+    }
     if (GTK_IS_DROP_DOWN(widget)) {
         GListModel *model = gtk_drop_down_get_model(GTK_DROP_DOWN(widget));
         if (GTK_IS_STRING_LIST(model)) {

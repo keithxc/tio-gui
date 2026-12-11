@@ -2,6 +2,8 @@
 #include "serial_composer.h"
 #include "payload.h"
 #include "ui_wrap_layout.h"
+#include "ui_adaptive_bar.h"
+#include "ui_adaptive_controls.h"
 
 typedef struct { guint mode, ending, crc; } Options;
 typedef struct {
@@ -314,6 +316,7 @@ static GtkDropDown *choice(Composer *c, GtkWidget *row, const char *caption, con
         g_object_set_data(G_OBJECT(control), key, (gpointer)ids[i]);
     }
     g_strfreev(names);
+    tio_adaptive_dropdown_configure(control, FALSE);
     GtkWidget *caption_widget = caption ? gtk_label_new(tr(c, caption)) : NULL;
     if (caption_widget) g_object_set_data(G_OBJECT(caption_widget), "i18n-label", (gpointer)caption);
     tio_ui_control_pair(row, caption_widget, GTK_WIDGET(control)); return control;
@@ -338,25 +341,52 @@ void tio_composer_attach(GtkWidget *page, GtkWidget *parent, GtkEntry *entry,
     c->signals = g_ptr_array_new_with_free_func(g_object_unref);
     c->history_options = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
     c->page = page; c->entry = entry; c->ending = ending; c->send = send; c->backend = *backend;
-    GtkWidget *row = tio_ui_wrap_row(6);
+    GtkWidget *timed = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
+    GtkWidget *hex = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
     const char *modes[] = {"ASCII (escapes)", "HEX", "ASCII", NULL};
     const char *crcs[] = {"None", "CRC-8", "CRC-16/MODBUS", "CRC-32", "Sum8", "XOR", NULL};
-    c->mode = choice(c, row, NULL, modes); c->crc = choice(c, row, "CRC", crcs);
-    c->interval = number(c, row, "ms", 100, 3600000, 1000, 7);
-    c->limit = number(c, row, "Count", 0, 1000000, 0, 4);
+    c->mode = choice(c, hex, NULL, modes); c->crc = choice(c, hex, "CRC", crcs);
+    c->interval = number(c, timed, "ms", 100, 3600000, 1000, 7);
+    c->limit = number(c, timed, "Count", 0, 1000000, 0, 4);
     gtk_widget_set_tooltip_text(GTK_WIDGET(c->limit), tr(c, "Count (0 = unlimited)"));
     c->toggle = GTK_BUTTON(gtk_button_new_with_label(tr(c, "Auto")));
-    gtk_box_append(GTK_BOX(row), GTK_WIDGET(c->toggle));
+    gtk_box_append(GTK_BOX(timed), GTK_WIDGET(c->toggle));
     c->counts = GTK_LABEL(gtk_label_new("#0"));
     g_object_set_data(G_OBJECT(c->counts), "user-content", GINT_TO_POINTER(TRUE));
-    gtk_box_append(GTK_BOX(row), GTK_WIDGET(c->counts));
+    gtk_box_append(GTK_BOX(timed), GTK_WIDGET(c->counts));
     c->preview = GTK_LABEL(gtk_label_new("")); gtk_label_set_xalign(c->preview, 0);
     gtk_label_set_selectable(c->preview, TRUE);
     g_object_set_data(G_OBJECT(c->preview), "user-content", GINT_TO_POINTER(TRUE));
-    GtkWidget *details = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
-    gtk_widget_set_hexpand(details, TRUE);
-    gtk_box_insert_child_after(GTK_BOX(parent), details, gtk_widget_get_parent(GTK_WIDGET(entry)));
-    gtk_box_append(GTK_BOX(details), row); gtk_box_append(GTK_BOX(details), GTK_WIDGET(c->preview));
+    tio_ui_wrap_label(c->preview, 32);
+    GtkWidget *preview_scroll = gtk_scrolled_window_new();
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(preview_scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(preview_scroll), TRUE);
+    gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(preview_scroll), 120);
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(preview_scroll), GTK_WIDGET(c->preview));
+    gtk_box_append(GTK_BOX(hex), preview_scroll);
+    /* Workspace registration survives adaptive overflow reparenting. Only the
+     * legacy ad hoc GtkBox fixture uses the entry's original direct parent. */
+    GtkWidget *bar = g_object_get_data(G_OBJECT(parent), "tio-send-bar");
+    gboolean adaptive = bar && !GTK_IS_BOX(bar);
+    if (!bar) bar = gtk_widget_get_parent(GTK_WIDGET(entry));
+    if (!adaptive && !GTK_IS_BOX(bar)) bar = parent;
+    GtkWidget *bodies[] = {timed, hex};
+    const char *hints[] = {"Timed auto-send", "HEX payload and checksum"};
+    const char *ids[] = {"Timed", "HEX"}, *classes[] = {"tio-timed", "tio-hex-options"};
+    for (guint i = 0; i < G_N_ELEMENTS(bodies); ++i) {
+        GtkWidget *trigger = gtk_menu_button_new(), *pop = gtk_popover_new();
+        gtk_menu_button_set_label(GTK_MENU_BUTTON(trigger), tr(c, ids[i]));
+        g_object_set_data(G_OBJECT(trigger), "i18n-label", (gpointer)ids[i]);
+        gtk_widget_set_tooltip_text(trigger, tr(c, hints[i]));
+        g_object_set_data(G_OBJECT(trigger), "i18n-tooltip", (gpointer)hints[i]);
+        gtk_widget_add_css_class(trigger, classes[i]);
+        gtk_widget_set_margin_start(bodies[i], 6); gtk_widget_set_margin_end(bodies[i], 6);
+        gtk_widget_set_margin_top(bodies[i], 6); gtk_widget_set_margin_bottom(bodies[i], 6);
+        gtk_popover_set_child(GTK_POPOVER(pop), bodies[i]);
+        gtk_menu_button_set_popover(GTK_MENU_BUTTON(trigger), pop);
+        if (adaptive) tio_adaptive_bar_append(bar, trigger, 20);
+        else gtk_box_append(GTK_BOX(bar), trigger);
+    }
     /* All fields exist before any change notification may call update(). */
     gtk_drop_down_set_selected(c->mode, MIN(backend->initial_mode, 2));
     g_object_set_data_full(G_OBJECT(page), "tio-composer", c, free_composer);
@@ -372,6 +402,12 @@ void tio_composer_attach(GtkWidget *page, GtkWidget *parent, GtkEntry *entry,
     connect_signal(c, keys, "key-pressed", G_CALLBACK(history_key));
     gtk_widget_add_controller(GTK_WIDGET(entry), keys);
     c->preview_dirty = TRUE; update(c);
+    GtkWidget *commands = g_object_get_data(G_OBJECT(bar), "tio-commands-toggle");
+    if (commands && !gtk_widget_get_parent(commands)) {
+        if (adaptive) tio_adaptive_bar_append(bar, commands, 5);
+        else gtk_box_append(GTK_BOX(bar), commands);
+        g_object_set_data(G_OBJECT(bar), "tio-pending-commands-toggle", NULL);
+    }
 }
 void tio_composer_history_load(GtkWidget *page, const char *text)
 {

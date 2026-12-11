@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #define _POSIX_C_SOURCE 200809L
 #include "plugin_ui.h"
+#include "dialog_layout.h"
+#include "ui_adaptive_controls.h"
 #include "plugin.h"
 #include <string.h>
 #include <glib/gstdio.h>
@@ -171,7 +173,8 @@ static GtkTextView *text_area(GtkWidget *box, const char *text, gboolean editabl
     gtk_text_view_set_monospace(view, TRUE); gtk_text_view_set_editable(view, editable);
     gtk_text_buffer_set_text(gtk_text_view_get_buffer(view), text, -1);
     GtkWidget *scroll = gtk_scrolled_window_new(); gtk_widget_set_vexpand(scroll, TRUE);
-    gtk_widget_set_size_request(scroll, -1, 100);
+    /* The three editors share spare height. On a small screen each can
+     * shrink to a scrollable text viewport at the active font size. */
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll), GTK_WIDGET(view));
     gtk_box_append(GTK_BOX(box), scroll); return view;
 }
@@ -197,19 +200,20 @@ GtkWidget *tio_plugin_window(GtkWindow *parent, const char *input)
     gtk_widget_set_margin_top(box, 12); gtk_widget_set_margin_bottom(box, 12);
     gtk_window_set_child(GTK_WINDOW(editor->window), box);
     GtkWidget *hint = gtk_label_new(_("API 1: define transform(input). Lua returns text; JavaScript returns text or a JSON value. Runs on this entry snapshot with a 2-second deadline and 64 KiB output limit."));
-    gtk_label_set_wrap(GTK_LABEL(hint), TRUE); gtk_box_append(GTK_BOX(box), hint);
-    GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    tio_dialog_wrap(GTK_LABEL(hint)); gtk_box_append(GTK_BOX(box), hint);
+    GtkWidget *row = tio_adaptive_wrap_box_new(6);
     const char *languages[] = {"Lua 5.4", "JavaScript", NULL};
     editor->language = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(languages));
-    gtk_drop_down_set_selected(editor->language, 1); gtk_box_append(GTK_BOX(row), GTK_WIDGET(editor->language));
+    tio_adaptive_dropdown_configure(editor->language, FALSE);
+    gtk_drop_down_set_selected(editor->language, 1); tio_adaptive_wrap_box_append(row, GTK_WIDGET(editor->language));
     const char *labels[] = {_("Load plugin…"), _("Save plugin…")};
     for (guint i = 0; i < 2; ++i) {
         GtkWidget *button = gtk_button_new_with_label(labels[i]);
         g_object_set_data(G_OBJECT(button), "save", GINT_TO_POINTER(i));
-        g_signal_connect(button, "clicked", G_CALLBACK(choose), editor); gtk_box_append(GTK_BOX(row), button);
+        g_signal_connect(button, "clicked", G_CALLBACK(choose), editor); tio_adaptive_wrap_box_append(row, button);
     }
     editor->run = gtk_button_new_with_label(_("Run on entry"));
-    g_signal_connect(editor->run, "clicked", G_CALLBACK(run), editor); gtk_box_append(GTK_BOX(row), editor->run);
+    g_signal_connect(editor->run, "clicked", G_CALLBACK(run), editor); tio_adaptive_wrap_box_append(row, editor->run);
     gtk_box_append(GTK_BOX(box), row);
     gtk_box_append(GTK_BOX(box), gtk_label_new(_("Input snapshot"))); text_area(box, input, FALSE);
     gtk_box_append(GTK_BOX(box), gtk_label_new(_("Plugin source")));
@@ -217,5 +221,6 @@ GtkWidget *tio_plugin_window(GtkWindow *parent, const char *input)
     gtk_box_append(GTK_BOX(box), gtk_label_new(_("Result"))); editor->output = text_area(box, "", FALSE);
     g_signal_connect(gtk_text_view_get_buffer(editor->source), "changed", G_CALLBACK(source_changed), editor);
     g_signal_connect(editor->language, "notify::selected", G_CALLBACK(language_changed), editor);
+    tio_adaptive_window_clamp_min(GTK_WINDOW(editor->window));
     gtk_window_present(GTK_WINDOW(editor->window)); return editor->window;
 }

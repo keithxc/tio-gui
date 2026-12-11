@@ -29,6 +29,8 @@
 #include <glib/gi18n.h>
 #include "ui_language.h"
 #include "workspace_ui.h"
+#include "ui_adaptive_bar.h"
+#include "ui_adaptive_controls.h"
 
 #define TIO_GUI_HISTORY_MENU_LIMIT 25
 

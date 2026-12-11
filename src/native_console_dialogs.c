@@ -1,7 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+#include "compare_layout.h"
 #include "native_console_private.h"
 #include "serial_tools.h"
 #include "dialog_layout.h"
+#include "ui_vertical_layout.h"
 
 static void replay_clicked(GtkButton *b, gpointer data) { (void)b; App *app = data; tio_analyzer_open_replay(app->window); }
 typedef struct { App *app; GtkTextView *text; GtkLabel *status; } HighlightEditor;
@@ -32,7 +34,7 @@ static void on_highlight_rules(GtkButton *button, gpointer data)
     gtk_window_set_default_size(GTK_WINDOW(window), 650, 460);
     HighlightEditor *editor = g_new0(HighlightEditor, 1); editor->app = app;
     g_object_set_data_full(G_OBJECT(window), "highlight-editor", editor, g_free);
-    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    GtkWidget *box = tio_ui_vertical(8);
     gtk_widget_set_margin_start(box, 12); gtk_widget_set_margin_end(box, 12);
     gtk_widget_set_margin_top(box, 12); gtk_widget_set_margin_bottom(box, 12);
     gtk_window_set_child(GTK_WINDOW(window), box);
@@ -44,18 +46,23 @@ static void on_highlight_rules(GtkButton *button, gpointer data)
     gtk_text_buffer_set_text(gtk_text_view_get_buffer(editor->text), text && *text ? text :
         "[rule:board-alert]\npattern=OVERCURRENT|WATCHDOG\ncolor=#ff6699\nbold=true\n", -1);
     GtkWidget *scroll = gtk_scrolled_window_new(); gtk_widget_set_vexpand(scroll, TRUE);
+    gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(scroll), TRUE);
+    gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(scroll), 460);
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll), GTK_WIDGET(editor->text));
     gtk_box_append(GTK_BOX(box), scroll);
     editor->status = GTK_LABEL(gtk_label_new("")); tio_dialog_wrap(editor->status);
     gtk_box_append(GTK_BOX(box), GTK_WIDGET(editor->status));
     GtkWidget *save = gtk_button_new_with_label(_("Validate and save"));
     g_signal_connect(save, "clicked", G_CALLBACK(highlight_rules_save), editor);
-    gtk_box_append(GTK_BOX(box), save); gtk_window_present(GTK_WINDOW(window));
+    gtk_box_append(GTK_BOX(box), save);
+    tio_adaptive_window_clamp_min(GTK_WINDOW(window));
+    gtk_window_present(GTK_WINDOW(window));
 }
 
 typedef struct {
     GWeakRef parent;
     GArray *ids;
+    GtkPaned *paned;
     GtkDropDown *sessions[2];
     GtkTextView *views[2];
     GtkCheckButton *follow;
@@ -68,6 +75,7 @@ typedef struct {
 static gboolean compare_refresh(gpointer data)
 {
     SessionCompare *compare = data;
+    tio_compare_update_layout(compare->paned);
     if (!gtk_check_button_get_active(compare->follow)) return G_SOURCE_CONTINUE;
     g_autoptr(GtkWindow) parent = g_weak_ref_get(&compare->parent);
     App *app = parent ? g_object_get_data(G_OBJECT(parent), "tio-gui") : NULL;
@@ -128,30 +136,37 @@ static void on_compare_sessions(GtkButton *button, gpointer data)
     GtkWidget *hint = gtk_label_new(_("Read-only raw log comparison · latest 200 entries per session"));
     tio_dialog_wrap(GTK_LABEL(hint));
     gtk_box_append(GTK_BOX(root), hint);
-    GtkWidget *bar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    GtkWidget *bar = tio_adaptive_wrap_box_new(6);
     compare->follow = GTK_CHECK_BUTTON(gtk_check_button_new_with_label(_("Follow")));
     gtk_check_button_set_active(compare->follow, TRUE);
     compare->filter = GTK_ENTRY(gtk_entry_new());
-    gtk_entry_set_placeholder_text(compare->filter, _("Shared substring filter"));
+    GtkWidget *caption = gtk_label_new(_("Shared substring filter"));
+    tio_adaptive_label_configure(GTK_LABEL(caption));
+    gtk_label_set_mnemonic_widget(GTK_LABEL(caption), GTK_WIDGET(compare->filter));
     gtk_widget_set_hexpand(GTK_WIDGET(compare->filter), TRUE);
     gtk_box_append(GTK_BOX(bar), GTK_WIDGET(compare->follow));
+    gtk_box_append(GTK_BOX(bar), caption);
     gtk_box_append(GTK_BOX(bar), GTK_WIDGET(compare->filter));
     gtk_box_append(GTK_BOX(root), bar);
-    GtkWidget *paned = gtk_paned_new(GTK_ORIENTATION_HORIZONTAL);
+    GtkWidget *paned = gtk_paned_new(GTK_ORIENTATION_VERTICAL);
+    compare->paned = GTK_PANED(paned);
     gtk_widget_set_vexpand(paned, TRUE);
     for (guint side = 0; side < 2; ++side) {
         GtkWidget *column = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
         compare->sessions[side] = GTK_DROP_DOWN(gtk_drop_down_new(G_LIST_MODEL(g_object_ref(names)), NULL));
+        tio_adaptive_dropdown_configure(compare->sessions[side], TRUE);
         gtk_drop_down_set_selected(compare->sessions[side], MIN(side, app->tabs->len ? app->tabs->len - 1 : 0));
         gtk_box_append(GTK_BOX(column), GTK_WIDGET(compare->sessions[side]));
         compare->views[side] = GTK_TEXT_VIEW(gtk_text_view_new());
         gtk_text_view_set_editable(compare->views[side], FALSE);
         gtk_text_view_set_monospace(compare->views[side], TRUE);
         GtkWidget *scroll = gtk_scrolled_window_new();
+        gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(scroll), TRUE);
+        gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(scroll), 650);
         gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll), GTK_WIDGET(compare->views[side]));
         gtk_widget_set_vexpand(scroll, TRUE);
         gtk_widget_set_hexpand(scroll, TRUE);
-        gtk_widget_set_size_request(scroll, 300, 200);
+        gtk_widget_set_size_request(scroll, 120, 120);
         gtk_box_append(GTK_BOX(column), scroll);
         if (!side) gtk_paned_set_start_child(GTK_PANED(paned), column);
         else gtk_paned_set_end_child(GTK_PANED(paned), column);
@@ -162,6 +177,7 @@ static void on_compare_sessions(GtkButton *button, gpointer data)
     g_object_set_data_full(G_OBJECT(window), "session-compare", compare, compare_free);
     compare->timer = g_timeout_add(250, compare_refresh, compare);
     compare_refresh(compare);
+    tio_adaptive_window_clamp_min(GTK_WINDOW(window));
     gtk_window_present(GTK_WINDOW(window));
 }
 

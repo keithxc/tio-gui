@@ -26,6 +26,8 @@
 #include "modbus_ui.h"
 #include "native_terminal.h"
 #include "workspace_ui.h"
+#include "ui_adaptive_bar.h"
+#include "ui_adaptive_controls.h"
 #include "macos_window.h"
 
 typedef struct _App App;

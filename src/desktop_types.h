@@ -34,6 +34,7 @@ struct _TioRawTap {
 typedef struct {
     GWeakRef parent;
     GArray *ids;
+    GtkPaned *paned;
     GtkDropDown *sessions[2];
     GtkTextView *views[2];
     GtkCheckButton *follow;

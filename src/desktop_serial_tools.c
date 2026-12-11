@@ -3,6 +3,7 @@
 #include "desktop_internal.h"
 #include "desktop_instrument.h"
 #include "serial_composer.h"
+#include "ui_vertical_layout.h"
 
 typedef struct { GWeakRef window; guint64 tab_id; } CaptureRequest;
 
@@ -58,7 +59,7 @@ void on_highlight_rules(GtkButton *button, gpointer data)
     gtk_window_set_default_size(GTK_WINDOW(window), 650, 460);
     HighlightEditor *editor = g_new0(HighlightEditor, 1); editor->app = app;
     g_object_set_data_full(G_OBJECT(window), "highlight-editor", editor, g_free);
-    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    GtkWidget *box = tio_ui_vertical(8);
     gtk_widget_set_margin_start(box, 12); gtk_widget_set_margin_end(box, 12);
     gtk_widget_set_margin_top(box, 12); gtk_widget_set_margin_bottom(box, 12);
     gtk_window_set_child(GTK_WINDOW(window), box);
@@ -76,7 +77,9 @@ void on_highlight_rules(GtkButton *button, gpointer data)
     gtk_box_append(GTK_BOX(box), GTK_WIDGET(editor->status));
     GtkWidget *save = gtk_button_new_with_label(_("Validate and save"));
     g_signal_connect(save, "clicked", G_CALLBACK(highlight_rules_save), editor);
-    gtk_box_append(GTK_BOX(box), save); gtk_window_present(GTK_WINDOW(window));
+    gtk_box_append(GTK_BOX(box), save);
+    tio_adaptive_window_clamp_min(GTK_WINDOW(window));
+    gtk_window_present(GTK_WINDOW(window));
 }
 
 /* ----------------------------------------------------------- file transfer */
@@ -145,6 +148,7 @@ GtkWidget *transfer_controls_new(TioTab *tab)
     GtkWidget *row = tio_ui_wrap_row(6);
     const char *protocols[] = {"XMODEM-CRC", "YMODEM", "ZMODEM", NULL};
     tab->transfer_protocol = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(protocols));
+    tio_adaptive_dropdown_configure(tab->transfer_protocol, FALSE);
     tab->transfer_timeout = GTK_SPIN_BUTTON(gtk_spin_button_new_with_range(5, 86400, 5));
     gtk_spin_button_set_value(tab->transfer_timeout, 300);
     gtk_box_append(GTK_BOX(row), GTK_WIDGET(tab->transfer_protocol));
@@ -283,6 +287,7 @@ GtkWidget *reconnect_controls_new(TioTab *tab)
     tab->reconnect_check = GTK_CHECK_BUTTON(gtk_check_button_new_with_label(_("Automatic reconnect")));
     const char *strategies[] = {_("Same device"), _("Next new device"), _("Latest device"), NULL};
     tab->auto_connect_dropdown = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(strategies));
+    tio_adaptive_dropdown_configure(tab->auto_connect_dropdown, FALSE);
     gtk_box_append(GTK_BOX(row), GTK_WIDGET(tab->reconnect_check));
     gtk_box_append(GTK_BOX(row), GTK_WIDGET(tab->auto_connect_dropdown));
     gtk_box_append(GTK_BOX(box), row);
@@ -291,14 +296,25 @@ GtkWidget *reconnect_controls_new(TioTab *tab)
     tab->exclude_tids_entry = GTK_ENTRY(gtk_entry_new());
     GtkEntry *entries[] = {tab->exclude_devices_entry, tab->exclude_drivers_entry, tab->exclude_tids_entry};
     const char *labels[] = {_("Exclude devices"), _("Exclude drivers"), _("Exclude topology IDs")};
+    const char *label_ids[] = {"Exclude devices", "Exclude drivers", "Exclude topology IDs"};
+    GtkWidget *patterns = gtk_label_new(_("Comma-separated patterns; * and ? supported"));
+    g_object_set_data(G_OBJECT(patterns), "i18n-label", "Comma-separated patterns; * and ? supported");
+    tio_ui_wrap_label(GTK_LABEL(patterns), 90);
+    gtk_label_set_xalign(GTK_LABEL(patterns), 0);
+    gtk_widget_add_css_class(patterns, "dim-label");
     for (guint i = 0; i < 3; ++i) {
         row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
-        gtk_box_append(GTK_BOX(row), make_label(labels[i]));
+        GtkWidget *label = make_label(labels[i]);
+        g_object_set_data(G_OBJECT(label), "i18n-label", (gpointer)label_ids[i]);
+        gtk_box_append(GTK_BOX(row), label);
         gtk_widget_set_hexpand(GTK_WIDGET(entries[i]), TRUE);
-        gtk_entry_set_placeholder_text(entries[i], _("Comma-separated patterns; * and ? supported"));
+        gtk_accessible_update_relation(GTK_ACCESSIBLE(entries[i]),
+            GTK_ACCESSIBLE_RELATION_LABELLED_BY, label, NULL,
+            GTK_ACCESSIBLE_RELATION_DESCRIBED_BY, patterns, NULL, -1);
         gtk_box_append(GTK_BOX(row), GTK_WIDGET(entries[i]));
         gtk_box_append(GTK_BOX(box), row);
     }
+    gtk_box_append(GTK_BOX(box), patterns);
     row = tio_ui_wrap_row(6);
     tab->connection_notify_check = GTK_CHECK_BUTTON(gtk_check_button_new_with_label(_("Desktop notifications")));
     tab->connection_sound_check = GTK_CHECK_BUTTON(gtk_check_button_new_with_label(_("Connection sound")));
@@ -317,7 +333,9 @@ GtkWidget *line_controls_new(TioTab *tab)
     GtkWidget *defaults = tio_ui_wrap_row(6);
     const char *states[] = {_("Unchanged"), _("Low"), _("High"), NULL};
     tab->dtr_default = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(states));
+    tio_adaptive_dropdown_configure(tab->dtr_default, FALSE);
     tab->rts_default = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(states));
+    tio_adaptive_dropdown_configure(tab->rts_default, FALSE);
     tab->line_pulse_spin = GTK_SPIN_BUTTON(gtk_spin_button_new_with_range(1, 10000, 10));
     tio_ui_control_pair(defaults, make_label(_("DTR on connect")), GTK_WIDGET(tab->dtr_default));
     tio_ui_control_pair(defaults, make_label(_("RTS on connect")), GTK_WIDGET(tab->rts_default));
@@ -337,11 +355,18 @@ GtkWidget *line_controls_new(TioTab *tab)
     GtkWidget *rs485 = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     tab->rs485_check = GTK_CHECK_BUTTON(gtk_check_button_new_with_label(_("RS-485")));
     tab->rs485_entry = GTK_ENTRY(gtk_entry_new());
-    gtk_entry_set_placeholder_text(tab->rs485_entry, "RTS_ON_SEND=1,RTS_AFTER_SEND=0,RX_DURING_TX");
     gtk_widget_set_hexpand(GTK_WIDGET(tab->rs485_entry), TRUE);
     gtk_box_append(GTK_BOX(rs485), GTK_WIDGET(tab->rs485_check));
     gtk_box_append(GTK_BOX(rs485), GTK_WIDGET(tab->rs485_entry));
     gtk_box_append(GTK_BOX(box), rs485);
+    GtkWidget *sample = gtk_label_new("RTS_ON_SEND=1,RTS_AFTER_SEND=0,RX_DURING_TX");
+    tio_ui_wrap_label(GTK_LABEL(sample), 90);
+    gtk_label_set_xalign(GTK_LABEL(sample), 0);
+    gtk_widget_add_css_class(sample, "dim-label");
+    gtk_box_append(GTK_BOX(box), sample);
+    gtk_accessible_update_relation(GTK_ACCESSIBLE(tab->rs485_entry),
+        GTK_ACCESSIBLE_RELATION_LABELLED_BY, tab->rs485_check, NULL,
+        GTK_ACCESSIBLE_RELATION_DESCRIBED_BY, sample, NULL, -1);
     GtkWidget *hint = gtk_label_new(_("Defaults, pulse duration and RS-485 apply on the next connection. Hardware support varies by adapter."));
     tio_ui_wrap_label(GTK_LABEL(hint), 90);
     gtk_box_append(GTK_BOX(box), hint);

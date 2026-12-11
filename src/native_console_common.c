@@ -19,23 +19,33 @@ GtkEntry *tio_native_console_field(GtkWidget *box, const char *label, const char
 {
     if (label) tio_native_console_append(box, tio_ui_label(label));
     GtkEntry *e = GTK_ENTRY(gtk_entry_new()); tio_native_console_text(e, value);
-    gtk_editable_set_width_chars(GTK_EDITABLE(e), width); tio_native_console_append(box, GTK_WIDGET(e)); return e;
+    gtk_editable_set_width_chars(GTK_EDITABLE(e), MIN(width, 12));
+    gtk_editable_set_max_width_chars(GTK_EDITABLE(e), width);
+    gtk_widget_set_hexpand(GTK_WIDGET(e), TRUE); tio_native_console_append(box, GTK_WIDGET(e)); return e;
 }
 GtkCheckButton *tio_native_console_check(GtkWidget *box, const char *label, gboolean active)
 {
     GtkCheckButton *b = GTK_CHECK_BUTTON(gtk_check_button_new_with_label(label));
+    for (GtkWidget *child = gtk_widget_get_first_child(GTK_WIDGET(b)); child;
+         child = gtk_widget_get_next_sibling(child)) {
+        if (GTK_IS_LABEL(child)) tio_ui_wrap_label(GTK_LABEL(child), 32);
+    }
     gtk_check_button_set_active(b, active); tio_native_console_append(box, GTK_WIDGET(b)); return b;
 }
 GtkDropDown *tio_native_console_dropdown(GtkWidget *box, const char *label, const char *const *items, guint selected)
 {
     if (label) tio_native_console_append(box, gtk_label_new(label));
     GtkDropDown *d = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(items));
+    tio_adaptive_dropdown_configure(d, FALSE);
     gtk_drop_down_set_selected(d, selected); tio_native_console_append(box, GTK_WIDGET(d)); return d;
 }
 /* A right-aligned caption and its full-width control inside a settings grid. */
 void tio_native_console_grid_row(GtkWidget *grid, int top, const char *caption, GtkWidget *widget)
 {
     GtkWidget *label = gtk_label_new(caption); gtk_label_set_xalign(GTK_LABEL(label), 1); gtk_widget_add_css_class(label, "dim-label");
+    gtk_label_set_wrap(GTK_LABEL(label), TRUE);
+    gtk_label_set_wrap_mode(GTK_LABEL(label), PANGO_WRAP_WORD_CHAR);
+    gtk_label_set_max_width_chars(GTK_LABEL(label), 12);
     gtk_grid_attach(GTK_GRID(grid), label, 0, top, 1, 1);
     gtk_widget_set_hexpand(widget, TRUE); gtk_grid_attach(GTK_GRID(grid), widget, 1, top, 1, 1);
 }

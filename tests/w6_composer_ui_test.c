@@ -19,6 +19,7 @@ typedef struct {
     GtkButton *send, *auto_send;
     GtkSpinButton *interval, *limit;
     GtkLabel *preview, *counts;
+    GtkMenuButton *hex_options;
     GtkEventController *keys;
 } Fixture;
 static TioComposerReady probe(gpointer data) { Backend *b = data; ++b->probes; return b->ready; }
@@ -44,6 +45,7 @@ static void spin(guint ms)
 }
 static void find_controls(Fixture *f, GtkWidget *root)
 {
+    if (GTK_IS_MENU_BUTTON(root) && gtk_widget_has_css_class(root, "tio-hex-options")) f->hex_options = GTK_MENU_BUTTON(root);
     if (GTK_IS_BUTTON(root) && !g_strcmp0(gtk_button_get_label(GTK_BUTTON(root)), "Auto")) f->auto_send = GTK_BUTTON(root);
     if (GTK_IS_SPIN_BUTTON(root)) {
         GtkAdjustment *a = gtk_spin_button_get_adjustment(GTK_SPIN_BUTTON(root));
@@ -72,6 +74,7 @@ static void init(Fixture *f, gboolean clear, guint mode)
     tio_composer_attach(f->page, f->page, f->entry, f->ending, f->send, &api);
     find_controls(f, f->page);
     g_assert_nonnull(f->auto_send); g_assert_nonnull(f->preview); g_assert_nonnull(f->counts);
+    g_assert_nonnull(f->hex_options);
     g_assert_nonnull(f->interval); g_assert_nonnull(f->limit);
     GListModel *controllers = gtk_widget_observe_controllers(GTK_WIDGET(f->entry));
     for (guint i = 0; i < g_list_model_get_n_items(controllers); ++i) {
@@ -133,11 +136,43 @@ static void notified(GObject *o, GParamSpec *p, gpointer data) { (void)o; (void)
 static void idle_and_preview(void)
 {
     Fixture f; init(&f, FALSE, 2);
+    GtkWidget *preview = GTK_WIDGET(f.preview);
+    GtkWidget *scroll = gtk_widget_get_ancestor(preview, GTK_TYPE_SCROLLED_WINDOW);
+    GtkWidget *popover = gtk_widget_get_ancestor(preview, GTK_TYPE_POPOVER);
+    g_assert_nonnull(scroll); g_assert_nonnull(popover);
+    g_assert_true(gtk_widget_is_ancestor(scroll, popover));
+    g_assert_true(GTK_WIDGET(gtk_menu_button_get_popover(f.hex_options)) == popover);
+    /* Preview belongs to the tucked-away HEX surface, not a permanent row. */
+    g_assert_false(gtk_widget_get_visible(popover));
+    g_assert_false(gtk_widget_get_mapped(preview));
+    GtkPolicyType horizontal, vertical;
+    gtk_scrolled_window_get_policy(GTK_SCROLLED_WINDOW(scroll), &horizontal, &vertical);
+    g_assert_cmpint(horizontal, ==, GTK_POLICY_NEVER);
+    g_assert_cmpint(vertical, ==, GTK_POLICY_AUTOMATIC);
+    g_assert_cmpint(gtk_scrolled_window_get_max_content_height(GTK_SCROLLED_WINDOW(scroll)), >, 0);
+    g_assert_true(gtk_scrolled_window_get_propagate_natural_height(GTK_SCROLLED_WINDOW(scroll)));
+    g_assert_true(gtk_label_get_wrap(f.preview));
+    g_assert_false(gtk_label_get_single_line_mode(f.preview));
+    g_assert_cmpint(gtk_label_get_ellipsize(f.preview), ==, PANGO_ELLIPSIZE_NONE);
+    g_assert_true(gtk_label_get_selectable(f.preview));
+    tio_composer_load(f.page, "A", 2, 0, 0);
+    int small_min, small_natural, large_min, large_natural;
+    gtk_widget_measure(f.page, GTK_ORIENTATION_VERTICAL, 320, &small_min, &small_natural, NULL, NULL);
     g_autofree char *large = g_strnfill(4096, 'A');
     tio_composer_load(f.page, large, 2, 0, 0);
+    gtk_widget_measure(f.page, GTK_ORIENTATION_VERTICAL, 320, &large_min, &large_natural, NULL, NULL);
+    g_assert_cmpint(large_min, ==, small_min);
+    g_assert_cmpint(large_natural, ==, small_natural);
+    g_assert_false(gtk_widget_get_visible(popover));
     const char *caption = gtk_label_get_text(f.preview);
+    /* The payload summary stays bounded; GTK must expose all of that summary. */
     g_assert_cmpuint(strlen(caption), <, 100); g_assert_nonnull(strstr(caption, "4096"));
-    g_assert_false(gtk_label_get_wrap(f.preview));
+    gtk_label_select_region(f.preview, 0, -1);
+    int selection_start, selection_end;
+    g_assert_true(gtk_label_get_selection_bounds(f.preview, &selection_start, &selection_end));
+    g_assert_cmpint(selection_start, ==, 0);
+    g_assert_cmpint(selection_end, ==, g_utf8_strlen(caption, -1));
+    gtk_label_select_region(f.preview, 0, 0);
     const char *tooltip = gtk_widget_get_tooltip_text(GTK_WIDGET(f.preview));
     g_assert_cmpuint(strlen(tooltip), <, 850); g_assert_nonnull(strstr(tooltip, "4096"));
     guint notifications = 0;

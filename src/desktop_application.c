@@ -39,7 +39,7 @@ void activate(GtkApplication *application, gpointer user_data)
                          g_getenv("TIO_GUI_NON_UNIQUE") != NULL
                              ? "tio-gui — Preview"
                              : "tio-gui");
-    gtk_window_set_default_size(GTK_WINDOW(app->window), 1000, 660);
+    gtk_window_set_default_size(GTK_WINDOW(app->window), 1000, 720);
 
     /* The window owns the menu and the notebook; every session lives on a page
        inside it. */
@@ -54,6 +54,7 @@ void activate(GtkApplication *application, gpointer user_data)
     app->settings_button = GTK_MENU_BUTTON(gtk_menu_button_new());
     gtk_menu_button_set_icon_name(app->settings_button, "emblem-system-symbolic");
     gtk_widget_set_tooltip_text(GTK_WIDGET(app->settings_button), _("Application settings"));
+    tio_ui_message(GTK_WIDGET(app->settings_button), "i18n-tooltip", "Application settings");
     app->settings_popover = GTK_POPOVER(gtk_popover_new());
     gtk_popover_set_position(app->settings_popover, GTK_POS_BOTTOM);
     gtk_widget_set_halign(GTK_WIDGET(app->settings_popover), GTK_ALIGN_START);
@@ -68,19 +69,29 @@ void activate(GtkApplication *application, gpointer user_data)
     app->new_tab_button = GTK_BUTTON(gtk_button_new_from_icon_name("list-add-symbolic"));
     gtk_button_set_has_frame(app->new_tab_button, FALSE);
     gtk_widget_set_tooltip_text(GTK_WIDGET(app->new_tab_button), _("New session"));
+    tio_ui_message(GTK_WIDGET(app->new_tab_button), "i18n-tooltip", "New session");
     g_signal_connect_swapped(app->new_tab_button, "clicked", G_CALLBACK(tio_app_add_tab), app);
 
-    GtkWidget *actions = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 2);
+    GtkWidget *chrome = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+    GtkWidget *actions = tio_adaptive_bar_new(2);
+    gtk_widget_add_css_class(actions, "tio-header-actions");
     GtkWidget *tools = gtk_menu_button_new();
     gtk_menu_button_set_label(GTK_MENU_BUTTON(tools), _("Tools"));
     GtkWidget *tools_popover = gtk_popover_new();
     gtk_popover_set_child(GTK_POPOVER(tools_popover), build_tools_popover(app));
     gtk_menu_button_set_popover(GTK_MENU_BUTTON(tools), tools_popover);
-    gtk_box_append(GTK_BOX(actions), tools);
-    gtk_box_append(GTK_BOX(actions), GTK_WIDGET(app->settings_button));
-    gtk_box_append(GTK_BOX(actions), GTK_WIDGET(app->new_tab_button));
-    tio_ui_attach_unified_chrome(GTK_WINDOW(app->window), root, GTK_WIDGET(app->notebook), actions);
-    gtk_notebook_set_action_widget(app->notebook, actions, GTK_PACK_START);
+    tio_ui_message(tools, "i18n-label", "Tools");
+    GtkWidget *search = gtk_button_new_from_icon_name("edit-find-symbolic");
+    gtk_widget_set_tooltip_text(search, _("Search terminal…"));
+    tio_ui_message(search, "i18n-tooltip", "Search terminal…");
+    gtk_actionable_set_action_name(GTK_ACTIONABLE(search), "win.search");
+    tio_adaptive_bar_append(actions, tools, 60);
+    tio_adaptive_bar_append(actions, search, 80);
+    tio_adaptive_bar_append(actions, GTK_WIDGET(app->settings_button), 30);
+    tio_adaptive_bar_append(actions, GTK_WIDGET(app->new_tab_button), 90);
+    gtk_box_append(GTK_BOX(chrome), actions);
+    tio_ui_attach_unified_chrome(GTK_WINDOW(app->window), root, GTK_WIDGET(app->notebook), chrome);
+    gtk_notebook_set_action_widget(app->notebook, chrome, GTK_PACK_START);
     apply_theme(app->settings.theme);
 
     g_signal_connect(app->notebook, "switch-page", G_CALLBACK(on_notebook_switch_page), app);

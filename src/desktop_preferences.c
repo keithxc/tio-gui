@@ -192,6 +192,8 @@ GtkWidget *build_settings_popover(TioApp *app)
     app->settings_title_label = appearance.title; app->appearance_section_label = appearance.appearance;
     app->theme_label = appearance.theme_label; app->language_label = appearance.language_label;
     app->theme_dropdown = appearance.theme; app->language_dropdown = appearance.language;
+    tio_adaptive_dropdown_configure(app->theme_dropdown, FALSE);
+    tio_adaptive_dropdown_configure(app->language_dropdown, FALSE);
 
     /* What is left in the popover applies to the whole window. */
     app->general_section_label = GTK_LABEL(make_label(_("General")));

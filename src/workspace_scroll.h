@@ -11,6 +11,7 @@ typedef struct {
     GtkCheckButton *follow;
     GtkAdjustment *adjustment;
     gulong value_id, bounds_id;
+    guint follow_idle;
     gboolean scrolling, pointer_down;
 } TioScrollBind;
 
@@ -20,6 +21,7 @@ static inline void tio_ui_scroll_unref(gpointer data)
 {
     TioScrollBind *b = data;
     if (--b->refs) return;
+    g_clear_handle_id(&b->follow_idle, g_source_remove);
     if (b->value_id && g_signal_handler_is_connected(b->adjustment, b->value_id)) g_signal_handler_disconnect(b->adjustment, b->value_id);
     if (b->bounds_id && g_signal_handler_is_connected(b->adjustment, b->bounds_id)) g_signal_handler_disconnect(b->adjustment, b->bounds_id);
     g_clear_object(&b->adjustment);
@@ -74,11 +76,25 @@ static inline void tio_ui_scroll_vadj_changed(GtkAdjustment *a, gpointer data)
     }
     tio_ui_scroll_unref(b);
 }
+static inline gboolean tio_ui_scroll_follow_idle(gpointer data)
+{
+    TioScrollBind *b = data;
+    b->follow_idle = 0;
+    g_autoptr(GtkScrolledWindow) scroll = g_object_ref(b->scroll);
+    if (tio_ui_scroll_current(b) && gtk_widget_get_mapped(GTK_WIDGET(scroll)) &&
+        gtk_check_button_get_active(b->follow))
+        tio_ui_console_scroll_to_bottom(scroll);
+    return G_SOURCE_REMOVE;
+}
 static inline void tio_ui_scroll_vadj_bounds(GtkAdjustment *a, gpointer data)
 {
     TioScrollBind *b = tio_ui_scroll_binding(data);
-    if (b && a == b->adjustment && gtk_check_button_get_active(b->follow))
-        tio_ui_console_scroll_to_bottom(GTK_SCROLLED_WINDOW(data));
+    /* GtkTextView can update bounds while it lays out or paints. Scrolling
+     * there invalidates the scrollbar partway through that very frame. */
+    if (b && a == b->adjustment && !b->follow_idle && !b->pointer_down &&
+        gtk_widget_get_mapped(GTK_WIDGET(data)) && gtk_check_button_get_active(b->follow) &&
+        gtk_adjustment_get_value(a) < gtk_adjustment_get_upper(a) - gtk_adjustment_get_page_size(a))
+        b->follow_idle = g_idle_add(tio_ui_scroll_follow_idle, b);
 }
 static inline void tio_ui_scroll_adjustment(GObject *obj, GParamSpec *pspec, gpointer data)
 {
@@ -87,6 +103,7 @@ static inline void tio_ui_scroll_adjustment(GObject *obj, GParamSpec *pspec, gpo
     if (!b) return;
     GtkAdjustment *a = gtk_scrolled_window_get_vadjustment(b->scroll);
     if (a != b->adjustment) {
+        g_clear_handle_id(&b->follow_idle, g_source_remove);
         if (b->value_id && g_signal_handler_is_connected(b->adjustment, b->value_id)) g_signal_handler_disconnect(b->adjustment, b->value_id);
         if (b->bounds_id && g_signal_handler_is_connected(b->adjustment, b->bounds_id)) g_signal_handler_disconnect(b->adjustment, b->bounds_id);
         g_set_object(&b->adjustment, a);
@@ -99,7 +116,10 @@ static inline void tio_ui_scroll_pressed(GtkGestureClick *g, int n, double x, do
 {
     (void)g; (void)n; (void)x; (void)y;
     TioScrollBind *b = tio_ui_scroll_binding(data);
-    if (b) b->pointer_down = TRUE;
+    if (b) {
+        b->pointer_down = TRUE;
+        g_clear_handle_id(&b->follow_idle, g_source_remove);
+    }
 }
 static inline void tio_ui_scroll_finish(gpointer data, gboolean released)
 {
@@ -123,7 +143,26 @@ static inline void tio_ui_scroll_unpaired(GtkGestureClick *g, double x, double y
                                           GdkEventSequence *s, gpointer data)
 { (void)g; (void)x; (void)y; (void)s; if (button == GDK_BUTTON_PRIMARY) tio_ui_scroll_finish(data, TRUE); }
 static inline void tio_ui_scroll_unmap(GtkWidget *w, gpointer data)
-{ (void)data; tio_ui_scroll_finish(w, FALSE); }
+{
+    (void)data;
+    TioScrollBind *b = tio_ui_scroll_binding(w);
+    if (b) g_clear_handle_id(&b->follow_idle, g_source_remove);
+    tio_ui_scroll_finish(w, FALSE);
+}
+
+static inline GtkGesture *tio_ui_scroll_gesture(GtkWidget *surface, GtkScrolledWindow *scroll)
+{
+    GtkGesture *press = gtk_gesture_click_new();
+    gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(press), GDK_BUTTON_PRIMARY);
+    gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(press), GTK_PHASE_CAPTURE);
+    g_signal_connect_object(press, "pressed", G_CALLBACK(tio_ui_scroll_pressed), scroll, 0);
+    g_signal_connect_object(press, "released", G_CALLBACK(tio_ui_scroll_released), scroll, 0);
+    /* stopped is a click-count timeout/distance threshold, NOT release. */
+    g_signal_connect_object(press, "cancel", G_CALLBACK(tio_ui_scroll_cancel), scroll, 0);
+    g_signal_connect_object(press, "unpaired-release", G_CALLBACK(tio_ui_scroll_unpaired), scroll, 0);
+    gtk_widget_add_controller(surface, GTK_EVENT_CONTROLLER(press));
+    return press;
+}
 
 static inline void tio_ui_bind_console_scroll(GtkScrolledWindow *scroll, GtkCheckButton *follow)
 {
@@ -134,15 +173,7 @@ static inline void tio_ui_bind_console_scroll(GtkScrolledWindow *scroll, GtkChec
     g_object_set_data_full(G_OBJECT(scroll), "tio-scroll-bind", b, tio_ui_scroll_unref);
     /* Controllers belong to the widget, not to any individual binding. */
     if (!g_object_get_data(G_OBJECT(scroll), "tio-scroll-controller")) {
-        GtkGesture *press = gtk_gesture_click_new();
-        gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(press), GDK_BUTTON_PRIMARY);
-        gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(press), GTK_PHASE_CAPTURE);
-        g_signal_connect_object(press, "pressed", G_CALLBACK(tio_ui_scroll_pressed), scroll, 0);
-        g_signal_connect_object(press, "released", G_CALLBACK(tio_ui_scroll_released), scroll, 0);
-        /* stopped is a click-count timeout/distance threshold, NOT release. */
-        g_signal_connect_object(press, "cancel", G_CALLBACK(tio_ui_scroll_cancel), scroll, 0);
-        g_signal_connect_object(press, "unpaired-release", G_CALLBACK(tio_ui_scroll_unpaired), scroll, 0);
-        gtk_widget_add_controller(GTK_WIDGET(scroll), GTK_EVENT_CONTROLLER(press));
+        GtkGesture *press = tio_ui_scroll_gesture(GTK_WIDGET(scroll), scroll);
         g_object_set_data_full(G_OBJECT(scroll), "tio-scroll-controller", g_object_ref(press), g_object_unref);
         g_signal_connect(scroll, "notify::vadjustment", G_CALLBACK(tio_ui_scroll_adjustment), NULL);
         g_signal_connect(scroll, "unmap", G_CALLBACK(tio_ui_scroll_unmap), NULL);

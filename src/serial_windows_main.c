@@ -85,12 +85,22 @@ static gboolean close_requested(GtkWindow *window, gpointer data)
     }
     quit(app); return TRUE;
 }
+static void header_search(GtkButton *button, gpointer data)
+{
+    (void)button; App *app = data;
+    int index = gtk_notebook_get_current_page(app->notebook);
+    GtkWidget *page = gtk_notebook_get_nth_page(app->notebook, index);
+    Tab *tab = page ? g_object_get_data(G_OBJECT(page), "tab") : NULL;
+    if (!tab || tab->closing) return;
+    gtk_search_bar_set_search_mode(tab->search_bar, TRUE);
+    gtk_widget_grab_focus(GTK_WIDGET(tab->search));
+}
 static void activate(GtkApplication *application, gpointer data)
 {
     App *app = data; if (app->window) { gtk_window_present(app->window); return; }
     app->window = GTK_WINDOW(gtk_application_window_new(application));
     g_object_set_data(G_OBJECT(app->window), "tio-gui", app);
-    gtk_window_set_title(app->window, "tio-gui " TIO_GUI_VERSION " — Serial"); gtk_window_set_default_size(app->window, 1000, 660);
+    gtk_window_set_title(app->window, "tio-gui " TIO_GUI_VERSION " — Serial"); gtk_window_set_default_size(app->window, 1000, 720);
     g_signal_connect(app->window, "close-request", G_CALLBACK(close_requested), app);
 #ifdef G_OS_WIN32
     if (windows_console_native_font_path) {
@@ -117,15 +127,25 @@ static void activate(GtkApplication *application, gpointer data)
     GtkWidget *root = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0); gtk_window_set_child(app->window, root);
     app->notebook = GTK_NOTEBOOK(gtk_notebook_new()); gtk_notebook_set_scrollable(app->notebook, TRUE);
     gtk_notebook_set_show_border(app->notebook, FALSE); gtk_widget_set_vexpand(GTK_WIDGET(app->notebook), TRUE);
-    GtkWidget *actions = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 2);
-    tio_ui_attach_unified_chrome(app->window, root, GTK_WIDGET(app->notebook), actions);
-    GtkWidget *settings = gtk_menu_button_new(); gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(settings), "emblem-system-symbolic");
+    GtkWidget *chrome = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+    GtkWidget *actions = tio_adaptive_bar_new(2);
+    gtk_widget_add_css_class(actions, "tio-header-actions");
+    gtk_box_append(GTK_BOX(chrome), actions);
+    tio_ui_attach_unified_chrome(app->window, root, GTK_WIDGET(app->notebook), chrome);
+    GtkWidget *settings = gtk_menu_button_new(); gtk_menu_button_set_label(GTK_MENU_BUTTON(settings), _("Tools"));
+    tio_ui_message(settings, "i18n-label", "Tools");
     gtk_widget_set_tooltip_text(settings, _("Application settings"));
+    tio_ui_message(settings, "i18n-tooltip", "Application settings");
     GtkWidget *popover = gtk_popover_new(); gtk_widget_set_halign(popover, GTK_ALIGN_START); gtk_popover_set_offset(GTK_POPOVER(popover), 12, 0); gtk_popover_set_child(GTK_POPOVER(popover), windows_console_preferences(app));
-    gtk_menu_button_set_popover(GTK_MENU_BUTTON(settings), popover); append(actions, settings);
+    gtk_menu_button_set_popover(GTK_MENU_BUTTON(settings), popover); tio_adaptive_bar_append(actions, settings, 60);
+    GtkWidget *search = gtk_button_new_from_icon_name("edit-find-symbolic");
+    gtk_widget_set_tooltip_text(search, _("Search terminal…"));
+    tio_ui_message(search, "i18n-tooltip", "Search terminal…");
+    g_signal_connect(search, "clicked", G_CALLBACK(header_search), app);
+    tio_adaptive_bar_append(actions, search, 80);
     GtkWidget *add = gtk_button_new_from_icon_name("list-add-symbolic"); gtk_button_set_has_frame(GTK_BUTTON(add), FALSE);
-    gtk_widget_set_tooltip_text(add, _("New session")); append(actions, add); g_signal_connect(add, "clicked", G_CALLBACK(add_clicked), app);
-    gtk_notebook_set_action_widget(app->notebook, actions, GTK_PACK_START);
+    gtk_widget_set_tooltip_text(add, _("New session")); tio_ui_message(add, "i18n-tooltip", "New session"); tio_adaptive_bar_append(actions, add, 90); g_signal_connect(add, "clicked", G_CALLBACK(add_clicked), app);
+    gtk_notebook_set_action_widget(app->notebook, chrome, GTK_PACK_START);
     windows_console_install_css();
     windows_console_native_theme(app);
     for (guint i = 0; i < app->settings.tab_configs->len; i++) windows_console_new_tab(app, g_ptr_array_index(app->settings.tab_configs, i));

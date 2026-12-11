@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "windows_console_private.h"
 #include "windows_console_runtime.h"
+#include "ui_adaptive_metrics.h"
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
 #elif defined(G_OS_WIN32)
@@ -97,6 +98,7 @@ gboolean windows_console_save(App *app, GError **error)
 void windows_console_native_language(const char *language)
 {
     native_set_language(native_language_normalize(language));
+    tio_ui_adaptive_metrics_refresh(gdk_display_get_default());
 }
 void windows_console_native_theme(App *app)
 {
@@ -167,6 +169,8 @@ GtkWidget *windows_console_preferences(App *app)
         !g_strcmp0(app->settings.theme, "dark") ? 2 : !g_strcmp0(app->settings.theme, "light") ? 1 : 0);
     append(ui.root, win_wave_mouse_preference(app));
     app->theme = ui.theme; app->language = ui.language;
+    tio_adaptive_dropdown_configure(app->theme, FALSE);
+    tio_adaptive_dropdown_configure(app->language, FALSE);
     g_object_set_data(G_OBJECT(app->language), "user-content", GINT_TO_POINTER(1));
     g_signal_connect(app->theme, "notify::selected", G_CALLBACK(preferences_changed), app);
     g_signal_connect(app->language, "notify::selected", G_CALLBACK(preferences_changed), app);

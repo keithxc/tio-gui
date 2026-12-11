@@ -20,7 +20,10 @@ void tio_command_deck_refresh(GtkWidget *deck);
 /* Call before backend/config destruction, including externally retained pages. */
 void tio_command_deck_shutdown(GtkWidget *deck);
 /* bottom: horizontal wrap GtkBox; side: plain vertical GtkBox beside console.
- * Initially bottom; an always-accessible bottom handle restores either dock. */
+ * Initially bottom, behind the workspace Commands toggle. Closing Commands
+ * hides the right dock too; dock controls remain reachable after reopening.
+ * Macros wrap inside a vertically scrollable viewport at the bottom and form
+ * one vertical column at the right. Unbounded user names remain scrollable. */
 void tio_command_deck_mount(GtkWidget *deck, GtkWidget *bottom, GtkWidget *side);
 void tio_command_deck_page_shutdown(GtkWidget *page);
 void tio_command_deck_page_refresh(GtkWidget *page);

@@ -2,6 +2,7 @@
 #pragma once
 #include <gtk/gtk.h>
 #include <math.h>
+#include "ui_adaptive_controls.h"
 #ifdef __APPLE__
 #include "macos_window.h"
 #endif
@@ -400,13 +401,13 @@ static inline void tio_ui_attach_header_drag(GtkWindow *window, GtkWidget *noteb
     g_signal_connect_object(hd->drag, "cancel", G_CALLBACK(tio_hd_cancel), header, 0);
 }
 
-/* Attach unified frameless chrome across macOS, Linux, and Windows:
- * binds window dragging and titlebar clicks strictly to empty space in the
- * notebook's top header strip (never wrapping the page content stack), hides
- * the OS titlebar row, and places traffic lights at top-left. */
+/* Shared compact chrome; dragging remains confined to empty header space. */
 static inline void tio_ui_attach_unified_chrome(GtkWindow *window, GtkWidget *root,
                                                 GtkWidget *notebook, GtkWidget *actions)
 {
+    gtk_widget_add_css_class(actions, "compact-controls");
+    gtk_notebook_set_scrollable(GTK_NOTEBOOK(notebook), TRUE);
+    gtk_widget_set_hexpand(notebook, TRUE);
     gtk_widget_add_css_class(GTK_WIDGET(window), "tio-workspace");
     gtk_widget_add_css_class(GTK_WIDGET(window), "tio-unified");
     gtk_widget_add_css_class(root, "workspace-content");

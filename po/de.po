@@ -2293,3 +2293,24 @@ msgstr "Rückmeldung des Steuerimpulses fehlgeschlagen. Ursprünglicher Zustand 
 #: src/desktop_instrument_lines.c
 msgid "Serial pulse reset handle unavailable"
 msgstr "Handle zum Zurückstellen des Steuerimpulses nicht verfügbar"
+
+#: src/workspace_ui.h
+msgid "Lines / Options"
+msgstr "Leitungen / Optionen"
+
+#: src/workspace_ui.h
+msgid "Commands"
+msgstr "Befehle"
+
+#: src/workspace_ui.h
+msgid "Timed"
+msgstr "Zeitgesteuert"
+
+msgid "Serial lines and connection options"
+msgstr "Serielle Steuerleitungen und Verbindungsoptionen"
+
+msgid "Timed auto-send"
+msgstr "Zeitgesteuertes Senden"
+
+msgid "HEX payload and checksum"
+msgstr "HEX-Nutzdaten und Prüfsumme"

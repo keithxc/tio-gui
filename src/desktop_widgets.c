@@ -176,11 +176,13 @@ TioTab *tio_tab_new(TioApp *app)
     tab->refresh_button = GTK_WIDGET(connection.refresh); tab->baud_label = connection.baud_label;
     tab->baud_dropdown = connection.baud; tab->custom_baud_entry = connection.custom_baud;
     tab->connect_button = connection.connect;
+    tio_adaptive_dropdown_configure(tab->device_dropdown, TRUE);
+    tio_adaptive_dropdown_configure(tab->baud_dropdown, FALSE);
     GtkListItemFactory *device_factory = gtk_signal_list_item_factory_new();
     g_signal_connect(device_factory, "setup", G_CALLBACK(on_device_item_setup), tab);
     g_signal_connect(device_factory, "bind", G_CALLBACK(on_device_item_bind), tab);
     gtk_drop_down_set_list_factory(tab->device_dropdown, device_factory); g_object_unref(device_factory);
-    /* Keep only frequently used switches on the main workspace. */
+    /* Infrequent display switches live in the shared Lines / Options popover. */
     GtkWidget *options = tab->workspace.options;
 
     tab->timestamp_check = GTK_CHECK_BUTTON(gtk_check_button_new_with_label(_("Timestamps")));
@@ -288,7 +290,7 @@ TioTab *tio_tab_new(TioApp *app)
     gtk_box_append(GTK_BOX(options), tab->session_settings_expander);
     gtk_box_append(GTK_BOX(tab->workspace.advanced), settings_scroll);
 
-    /* Status and actions share the same row as the display switches. */
+    /* Detailed session messages stay available in options without a status row. */
     GtkWidget *status_bar = options;
     tab->status_led = connection.status_led;
     tab->status_label = GTK_LABEL(gtk_label_new(_("Ready")));
@@ -307,10 +309,7 @@ TioTab *tio_tab_new(TioApp *app)
     gtk_widget_add_css_class(GTK_WIDGET(tab->session_label), "session-status");
     gtk_box_append(GTK_BOX(status_bar), GTK_WIDGET(tab->session_label));
 
-    tab->clear_terminal_button = GTK_BUTTON(gtk_button_new_with_label(_("Clear")));
-    gtk_widget_set_tooltip_text(GTK_WIDGET(tab->clear_terminal_button),
-                                _("Clear the terminal and its scrollback history"));
-    gtk_box_append(GTK_BOX(status_bar), GTK_WIDGET(tab->clear_terminal_button));
+    tab->clear_terminal_button = GTK_BUTTON(tab->workspace.clear);
 
     gtk_box_append(GTK_BOX(tab->workspace.search), build_search_bar(tab));
     g_object_bind_property(tab->search_bar, "search-mode-enabled", tab->workspace.search, "visible", G_BINDING_SYNC_CREATE);
@@ -330,6 +329,7 @@ TioTab *tio_tab_new(TioApp *app)
 
     GtkWidget *terminal_frame = tio_ui_console_frame(NULL);
     GtkWidget *terminal_scroll = gtk_scrolled_window_new();
+    gtk_widget_add_css_class(terminal_scroll, "tio-terminal-viewport");
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(terminal_scroll),
                                    GTK_POLICY_NEVER,
                                    GTK_POLICY_AUTOMATIC);
@@ -356,6 +356,7 @@ TioTab *tio_tab_new(TioApp *app)
         tio_highlighter_new(gtk_text_view_get_buffer(tab->highlight_view));
     tio_highlighter_rules(tab->highlighter, app->settings.highlight_rules ? app->settings.highlight_rules : "", NULL);
     GtkWidget *highlight_scroll = gtk_scrolled_window_new();
+    gtk_widget_add_css_class(highlight_scroll, "tio-terminal-viewport");
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(highlight_scroll),
                                    GTK_POLICY_NEVER,
                                    GTK_POLICY_AUTOMATIC);
@@ -386,6 +387,7 @@ TioTab *tio_tab_new(TioApp *app)
     TioSendUi send = tio_send_ui_new(tab->workspace.send, TRUE);
     tab->history_button = send.history; tab->send_entry = send.entry;
     tab->line_ending_dropdown = send.ending; tab->send_button = send.send;
+    tio_adaptive_dropdown_configure(tab->line_ending_dropdown, FALSE);
     gtk_widget_set_tooltip_text(GTK_WIDGET(tab->send_entry), _("Press Up and Down to browse the send history"));
     tab->history_popover = GTK_POPOVER(gtk_popover_new());
     gtk_popover_set_position(tab->history_popover, GTK_POS_TOP);

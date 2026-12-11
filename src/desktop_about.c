@@ -239,6 +239,7 @@ void on_about_clicked(GtkButton *button, gpointer data)
     g_signal_connect(copy, "clicked", G_CALLBACK(copy_diagnostics), window);
     gtk_box_append(GTK_BOX(box), links);
     about_set_diagnostics(GTK_WINDOW(window), _("Checking tio version…"));
+    tio_adaptive_window_clamp_min(GTK_WINDOW(window));
     gtk_window_present(GTK_WINDOW(window));
     g_autoptr(GError) error = NULL;
     GSubprocess *process = g_subprocess_new(G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_PIPE,

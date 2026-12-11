@@ -3,10 +3,13 @@
 #include "desktop_internal.h"
 #include "desktop_display.h"
 #include "serial_composer.h"
+#include "ui_adaptive_metrics.h"
 
 gboolean apply_language(const char *language)
 {
-    return ui_language_select(language);
+    gboolean selected = ui_language_select(language);
+    tio_ui_adaptive_metrics_refresh(gdk_display_get_default());
+    return selected;
 }
 
 /* Replacing one row of a GtkStringList makes GtkDropDown drop its selection,
@@ -44,6 +47,7 @@ static void retranslate_serial_controls(GtkWidget *widget)
     id = g_object_get_data(G_OBJECT(widget), "i18n-label");
     if (id && GTK_IS_LABEL(widget)) gtk_label_set_text(GTK_LABEL(widget), ui_translate(id));
     else if (id && GTK_IS_BUTTON(widget)) gtk_button_set_label(GTK_BUTTON(widget), ui_translate(id));
+    else if (id && GTK_IS_MENU_BUTTON(widget)) gtk_menu_button_set_label(GTK_MENU_BUTTON(widget), ui_translate(id));
     if (GTK_IS_ENTRY(widget)) {
         id = g_object_get_data(G_OBJECT(widget), "i18n-placeholder");
         if (id) gtk_entry_set_placeholder_text(GTK_ENTRY(widget), ui_translate(id));
@@ -180,6 +184,7 @@ static void retranslate_tab(TioTab *tab)
     update_session_label(tab);
     update_settings_previews(tab);
     retranslate_serial_controls(tab->content);
+    retranslate_serial_controls(tab->sequence_window);
     tio_composer_refresh(tab->content);
     desktop_display_tick(tab);
 }
@@ -196,6 +201,7 @@ void retranslate_ui(TioTab *tab)
     /* Shared controls must finish in the visible session's state. No notebook
        selection or tab creation is needed to update an inactive session. */
     if (app->active) retranslate_tab(app->active);
+    retranslate_serial_controls(gtk_notebook_get_action_widget(app->notebook, GTK_PACK_START));
     app->retranslating = retranslating;
 }
 

@@ -366,7 +366,11 @@ void on_customize_quick_buttons(GtkButton *button, gpointer user_data)
 {
     (void)button;
     TioTab *tab = user_data;
-    if (tab->quick_window) { gtk_window_present(GTK_WINDOW(tab->quick_window)); return; }
+    if (tab->quick_window) {
+        tio_adaptive_window_clamp_min(GTK_WINDOW(tab->quick_window));
+        gtk_window_present(GTK_WINDOW(tab->quick_window));
+        return;
+    }
     QuickButtonEditor *editor = g_new0(QuickButtonEditor, 1);
     editor->tab = tab;
     editor->window = gtk_window_new();
@@ -399,8 +403,11 @@ void on_customize_quick_buttons(GtkButton *button, gpointer user_data)
             tab->config.quick_payloads[index], tab->config.quick_modes[index], tab->config.quick_endings[index]);
         editor->label_entries[index] = fields.label; editor->payload_entries[index] = fields.payload;
         editor->modes[index] = fields.mode; editor->endings[index] = fields.ending;
+        tio_adaptive_dropdown_configure(fields.mode, FALSE);
+        tio_adaptive_dropdown_configure(fields.ending, FALSE);
         const char *crcs[] = {_("None"), "CRC-8/SMBUS", "CRC-16/MODBUS (LE)", "CRC-32/ISO-HDLC (LE)", NULL};
         editor->crcs[index] = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(crcs));
+        tio_adaptive_dropdown_configure(editor->crcs[index], FALSE);
         gtk_drop_down_set_selected(editor->modes[index], tab->config.quick_modes[index]);
         gtk_drop_down_set_selected(editor->endings[index], tab->config.quick_endings[index]);
         gtk_drop_down_set_selected(editor->crcs[index], tab->config.quick_crcs[index]);
@@ -463,6 +470,7 @@ void on_customize_quick_buttons(GtkButton *button, gpointer user_data)
     quick_editor_preview(editor);
     g_signal_connect(cancel, "clicked", G_CALLBACK(on_quick_editor_cancel), editor);
     g_signal_connect(save, "clicked", G_CALLBACK(on_quick_editor_save), editor);
+    tio_adaptive_window_clamp_min(GTK_WINDOW(editor->window));
     gtk_window_present(GTK_WINDOW(editor->window));
 }
 

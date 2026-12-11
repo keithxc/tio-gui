@@ -55,6 +55,7 @@ void desktop_display_attach(TioTab *tab)
     if (tio_crt_display_get(tab->content)) return;
     TioCrtDisplay *display = tio_crt_display_attach(tab->content, tab->terminal_stack,
         GTK_BOX(tab->workspace.options), ui_translate, snapshot, live, tab);
+    tio_crt_display_set_toolbar(display, tab->workspace.toolbar, tab->workspace.clear, tab->workspace.lines);
     if (tab->config.hex_output) tio_crt_display_set_mode(display, TIO_DISPLAY_HEX);
     gtk_widget_set_visible(GTK_WIDGET(tab->highlight_toggle), TRUE);
     gtk_widget_set_visible(GTK_WIDGET(tab->hex_toggle), FALSE);

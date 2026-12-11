@@ -23,7 +23,8 @@ typedef struct {
 } TioComposerBackend;
 
 /* Owns entry::activate and send::clicked; callers must not also connect them.
- * Adds one wrapping controls row and a compact preview. No idle timer. */
+ * Adds Timed / HEX popovers to the registered send bar (or an ad hoc entry
+ * row). No idle timer or additional visible workspace rows. */
 void tio_composer_attach(GtkWidget *page, GtkWidget *parent, GtkEntry *entry,
                          GtkDropDown *ending, GtkButton *send,
                          const TioComposerBackend *backend);

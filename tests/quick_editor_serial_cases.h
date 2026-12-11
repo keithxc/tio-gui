@@ -128,12 +128,12 @@ static void check_reconnect_observer(void)
     tab.send_button = GTK_BUTTON(gtk_button_new());
     const char *endings[] = {"None", "LF", "CR", "CRLF", NULL};
     tab.line_ending_dropdown = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(endings));
-    gtk_box_append(GTK_BOX(tab.workspace.send), GTK_WIDGET(tab.send_entry));
-    gtk_box_append(GTK_BOX(tab.workspace.send), GTK_WIDGET(tab.line_ending_dropdown));
-    gtk_box_append(GTK_BOX(tab.workspace.send), GTK_WIDGET(tab.send_button));
+    tio_adaptive_bar_append(tab.workspace.send, GTK_WIDGET(tab.send_entry), 90);
+    tio_adaptive_bar_append(tab.workspace.send, GTK_WIDGET(tab.line_ending_dropdown), 40);
+    tio_adaptive_bar_append(tab.workspace.send, GTK_WIDGET(tab.send_button), 100);
     tab.connect_button = GTK_BUTTON(gtk_button_new()); tab.status_led = gtk_label_new("");
-    gtk_box_append(GTK_BOX(tab.workspace.toolbar), GTK_WIDGET(tab.connect_button));
-    gtk_box_append(GTK_BOX(tab.workspace.toolbar), tab.status_led);
+    tio_adaptive_bar_append(tab.workspace.toolbar, GTK_WIDGET(tab.connect_button), 100);
+    tio_adaptive_bar_append(tab.workspace.toolbar, tab.status_led, 90);
     /* A real raw backend satisfies the shared composer's READY probe. No
      * sending is needed to test observer -> composer sensitivity refresh. */
     int pair[2]; g_assert_cmpint(socketpair(AF_UNIX, SOCK_STREAM, 0, pair), ==, 0);

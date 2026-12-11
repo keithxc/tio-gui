@@ -3,6 +3,7 @@
 #include "log_io_ui.h"
 #include "serial_tools.h"
 #include "native_i18n.h"
+#include "ui_adaptive_metrics.h"
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
 #include <CoreFoundation/CoreFoundation.h>
@@ -70,6 +71,7 @@ static void bundled_runtime(void)
 void tio_native_console_native_language(const char *language)
 {
     native_set_language(native_language_normalize(language));
+    tio_ui_adaptive_metrics_refresh(gdk_display_get_default());
 }
 #ifdef __APPLE__
 gboolean tio_native_console_macos_system_dark(void)
@@ -173,6 +175,9 @@ static GtkWidget *preferences(App *app)
     TioAppearanceUi ui = tio_appearance_ui_new(native_language_names(), native_language_index(app->settings.language),
         !g_strcmp0(app->settings.theme, "dark") ? 2 : !g_strcmp0(app->settings.theme, "light") ? 1 : 0);
     app->theme = ui.theme; app->language = ui.language;
+    gtk_widget_set_size_request(ui.root, -1, -1);
+    tio_adaptive_dropdown_configure(app->theme, FALSE);
+    tio_adaptive_dropdown_configure(app->language, FALSE);
     g_object_set_data(G_OBJECT(app->language), "user-content", GINT_TO_POINTER(1));
     g_signal_connect(app->theme, "notify::selected", G_CALLBACK(preferences_changed), app);
     g_signal_connect(app->language, "notify::selected", G_CALLBACK(preferences_changed), app);
@@ -180,6 +185,19 @@ static GtkWidget *preferences(App *app)
     return ui.root;
 }
 static void add_clicked(GtkButton *b, gpointer data) { (void)b; App *app = data; tio_native_console_new_tab(app, &app->settings.defaults); }
+static void header_search(GtkButton *button, gpointer data)
+{
+    (void)button; App *app = data;
+    GtkWidget *page = gtk_notebook_get_nth_page(app->notebook, gtk_notebook_get_current_page(app->notebook));
+    Tab *tab = page ? g_object_get_data(G_OBJECT(page), "tab") : NULL;
+    if (tab && !tab->closing) tio_native_console_show_search(NULL, tab);
+}
+static void show_preferences(GtkButton *button, gpointer data)
+{
+    (void)button; GtkWindow *window = data;
+    if (!gtk_widget_get_realized(GTK_WIDGET(window))) tio_adaptive_window_clamp_min(window);
+    gtk_window_present(window);
+}
 static void quit_log_error_done(GObject *source, GAsyncResult *result, gpointer data)
 {
     g_autoptr(GtkWindow) window = data;
@@ -258,7 +276,7 @@ void tio_native_console_activate(GtkApplication *application, gpointer data)
     App *app = data; if (app->window) { gtk_window_present(app->window); return; }
     app->window = GTK_WINDOW(gtk_application_window_new(application));
     g_object_set_data(G_OBJECT(app->window), "tio-gui", app);
-    gtk_window_set_title(app->window, "tio-gui " TIO_GUI_VERSION " — Serial"); gtk_window_set_default_size(app->window, 1000, 660);
+    gtk_window_set_title(app->window, "tio-gui " TIO_GUI_VERSION " — Serial");
     g_signal_connect(app->window, "close-request", G_CALLBACK(close_requested), app);
 #ifdef G_OS_WIN32
     if (native_font_path) {
@@ -288,20 +306,40 @@ void tio_native_console_activate(GtkApplication *application, gpointer data)
     gtk_notebook_set_show_border(app->notebook, FALSE); gtk_widget_set_vexpand(GTK_WIDGET(app->notebook), TRUE);
     GtkWidget *actions = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 2);
     tio_ui_attach_unified_chrome(app->window, root, GTK_WIDGET(app->notebook), actions);
+    GtkWidget *header_actions = tio_adaptive_bar_new(2);
+    gtk_widget_add_css_class(header_actions, "tio-header-actions");
+    gtk_box_append(GTK_BOX(actions), header_actions);
     GtkWidget *tools = gtk_menu_button_new(); gtk_menu_button_set_label(GTK_MENU_BUTTON(tools), _("Tools"));
+    tio_ui_message(tools, "i18n-label", "Tools");
+    gtk_widget_set_tooltip_text(tools, _("Tools")); tio_ui_message(tools, "i18n-tooltip", "Tools");
     GtkWidget *tools_popover = gtk_popover_new(); gtk_popover_set_has_arrow(GTK_POPOVER(tools_popover), FALSE);
     gtk_widget_set_halign(tools_popover, GTK_ALIGN_START); gtk_popover_set_child(GTK_POPOVER(tools_popover), tio_native_console_tools_menu(app));
-    gtk_menu_button_set_popover(GTK_MENU_BUTTON(tools), tools_popover); tio_native_console_append(actions, tools);
-    GtkWidget *settings = gtk_menu_button_new(); gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(settings), "emblem-system-symbolic");
+    gtk_menu_button_set_popover(GTK_MENU_BUTTON(tools), tools_popover); tio_adaptive_bar_append(header_actions, tools, 60);
+    GtkWidget *settings = gtk_button_new_from_icon_name("emblem-system-symbolic");
     gtk_widget_set_tooltip_text(settings, _("Application settings"));
-    GtkWidget *popover = gtk_popover_new(); gtk_widget_set_halign(popover, GTK_ALIGN_START); gtk_popover_set_offset(GTK_POPOVER(popover), 12, 0);
-    GtkWidget *preferences_scroll = gtk_scrolled_window_new(); gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(preferences_scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
-    gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(preferences_scroll), 560);
+    tio_ui_message(settings, "i18n-tooltip", "Application settings");
+    GtkWindow *preferences_window = GTK_WINDOW(gtk_window_new());
+    gtk_window_set_title(preferences_window, _("Settings"));
+    tio_ui_message(GTK_WIDGET(preferences_window), "i18n-title", "Settings");
+    gtk_window_set_transient_for(preferences_window, app->window);
+    gtk_window_set_destroy_with_parent(preferences_window, TRUE);
+    gtk_window_set_hide_on_close(preferences_window, TRUE);
+    gtk_window_set_default_size(preferences_window, 520, 620);
+    GtkWidget *preferences_scroll = gtk_scrolled_window_new();
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(preferences_scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
     gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(preferences_scroll), TRUE);
-    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(preferences_scroll), preferences(app)); gtk_popover_set_child(GTK_POPOVER(popover), preferences_scroll);
-    gtk_menu_button_set_popover(GTK_MENU_BUTTON(settings), popover); tio_native_console_append(actions, settings);
+    gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(preferences_scroll), 620);
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(preferences_scroll), preferences(app));
+    gtk_window_set_child(preferences_window, preferences_scroll);
+    g_signal_connect(settings, "clicked", G_CALLBACK(show_preferences), preferences_window);
+    tio_adaptive_bar_append(header_actions, settings, 30);
+    GtkWidget *search = gtk_button_new_from_icon_name("edit-find-symbolic");
+    gtk_widget_set_tooltip_text(search, _("Search terminal…"));
+    tio_ui_message(search, "i18n-tooltip", "Search terminal…");
+    g_signal_connect(search, "clicked", G_CALLBACK(header_search), app);
+    tio_adaptive_bar_append(header_actions, search, 80);
     GtkWidget *add = gtk_button_new_from_icon_name("list-add-symbolic"); gtk_button_set_has_frame(GTK_BUTTON(add), FALSE);
-    gtk_widget_set_tooltip_text(add, _("New session")); tio_native_console_append(actions, add); g_signal_connect(add, "clicked", G_CALLBACK(add_clicked), app);
+    gtk_widget_set_tooltip_text(add, _("New session")); tio_adaptive_bar_append(header_actions, add, 90); g_signal_connect(add, "clicked", G_CALLBACK(add_clicked), app);
     gtk_notebook_set_action_widget(app->notebook, actions, GTK_PACK_START);
     tio_workspace_install_css();
     tio_native_console_native_theme(app);
@@ -310,6 +348,7 @@ void tio_native_console_activate(GtkApplication *application, gpointer data)
 #if defined(G_OS_WIN32) || defined(__APPLE__)
     app->system_theme_timer = g_timeout_add_seconds(1, tio_native_console_poll_system_theme, app);
 #endif
+    gtk_window_set_default_size(app->window, 1000, 720);
     gtk_window_present(app->window);
 }
 

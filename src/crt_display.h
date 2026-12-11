@@ -11,6 +11,9 @@ typedef gchar *(*TioDisplaySnapshot)(gpointer backend, gint *top_line);
 typedef void (*TioDisplayLive)(gpointer backend, guint mode, gboolean bottom);
 TioCrtDisplay *tio_crt_display_attach(GtkWidget *page, GtkStack *stack, GtkBox *controls,
     TioDisplayTranslate translate, TioDisplaySnapshot snapshot, TioDisplayLive live, gpointer backend);
+/* Append the shared workspace actions in reading order. Clear and Lines must
+ * be unparented. Repeated calls leave the installed controls in place. */
+void tio_crt_display_set_toolbar(TioCrtDisplay *display, GtkWidget *toolbar, GtkWidget *clear, GtkWidget *lines);
 /* Stable values: Text=0, HEX=1, HEX+ASCII=2. Text backend options stay independent. */
 guint tio_crt_display_mode(TioCrtDisplay *display);
 void tio_crt_display_set_mode(TioCrtDisplay *display, guint mode);

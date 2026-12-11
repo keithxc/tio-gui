@@ -2,23 +2,9 @@
 /* Shared Linux/native sequence editor and analyzer launcher. Backend adapters precede this include. */
 #include "sequence_ui_types.h"
 #include "dialog_layout.h"
+#include "ui_vertical_layout.h"
+#include "ui_adaptive_controls.h"
 #include "sequence_ui_behavior.h"
-/* User-controlled saved names must wrap, including unbroken identifiers. */
-static void sequence_name_setup(GtkSignalListItemFactory *factory, GtkListItem *item, gpointer data)
-{
-    (void)factory; (void)data;
-    GtkWidget *label = gtk_label_new(NULL);
-    tio_dialog_wrap(GTK_LABEL(label));
-    gtk_label_set_max_width_chars(GTK_LABEL(label), 28);
-    gtk_list_item_set_child(item, label);
-}
-static void sequence_name_bind(GtkSignalListItemFactory *factory, GtkListItem *item, gpointer data)
-{
-    (void)factory; (void)data;
-    GtkStringObject *name = gtk_list_item_get_item(item);
-    gtk_label_set_text(GTK_LABEL(gtk_list_item_get_child(item)),
-                       name ? gtk_string_object_get_string(name) : "");
-}
 static GSList *sequence_editors;
 
 #ifndef TIO_SEQUENCE_UI_API
@@ -255,23 +241,18 @@ TIO_SEQUENCE_UI_API void on_sequences_clicked(GtkButton *button, gpointer data)
     gtk_window_set_destroy_with_parent(GTK_WINDOW(editor->window), TRUE);
     gtk_window_set_default_size(GTK_WINDOW(editor->window), 900, 620);
     g_object_set_data_full(G_OBJECT(editor->window), "sequence-editor", editor, sequence_editor_free);
-    GtkWidget *root = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    GtkWidget *root = tio_ui_vertical(8);
     gtk_widget_set_margin_top(root, 12); gtk_widget_set_margin_bottom(root, 12);
     gtk_widget_set_margin_start(root, 12); gtk_widget_set_margin_end(root, 12);
     gtk_window_set_child(GTK_WINDOW(editor->window), root);
-    GtkWidget *saved = tio_dialog_bank();
+    GtkWidget *saved = tio_adaptive_wrap_box_new(6);
     editor->saved = GTK_DROP_DOWN(gtk_drop_down_new(NULL, NULL));
-    GtkListItemFactory *names = gtk_signal_list_item_factory_new();
-    g_signal_connect(names, "setup", G_CALLBACK(sequence_name_setup), NULL);
-    g_signal_connect(names, "bind", G_CALLBACK(sequence_name_bind), NULL);
-    gtk_drop_down_set_factory(editor->saved, names);
-    gtk_drop_down_set_list_factory(editor->saved, names);
-    g_object_unref(names);
+    tio_adaptive_dropdown_configure(editor->saved, FALSE);
     gtk_widget_set_hexpand(GTK_WIDGET(editor->saved), TRUE);
-    tio_dialog_bank_append(saved, GTK_WIDGET(editor->saved));
-    tio_dialog_bank_append(saved, sequence_button(editor, _("Load"), "load"));
-    tio_dialog_bank_append(saved, sequence_button(editor, _("New"), "new"));
-    tio_dialog_bank_append(saved, sequence_button(editor, _("Delete sequence"), "delete"));
+    tio_adaptive_wrap_box_append(saved, GTK_WIDGET(editor->saved));
+    tio_adaptive_wrap_box_append(saved, sequence_button(editor, _("Load"), "load"));
+    tio_adaptive_wrap_box_append(saved, sequence_button(editor, _("New"), "new"));
+    tio_adaptive_wrap_box_append(saved, sequence_button(editor, _("Delete sequence"), "delete"));
     gtk_widget_add_css_class(saved, "tio-panel-strip");
     gtk_box_append(GTK_BOX(root), saved);
     editor->name = GTK_ENTRY(gtk_entry_new());
@@ -289,24 +270,24 @@ TIO_SEQUENCE_UI_API void on_sequences_clicked(GtkButton *button, gpointer data)
     gtk_widget_add_css_class(GTK_WIDGET(editor->rows_box), "tio-card");
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll), GTK_WIDGET(editor->rows_box));
     gtk_box_append(GTK_BOX(root), scroll);
-    GtkWidget *actions = tio_dialog_bank();
-    tio_dialog_bank_append(actions, sequence_button(editor, _("Add step"), "add"));
-    tio_dialog_bank_append(actions, sequence_button(editor, _("Remove last"), "remove"));
-    tio_dialog_bank_append(actions, sequence_button(editor, _("Save sequence"), "save"));
+    GtkWidget *actions = tio_adaptive_wrap_box_new(6);
+    tio_adaptive_wrap_box_append(actions, sequence_button(editor, _("Add step"), "add"));
+    tio_adaptive_wrap_box_append(actions, sequence_button(editor, _("Remove last"), "remove"));
+    tio_adaptive_wrap_box_append(actions, sequence_button(editor, _("Save sequence"), "save"));
     editor->loop = GTK_CHECK_BUTTON(gtk_check_button_new_with_label(_("Continuous")));
     gtk_widget_set_hexpand(GTK_WIDGET(editor->loop), FALSE);
     gtk_widget_set_halign(GTK_WIDGET(editor->loop), GTK_ALIGN_END);
-    tio_dialog_bank_append(actions, GTK_WIDGET(editor->loop));
-    tio_dialog_bank_append(actions, gtk_label_new(_("Passes")));
+    tio_adaptive_wrap_box_append(actions, GTK_WIDGET(editor->loop));
+    tio_adaptive_wrap_box_append(actions, gtk_label_new(_("Passes")));
     editor->repeat = GTK_SPIN_BUTTON(gtk_spin_button_new_with_range(1, 1000000, 1));
     gtk_widget_set_tooltip_text(GTK_WIDGET(editor->repeat), _("Number of passes (unless continuous)"));
-    tio_dialog_bank_append(actions, GTK_WIDGET(editor->repeat));
+    tio_adaptive_wrap_box_append(actions, GTK_WIDGET(editor->repeat));
     GtkWidget *run = sequence_button(editor, _("Run"), "run");
     gtk_widget_add_css_class(run, "suggested-action");
-    tio_dialog_bank_append(actions, run);
+    tio_adaptive_wrap_box_append(actions, run);
     editor->pause = GTK_BUTTON(sequence_button(editor, _("Pause"), "pause"));
-    tio_dialog_bank_append(actions, GTK_WIDGET(editor->pause));
-    tio_dialog_bank_append(actions, sequence_button(editor, _("Stop"), "stop"));
+    tio_adaptive_wrap_box_append(actions, GTK_WIDGET(editor->pause));
+    tio_adaptive_wrap_box_append(actions, sequence_button(editor, _("Stop"), "stop"));
     gtk_box_append(GTK_BOX(root), actions);
     editor->status = GTK_LABEL(gtk_label_new(_("Disconnect stops the sequence. Closing this editor leaves it running.")));
     gtk_label_set_wrap(editor->status, TRUE);
@@ -318,6 +299,7 @@ TIO_SEQUENCE_UI_API void on_sequences_clicked(GtkButton *button, gpointer data)
     sequence_sync_pause(editor);
     sequence_editors = g_slist_prepend(sequence_editors, editor);
     editor->timer = g_timeout_add(100, sequence_ui_tick, editor);
+    tio_adaptive_window_clamp_min(GTK_WINDOW(editor->window));
     gtk_window_present(GTK_WINDOW(editor->window));
 }
 

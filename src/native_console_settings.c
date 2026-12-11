@@ -159,6 +159,13 @@ void tio_native_console_tools_preferences(GtkWidget *box, App *app)
     app->crt_mouse_check = GTK_CHECK_BUTTON(tio_crt_mouse_preference(app->settings.crt_mouse,
         native_translate, G_CALLBACK(crt_mouse_changed), app));
     tio_native_console_append(card, GTK_WIDGET(app->crt_mouse_check));
+    GtkCheckButton *options[] = {app->restore_tabs, app->crt_mouse_check};
+    for (guint i = 0; i < G_N_ELEMENTS(options); i++) {
+        for (GtkWidget *child = gtk_widget_get_first_child(GTK_WIDGET(options[i])); child;
+             child = gtk_widget_get_next_sibling(child)) {
+            if (GTK_IS_LABEL(child)) tio_adaptive_label_configure(GTK_LABEL(child));
+        }
+    }
     card = tools_card(box, _("Backup")); r = tio_ui_wrap_row(8); tio_native_console_append(card, r);
     GtkWidget *b = tio_native_console_button(r, _("Export settings…"), G_CALLBACK(settings_file), app); g_object_set_data(G_OBJECT(b), "mode", GUINT_TO_POINTER(1));
     gtk_widget_set_hexpand(b, TRUE); gtk_widget_set_hexpand(tio_native_console_button(r, _("Import settings…"), G_CALLBACK(settings_file), app), TRUE);

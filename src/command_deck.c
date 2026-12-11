@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "command_deck_private.h"
 #include "quick_preset_io.h"
+#include "ui_adaptive_controls.h"
 #include <string.h>
 
 const char *tio_deck_tr(TioDeck *d, const char *id)
@@ -76,7 +77,7 @@ static void rows(TioDeck *d)
     TioQuickGroup *g = current(d);
     gtk_editable_set_text(GTK_EDITABLE(d->name), g ? g->name : "");
     gtk_widget_set_sensitive(d->add, g != NULL);
-    int row_height = 0;
+    int row_height = 1;
     const char *colors[] = {NULL, "#f06936", "#38845b", "#387ab8", "#8661ae", "#c64545"};
     for (guint i = 0; g && i < g->commands->len; ++i) {
         TioQuickCommand *c = g->commands->pdata[i];
@@ -100,6 +101,9 @@ static void rows(TioDeck *d)
             GtkWidget *scroll = gtk_scrolled_window_new();
             gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_AUTOMATIC, GTK_POLICY_NEVER);
             gtk_scrolled_window_set_min_content_width(GTK_SCROLLED_WINDOW(scroll), d->right ? 140 : 180);
+            gtk_scrolled_window_set_max_content_width(GTK_SCROLLED_WINDOW(scroll), d->right ? 140 : 180);
+            gtk_scrolled_window_set_propagate_natural_width(GTK_SCROLLED_WINDOW(scroll), FALSE);
+            gtk_widget_set_focusable(scroll, TRUE);
             int width;
             gtk_widget_measure(label, GTK_ORIENTATION_HORIZONTAL, -1, NULL, &width, NULL, NULL);
             gtk_widget_set_size_request(label, width, -1);
@@ -118,15 +122,17 @@ static void rows(TioDeck *d)
         g_signal_connect(gesture, "pressed", G_CALLBACK(secondary), d);
         gtk_widget_add_controller(key, GTK_EVENT_CONTROLLER(gesture));
         gtk_box_append(GTK_BOX(d->keys), key);
-        if (!d->right) {
-            int width, height;
-            gtk_widget_measure(key, GTK_ORIENTATION_HORIZONTAL, -1, NULL, &width, NULL, NULL);
-            gtk_widget_set_size_request(key, width, -1);
-            gtk_widget_measure(key, GTK_ORIENTATION_VERTICAL, width, NULL, &height, NULL, NULL);
-            row_height = MAX(row_height, height);
-        }
+        int width, height;
+        gtk_widget_measure(key, GTK_ORIENTATION_HORIZONTAL, -1, NULL, &width, NULL, NULL);
+        gtk_widget_measure(key, GTK_ORIENTATION_VERTICAL, width, NULL, &height, NULL, NULL);
+        row_height = MAX(row_height, height);
     }
-    gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(d->scroll), d->right ? -1 : row_height);
+    /* An automatic vertical scroller otherwise has a zero content minimum.
+     * Keep a complete key row visible while the remaining wrapped rows scroll. */
+    gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(d->scroll), -1);
+    gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(d->scroll), row_height);
+    if (!d->right)
+        gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(d->scroll), MAX(160, row_height));
 }
 void tio_deck_rebuild(TioDeck *d)
 {
@@ -136,8 +142,11 @@ void tio_deck_rebuild(TioDeck *d)
         gtk_string_list_append(names, ((TioQuickGroup *)d->config->quick_groups->pdata[i])->name);
     d->refreshing = TRUE;
     gtk_drop_down_set_model(GTK_DROP_DOWN(d->group), G_LIST_MODEL(names)); g_object_unref(names);
+    /* A new dropdown has no selection. Start at the first group rather than
+     * clamping GTK_INVALID_LIST_POSITION to the final (possibly empty) group. */
     if (d->config->quick_groups->len)
-        gtk_drop_down_set_selected(GTK_DROP_DOWN(d->group), MIN(old, d->config->quick_groups->len - 1));
+        gtk_drop_down_set_selected(GTK_DROP_DOWN(d->group), old == GTK_INVALID_LIST_POSITION
+            ? 0 : MIN(old, d->config->quick_groups->len - 1));
     d->refreshing = FALSE; rows(d);
 }
 gboolean tio_deck_commit(TioDeck *d, GPtrArray *old)
@@ -195,10 +204,18 @@ static void editor_show(GObject *obj, GParamSpec *spec, gpointer data)
 static void layout(TioDeck *d)
 {
     cancel_edit(d);
-    gtk_orientable_set_orientation(GTK_ORIENTABLE(d->root), d->right ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL);
-    gtk_orientable_set_orientation(GTK_ORIENTABLE(d->keys), d->right ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL);
+    /* Only the macro viewport wraps. Let a real GtkBoxLayout reserve its
+     * share of the bottom row, and explicitly stack every key in the side dock.
+     * GtkOrientable setters must never be used on the custom wrap layout. */
+    gtk_orientable_set_orientation(GTK_ORIENTABLE(d->root),
+        d->right ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL);
+    if (d->keys_right != d->right) {
+        d->keys = d->right ? gtk_box_new(GTK_ORIENTATION_VERTICAL, 3) : tio_adaptive_wrap_box_new(3);
+        gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(d->scroll), d->keys);
+        d->keys_right = d->right;
+    }
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(d->scroll),
-        d->right ? GTK_POLICY_NEVER : GTK_POLICY_AUTOMATIC, d->right ? GTK_POLICY_AUTOMATIC : GTK_POLICY_NEVER);
+        GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
     gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(d->scroll), !d->right);
     gtk_widget_set_vexpand(d->root, d->right);
     gtk_widget_set_hexpand(d->root, !d->right);
@@ -211,7 +228,7 @@ static void layout(TioDeck *d)
             g_object_ref(d->root); if (parent) gtk_box_remove(GTK_BOX(parent), d->root);
             gtk_box_append(GTK_BOX(target), d->root); g_object_unref(d->root);
         }
-        gtk_widget_set_visible(d->side, d->right && !d->collapsed);
+        gtk_widget_set_visible(d->side, d->right && !d->collapsed && gtk_widget_get_visible(d->bottom));
     }
     gtk_widget_set_visible(d->root, !d->collapsed);
     rows(d);
@@ -221,7 +238,12 @@ static void action(GtkButton *b, gpointer data)
     TioDeck *d = data; if (!d->config) return;
     const char *op = g_object_get_data(G_OBJECT(b), "action");
     if (!strcmp(op, "dock")) { d->right = !d->right; d->collapsed = FALSE; layout(d); return; }
-    if (!strcmp(op, "collapse")) { d->collapsed = !d->collapsed; layout(d); return; }
+    if (!strcmp(op, "collapse")) {
+        GtkWidget *trigger = d->bottom ? g_object_get_data(G_OBJECT(d->bottom), "tio-commands-toggle") : NULL;
+        if (trigger) gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(trigger), FALSE);
+        else d->collapsed = !d->collapsed;
+        layout(d); return;
+    }
     if (!strcmp(op, "edit")) { editor_open(d, TRUE); return; }
     if (!strcmp(op, "cancel")) { cancel_edit(d); return; }
     if (!strcmp(op, "send") || !strcmp(op, "load")) {
@@ -282,6 +304,7 @@ static GtkWidget *choice(TioDeck *d, GtkWidget *box, const char *id, const char 
         g_autofree gchar *key = g_strdup_printf("i18n-choice-%u", i);
         g_object_set_data(G_OBJECT(drop), key, (gpointer)options[i]);
     }
+    tio_adaptive_dropdown_configure(GTK_DROP_DOWN(drop), FALSE);
     gtk_box_append(GTK_BOX(row), drop); gtk_box_append(GTK_BOX(box), row); return drop;
 }
 static GtkWidget *popup(GtkWidget *menu, GtkWidget **body)
@@ -344,13 +367,15 @@ GtkWidget *tio_command_deck_new(GtkWidget *page, TioSessionConfig *config,
     g_return_val_if_fail(page && config && callbacks, NULL);
     TioDeck *d = g_new0(TioDeck, 1); d->page = page; d->config = config; d->cb = *callbacks; d->data = data;
     tio_quick_groups_ensure(config);
-    d->root = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 5);
+    d->root = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 3);
     gtk_widget_add_css_class(d->root, "compact-controls");
     gtk_widget_set_hexpand(d->root, TRUE);
     g_object_set_data_full(G_OBJECT(d->root), "tio-deck", d, free_deck);
     g_object_set_data(G_OBJECT(page), "tio-command-deck", d->root);
     d->group = gtk_drop_down_new(NULL, NULL); gtk_widget_set_tooltip_text(d->group, tio_deck_tr(d, "Command groups"));
+    gtk_widget_set_valign(d->group, GTK_ALIGN_START);
     g_object_set_data(G_OBJECT(d->group), "user-content", GINT_TO_POINTER(1));
+    /* Group names are unbounded user text, unlike the finite editor choices. */
     GtkListItemFactory *factory = gtk_signal_list_item_factory_new();
     g_signal_connect(factory, "setup", G_CALLBACK(group_item_setup), NULL);
     g_signal_connect(factory, "bind", G_CALLBACK(group_item_bind), NULL);
@@ -358,10 +383,11 @@ GtkWidget *tio_command_deck_new(GtkWidget *page, TioSessionConfig *config,
     gtk_drop_down_set_list_factory(GTK_DROP_DOWN(d->group), factory); g_object_unref(factory);
     gtk_box_append(GTK_BOX(d->root), d->group);
     g_signal_connect(d->group, "notify::selected", G_CALLBACK(group_changed), d);
-    d->keys = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 5); d->scroll = gtk_scrolled_window_new();
+    d->keys = tio_adaptive_wrap_box_new(3); d->scroll = gtk_scrolled_window_new();
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(d->scroll), d->keys);
     gtk_box_append(GTK_BOX(d->root), d->scroll);
     d->controls = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 2); gtk_box_append(GTK_BOX(d->root), d->controls);
+    gtk_widget_set_valign(d->controls, GTK_ALIGN_START);
     d->add = gtk_menu_button_new(); gtk_menu_button_set_label(GTK_MENU_BUTTON(d->add), "+");
     gtk_widget_set_tooltip_text(d->add, tio_deck_tr(d, "Add command")); gtk_box_append(GTK_BOX(d->controls), d->add);
     GtkWidget *body; d->editor = popup(d->add, &body);
@@ -371,7 +397,7 @@ GtkWidget *tio_command_deck_new(GtkWidget *page, TioSessionConfig *config,
     gtk_widget_set_tooltip_text(d->payload, tio_deck_tr(d, "Payload"));
     GtkWidget *ps = gtk_scrolled_window_new(); gtk_widget_set_size_request(ps, 270, 80);
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(ps), d->payload); gtk_box_append(GTK_BOX(body), ps);
-    const char *modes[] = {"Text escapes", "HEX", "Literal text", NULL}, *endings[] = {"None", "LF", "CR", "CRLF", NULL};
+    const char *modes[] = {"Text escapes", "HEX", "Literal text", NULL}, *endings[] = {"None", "LF", "CR", "CR+LF", NULL};
     const char *crcs[] = {"None", "CRC8", "MODBUS", "CRC32", "Sum8", "XOR", NULL};
     const char *colors[] = {"None", "Orange", "Green", "Blue", "Purple", "Red", NULL};
     d->mode = choice(d, body, "Mode", modes); d->ending = choice(d, body, "Line ending", endings);
@@ -403,11 +429,21 @@ static void restore(GtkButton *b, gpointer root)
     (void)b; TioDeck *d = g_object_get_data(G_OBJECT(root), "tio-deck");
     if (d && d->config) { d->collapsed = !d->collapsed; layout(d); }
 }
+static void commands_visibility(GObject *bottom, GParamSpec *spec, gpointer root)
+{
+    (void)spec;
+    TioDeck *d = g_object_get_data(G_OBJECT(root), "tio-deck");
+    if (!d) return;
+    if (!gtk_widget_get_visible(GTK_WIDGET(bottom))) cancel_edit(d);
+    if (d->side)
+        gtk_widget_set_visible(d->side, d->right && !d->collapsed && gtk_widget_get_visible(GTK_WIDGET(bottom)));
+}
 void tio_command_deck_mount(GtkWidget *deck, GtkWidget *bottom, GtkWidget *side)
 {
     g_return_if_fail(GTK_IS_BOX(bottom) && GTK_IS_BOX(side) && !gtk_widget_get_parent(deck));
     TioDeck *d = g_object_get_data(G_OBJECT(deck), "tio-deck"); g_return_if_fail(d && !d->bottom);
     d->bottom = bottom; d->side = side;
+    g_signal_connect_object(bottom, "notify::visible", G_CALLBACK(commands_visibility), deck, 0);
     g_object_add_weak_pointer(G_OBJECT(bottom), (gpointer *)&d->bottom);
     g_object_add_weak_pointer(G_OBJECT(side), (gpointer *)&d->side);
     d->anchor = gtk_button_new_with_label(tio_deck_tr(d, "Command groups"));
@@ -416,7 +452,13 @@ void tio_command_deck_mount(GtkWidget *deck, GtkWidget *bottom, GtkWidget *side)
     /* The bottom handle keeps a hidden/right deck alive without a reference cycle. */
     g_object_set_data_full(G_OBJECT(d->anchor), "deck-owner", g_object_ref_sink(deck), g_object_unref);
     g_signal_connect_object(d->anchor, "clicked", G_CALLBACK(restore), deck, 0);
-    gtk_box_append(GTK_BOX(bottom), d->anchor); d->right = FALSE; d->collapsed = FALSE; layout(d);
+    gtk_box_append(GTK_BOX(bottom), d->anchor);
+    /* Adjacent actions keep their natural button height when macro keys
+     * occupy multiple rows inside the deck. */
+    for (GtkWidget *child = gtk_widget_get_first_child(bottom); child;
+         child = gtk_widget_get_next_sibling(child))
+        gtk_widget_set_valign(child, GTK_ALIGN_START);
+    d->right = FALSE; d->collapsed = FALSE; layout(d);
 }
 void tio_command_deck_page_shutdown(GtkWidget *page)
 {

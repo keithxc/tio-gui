@@ -182,6 +182,7 @@ static void present_profile_name_dialog(TioTab *tab, TioProfileSaveMode mode)
     g_signal_connect(save, "clicked", G_CALLBACK(on_profile_name_save), dialog);
     g_signal_connect_swapped(dialog->name_entry, "activate", G_CALLBACK(gtk_widget_activate), save);
 
+    tio_adaptive_window_clamp_min(GTK_WINDOW(dialog->window));
     gtk_window_present(GTK_WINDOW(dialog->window));
     gtk_widget_grab_focus(GTK_WIDGET(dialog->name_entry));
 }

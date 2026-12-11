@@ -2297,3 +2297,24 @@ msgstr ""
 #: src/desktop_instrument_lines.c
 msgid "Serial pulse reset handle unavailable"
 msgstr ""
+
+#: src/workspace_ui.h
+msgid "Lines / Options"
+msgstr ""
+
+#: src/workspace_ui.h
+msgid "Commands"
+msgstr ""
+
+#: src/workspace_ui.h
+msgid "Timed"
+msgstr ""
+
+msgid "Serial lines and connection options"
+msgstr ""
+
+msgid "Timed auto-send"
+msgstr ""
+
+msgid "HEX payload and checksum"
+msgstr ""

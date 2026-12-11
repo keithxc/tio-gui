@@ -19,6 +19,8 @@ const char *windows_console_native_translate(const char *id) G_GNUC_FORMAT(1);
 #include "highlighter.h"
 #include "payload.h"
 #include "workspace_ui.h"
+#include "ui_adaptive_bar.h"
+#include "ui_adaptive_controls.h"
 #include "sequence.h"
 
 typedef struct _App App;

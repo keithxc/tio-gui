@@ -89,7 +89,9 @@ static void on_tab_rename(GtkGestureClick *gesture, int presses, double x, doubl
     GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
     gtk_widget_set_margin_top(box, 16); gtk_widget_set_margin_bottom(box, 16);
     gtk_widget_set_margin_start(box, 16); gtk_widget_set_margin_end(box, 16);
-    gtk_box_append(GTK_BOX(box), gtk_label_new(_("Leave blank to use the device name.")));
+    GtkWidget *hint = gtk_label_new(_("Leave blank to use the device name."));
+    tio_adaptive_label_configure(GTK_LABEL(hint));
+    gtk_box_append(GTK_BOX(box), hint);
     rename->entry = GTK_ENTRY(gtk_entry_new());
     gtk_entry_set_max_length(rename->entry, 64);
     gtk_editable_set_text(GTK_EDITABLE(rename->entry), tab->config.tab_name ? tab->config.tab_name : "");
@@ -99,6 +101,7 @@ static void on_tab_rename(GtkGestureClick *gesture, int presses, double x, doubl
     g_signal_connect(save, "clicked", G_CALLBACK(rename_tab_apply), rename);
     gtk_window_set_child(GTK_WINDOW(rename->window), box);
     g_object_set_data_full(G_OBJECT(rename->window), "rename-tab", rename, rename_tab_free);
+    tio_adaptive_window_clamp_min(GTK_WINDOW(rename->window));
     gtk_window_present(GTK_WINDOW(rename->window));
 }
 
@@ -144,8 +147,8 @@ TioTab *tio_app_add_tab(TioApp *app)
     GtkWidget *label_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     tab->tab_label = GTK_LABEL(gtk_label_new(""));
     gtk_widget_set_valign(label_box, GTK_ALIGN_CENTER);
-    gtk_widget_set_margin_top(label_box, 3);
-    gtk_widget_set_margin_bottom(label_box, 3);
+    gtk_widget_set_margin_top(label_box, 1);
+    gtk_widget_set_margin_bottom(label_box, 1);
     gtk_box_append(GTK_BOX(label_box), tio_ui_tab_caption(tab->tab_label));
     GtkGesture *rename = gtk_gesture_click_new();
     gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(rename), 3);

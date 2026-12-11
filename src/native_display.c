@@ -47,6 +47,7 @@ void native_display_attach(Tab *tab)
     if (tio_crt_display_get(tab->page)) return;
     TioCrtDisplay *display = tio_crt_display_attach(tab->page, tab->console_stack, GTK_BOX(tab->workspace.options),
         native_translate, snapshot, live, tab);
+    tio_crt_display_set_toolbar(display, tab->workspace.toolbar, tab->workspace.clear, tab->workspace.lines);
     if (tab->config.hex_output) tio_crt_display_set_mode(display, TIO_DISPLAY_HEX);
     gtk_widget_set_visible(GTK_WIDGET(tab->highlight_toggle), TRUE);
     gtk_widget_set_visible(GTK_WIDGET(tab->counts), FALSE);

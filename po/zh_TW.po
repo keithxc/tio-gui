@@ -2288,3 +2288,24 @@ msgstr "控制線脈衝讀回失敗，已還原原本狀態"
 #: src/desktop_instrument_lines.c
 msgid "Serial pulse reset handle unavailable"
 msgstr "無法取得還原控制線脈衝所需的控制代碼"
+
+#: src/workspace_ui.h
+msgid "Lines / Options"
+msgstr "线路/选项"
+
+#: src/workspace_ui.h
+msgid "Commands"
+msgstr "指令"
+
+#: src/workspace_ui.h
+msgid "Timed"
+msgstr "定时"
+
+msgid "Serial lines and connection options"
+msgstr "序列埠線路與連線選項"
+
+msgid "Timed auto-send"
+msgstr "定時循環傳送"
+
+msgid "HEX payload and checksum"
+msgstr "十六進位資料與校驗和"
