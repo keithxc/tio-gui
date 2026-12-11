@@ -2,15 +2,18 @@
 #include "modbus_ui.h"
 #include "modbus.h"
 #include "payload.h"
-#include <libintl.h>
-#define _(s) gettext(s)
 #ifdef TIO_NATIVE_I18N
 #include "native_i18n.h"
+#else
+#include "ui_language.h"
 #endif
 typedef struct {
     GtkWidget *window, *run;
     GtkSpinButton *unit, *address, *quantity, *value;
     GtkDropDown *function;
+    GtkDropDown *echo_policy;
+    GtkWidget *echo_options;
+    GtkLabel *echo_hint;
     GtkTextView *output;
     GtkLabel *preview;
     gchar *socket;
@@ -28,11 +31,19 @@ static TioModbusRequest request(View *view)
         .address = (guint16)gtk_spin_button_get_value_as_int(view->address),
         .quantity = (guint16)gtk_spin_button_get_value_as_int(view->quantity),
         .value = (guint16)gtk_spin_button_get_value_as_int(view->value),
-        .function = (guint8)(gtk_drop_down_get_selected(view->function) + 1)};
+        .function = (guint8)(gtk_drop_down_get_selected(view->function) + 1),
+        .echo_policy = gtk_drop_down_get_selected(view->function) >= 4
+            ? gtk_drop_down_get_selected(view->echo_policy) : 0};
 }
 static void preview(View *view)
 {
     TioModbusRequest r = request(view); g_autoptr(GError) error = NULL;
+    const char *hints[] = {
+        _("Matching write frames are evidence only; the device write is not confirmed."),
+        _("A validated matching response confirms the write when local echo is disabled."),
+        _("The echoed request is discarded; a second validated response confirms the write.")};
+    gtk_widget_set_visible(view->echo_options, r.function >= 5);
+    gtk_label_set_text(view->echo_hint, hints[MIN(r.echo_policy, 2)]);
     g_autoptr(GBytes) frame = tio_modbus_frame(&r, &error);
     if (!frame) { gtk_label_set_text(view->preview, error->message); return; }
     gsize length; const guint8 *bytes = g_bytes_get_data(frame, &length);
@@ -45,10 +56,15 @@ static void completed(GObject *source, GAsyncResult *result, gpointer data)
 {
     (void)source; GWeakRef *weak = data; g_autoptr(GObject) window = g_weak_ref_get(weak); g_weak_ref_clear(weak); g_free(weak);
     g_autoptr(GError) error = NULL; g_autofree gchar *text = tio_modbus_request_finish(result, &error);
-    if (!window || !gtk_widget_get_visible(GTK_WIDGET(window))) return;
+    if (!window) return;
     View *view = g_object_get_data(window, "modbus-view");
+    if (!view) return;
+    g_clear_object(&view->cancel);
+    /* Hiding keeps the editor reusable. A destroyed window can still have an
+     * external reference, but its child controls no longer exist. */
+    if (!gtk_window_get_child(GTK_WINDOW(window))) return;
+    gtk_widget_set_sensitive(view->run, TRUE);
     gtk_text_buffer_set_text(gtk_text_view_get_buffer(view->output), text ? text : error->message, -1);
-    g_clear_object(&view->cancel); gtk_widget_set_sensitive(view->run, TRUE);
 }
 static void run(GtkButton *button, gpointer data)
 {
@@ -77,24 +93,44 @@ GtkWidget *tio_modbus_window(GtkWindow *parent, const char *socket_path)
     GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8); gtk_window_set_child(GTK_WINDOW(view->window), box);
     gtk_widget_set_margin_start(box, 12); gtk_widget_set_margin_end(box, 12); gtk_widget_set_margin_top(box, 12); gtk_widget_set_margin_bottom(box, 12);
     GtkWidget *hint = gtk_label_new(_("Addresses are zero-based protocol addresses. Functions 1–4 read; 5–6 write one coil/register. Coil write values are 0 or 1. No automatic retries."));
+    gtk_widget_add_css_class(hint, "tio-caption");
     gtk_label_set_wrap(GTK_LABEL(hint), TRUE); gtk_label_set_xalign(GTK_LABEL(hint), 0); gtk_box_append(GTK_BOX(box), hint);
+    GtkWidget *card = gtk_box_new(GTK_ORIENTATION_VERTICAL, 9);
+    gtk_widget_add_css_class(card, "tio-card");
+    gtk_box_append(GTK_BOX(box), card);
     GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     const char *functions[] = {_("01 Read coils"), _("02 Read discrete inputs"), _("03 Read holding registers"), _("04 Read input registers"), _("05 Write single coil"), _("06 Write single register"), NULL};
     view->function = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(functions)); gtk_drop_down_set_selected(view->function, 2);
     gtk_widget_set_hexpand(GTK_WIDGET(view->function), TRUE); gtk_box_append(GTK_BOX(row), GTK_WIDGET(view->function));
     view->unit = spin(row, _("Unit"), 247, 1);
-    gtk_box_append(GTK_BOX(box), row);
+    gtk_box_append(GTK_BOX(card), row);
     row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     view->address = spin(row, _("Address"), 65535, 0); view->quantity = spin(row, _("Read count"), 2000, 2); view->value = spin(row, _("Write value"), 65535, 0);
-    gtk_box_append(GTK_BOX(box), row);
+    gtk_box_append(GTK_BOX(card), row);
     view->preview = GTK_LABEL(gtk_label_new("")); gtk_label_set_selectable(view->preview, TRUE); gtk_label_set_wrap(view->preview, TRUE);
-    gtk_label_set_xalign(view->preview, 0); gtk_widget_add_css_class(GTK_WIDGET(view->preview), "monospace"); gtk_box_append(GTK_BOX(box), GTK_WIDGET(view->preview));
+    gtk_label_set_xalign(view->preview, 0); gtk_widget_add_css_class(GTK_WIDGET(view->preview), "monospace"); gtk_box_append(GTK_BOX(card), GTK_WIDGET(view->preview));
+    view->echo_options = gtk_box_new(GTK_ORIENTATION_VERTICAL, 5);
+    row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    gtk_box_append(GTK_BOX(row), gtk_label_new(_("Local echo")));
+    const char *echo_labels[] = {_("Unknown"), _("No local echo"), _("Request is echoed"), NULL};
+    view->echo_policy = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(echo_labels));
+    gtk_widget_set_hexpand(GTK_WIDGET(view->echo_policy), TRUE);
+    gtk_box_append(GTK_BOX(row), GTK_WIDGET(view->echo_policy));
+    gtk_box_append(GTK_BOX(view->echo_options), row);
+    view->echo_hint = GTK_LABEL(gtk_label_new("")); gtk_label_set_wrap(view->echo_hint, TRUE);
+    gtk_label_set_xalign(view->echo_hint, 0); gtk_widget_add_css_class(GTK_WIDGET(view->echo_hint), "tio-caption");
+    gtk_box_append(GTK_BOX(view->echo_options), GTK_WIDGET(view->echo_hint));
+    gtk_box_append(GTK_BOX(card), view->echo_options);
     view->run = gtk_button_new_with_label(_("Execute request")); gtk_widget_add_css_class(view->run, "suggested-action");
+    gtk_widget_set_halign(view->run, GTK_ALIGN_END);
     g_signal_connect(view->run, "clicked", G_CALLBACK(run), view); gtk_box_append(GTK_BOX(box), view->run);
     view->output = GTK_TEXT_VIEW(gtk_text_view_new()); gtk_text_view_set_editable(view->output, FALSE); gtk_text_view_set_monospace(view->output, TRUE);
+    gtk_text_view_set_left_margin(view->output, 12); gtk_text_view_set_right_margin(view->output, 12);
+    gtk_text_view_set_top_margin(view->output, 10); gtk_text_view_set_bottom_margin(view->output, 10);
     GtkWidget *scroll = gtk_scrolled_window_new(); gtk_widget_set_vexpand(scroll, TRUE); gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll), GTK_WIDGET(view->output)); gtk_box_append(GTK_BOX(box), scroll);
     GtkSpinButton *spins[] = {view->unit, view->address, view->quantity, view->value};
     for (guint i = 0; i < G_N_ELEMENTS(spins); ++i) g_signal_connect(spins[i], "value-changed", G_CALLBACK(changed), view);
     g_signal_connect(view->function, "notify::selected", G_CALLBACK(selected), view);
+    g_signal_connect(view->echo_policy, "notify::selected", G_CALLBACK(selected), view);
     preview(view); gtk_window_present(GTK_WINDOW(view->window)); return view->window;
 }
