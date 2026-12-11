@@ -10,7 +10,7 @@
  * NULL output directories suppress disk writes, never Pango/GSK inspection. */
 typedef struct {
     const char *locale, *theme, *proof_dir;
-    int font, width, height;
+    int font, width, height, inset_width, inset_height;
     guint dialogs, popups, defects;
     gboolean proof;
     GtkWindow *window;
@@ -59,13 +59,45 @@ static char *case_name(Matrix *m, const char *state)
                            m->font, m->width, m->height, suffix);
 }
 
+static gboolean fits_workspace(Matrix *m)
+{
+    GtkWidget *root = GTK_WIDGET(m->window);
+    return gtk_widget_get_width(root) == m->width && gtk_widget_get_height(root) == m->height;
+}
+
+static void request_workspace_size(Matrix *m)
+{
+    gtk_window_set_default_size(m->window, m->width + m->inset_width, m->height + m->inset_height);
+    gtk_widget_queue_resize(GTK_WIDGET(m->window));
+}
+
 static void dimensions(Matrix *m)
 {
-    int width = gtk_widget_get_width(GTK_WIDGET(m->window));
-    int height = gtk_widget_get_height(GTK_WIDGET(m->window));
-    if (width != m->width || height != m->height)
-        g_error("MATRIX %s %s font=%d requested=%dx%d actual=%dx%d (minimum growth is a failure)",
-                m->locale, m->theme, m->font, m->width, m->height, width, height);
+    if (fits_workspace(m)) return;
+    GtkWidget *root = GTK_WIDGET(m->window);
+    /* A delayed native configure can arrive after a dialog opens. A modal
+     * parent may not paint; dispatch configure events without presenting it
+     * or moving focus. GTK's real minimum continues to govern every request. */
+    const gint64 deadline = g_get_monotonic_time() + 3 * G_TIME_SPAN_SECOND;
+    gint64 next_request = 0;
+    while (!fits_workspace(m) && g_get_monotonic_time() < deadline) {
+        gint64 now = g_get_monotonic_time();
+        if (now >= next_request) {
+            request_workspace_size(m);
+            next_request = now + 100 * G_TIME_SPAN_MILLISECOND;
+        }
+        g_main_context_iteration(NULL, FALSE);
+        g_usleep(500);
+    }
+    if (!fits_workspace(m)) {
+        int min_width, min_height;
+        gtk_widget_measure(root, GTK_ORIENTATION_HORIZONTAL, -1, &min_width, NULL, NULL, NULL);
+        gtk_widget_measure(root, GTK_ORIENTATION_VERTICAL, m->width + m->inset_width,
+                           &min_height, NULL, NULL, NULL);
+        g_error("MATRIX %s %s font=%d requested=%dx%d actual=%dx%d CSD=%dx%d minimum=%dx%d",
+                m->locale, m->theme, m->font, m->width, m->height, gtk_widget_get_width(root),
+                gtk_widget_get_height(root), m->inset_width, m->inset_height, min_width, min_height);
+    }
 }
 
 /* Compare the localized active value against the allocated control. Measuring
@@ -197,17 +229,8 @@ static void viewport(Matrix *m, const char *state, double required)
 static void resize_workspace(Matrix *m, int height)
 {
     m->height = height;
-    gtk_window_set_default_size(m->window, m->width, height);
-    gtk_window_present(m->window);
+    request_workspace_size(m);
     settle(GTK_WIDGET(m->window));
-    /* Some GDK backends include the CSD shadow in the default size.
-     * Correct by the observed difference and require the real inner size. */
-    int w = gtk_widget_get_width(GTK_WIDGET(m->window));
-    int h = gtk_widget_get_height(GTK_WIDGET(m->window));
-    if (w < m->width || h < height) {
-        gtk_window_set_default_size(m->window, m->width + MAX(0, m->width - w), height + MAX(0, height - h));
-        settle(GTK_WIDGET(m->window));
-    }
     dimensions(m);
 }
 
@@ -239,6 +262,17 @@ static guint run_axes(const char *locale, const char *theme, int font, int width
     m.window = matrix_workspace_window(workspace);
     m.terminal = matrix_workspace_terminal(workspace);
     g_assert_true(GTK_IS_WINDOW(m.window)); g_assert_true(GTK_IS_WIDGET(m.terminal));
+    /* Calibrate CSD once using the allocated startup window, before issuing
+     * any matrix resize. A pending size must never be treated as decoration. */
+    GtkWidget *root = GTK_WIDGET(m.window);
+    settle(root);
+    int initial_width, initial_height;
+    gtk_window_get_default_size(m.window, &initial_width, &initial_height);
+    m.inset_width = MAX(0, initial_width - gtk_widget_get_width(root));
+    m.inset_height = MAX(0, initial_height - gtk_widget_get_height(root));
+    g_print("MATRIX_CSD %s %s %dpt default=%dx%d inner=%dx%d inset=%dx%d\n", locale, theme, font,
+            initial_width, initial_height, gtk_widget_get_width(root), gtk_widget_get_height(root),
+            m.inset_width, m.inset_height);
     const int widths[] = {680, 960, 1280};
     for (guint i = 0; i < G_N_ELEMENTS(widths); ++i) {
         if (width && width != widths[i]) continue;
