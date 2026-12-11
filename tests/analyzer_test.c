@@ -94,9 +94,70 @@ static void playback(void)
     tio_log_model_free(model);
     g_remove(path); g_rmdir(directory);
 }
+static void preset_validation(void)
+{
+    const char *valid = "[parser]\nversion=1\ntrigger=INFO\nextract=\nfields=temp\nlevels=127\npoints=500\nregex=false\ncase-sensitive=false\n";
+    g_assert_true(rules_import(NULL, valid, strlen(valid), NULL));
+    const char *keys[] = {"levels", "regex", "case-sensitive"};
+    for (guint i = 0; i < G_N_ELEMENTS(keys); ++i) {
+        g_autoptr(GKeyFile) file = g_key_file_new();
+        g_assert_true(g_key_file_load_from_data(file, valid, strlen(valid), G_KEY_FILE_NONE, NULL));
+        g_key_file_set_string(file, "parser", keys[i], "invalid");
+        g_autofree gchar *invalid = g_key_file_to_data(file, NULL, NULL);
+        g_autoptr(GError) error = NULL;
+        g_assert_false(rules_import(NULL, invalid, strlen(invalid), &error));
+        g_assert_nonnull(error);
+        g_key_file_remove_key(file, "parser", keys[i], NULL);
+        g_autofree gchar *missing = g_key_file_to_data(file, NULL, NULL);
+        g_assert_false(rules_import(NULL, missing, strlen(missing), NULL));
+    }
+}
+
+static void summaries_and_plot(void)
+{
+    TioLogModel *model = tio_log_model_new();
+    tio_log_model_command(model, "first\ncontinuation\rrecord", 1);
+    tio_log_model_command(model, "second", 2);
+    GtkWidget *parent = gtk_window_new();
+    GtkWidget *window = tio_analyzer_new(GTK_WINDOW(parent), model);
+    Analyzer *view = g_object_get_data(G_OBJECT(window), "analyzer");
+    apply_filter(NULL, view); tick(view);
+    GtkTextBuffer *buffer = gtk_text_view_get_buffer(view->list);
+    g_assert_cmpint(gtk_text_buffer_get_line_count(buffer), ==, 3);
+    GtkTextIter line;
+    gtk_text_buffer_get_iter_at_line(buffer, &line, 1);
+    gtk_text_buffer_place_cursor(buffer, &line);
+    select_entry(NULL, 1, 0, 0, view);
+    GtkWidget *raw = gtk_widget_get_first_child(GTK_WIDGET(view->details));
+    g_assert_cmpstr(gtk_label_get_text(GTK_LABEL(raw)), ==, "second");
+    /* A normal constant series at large magnitude must stay drawable. */
+    Point point = {1, 1e30}; g_array_append_val(view->points[0], point);
+    cairo_surface_t *surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 400, 200);
+    cairo_t *cr = cairo_create(surface);
+    draw_plot(view->plot, cr, 400, 200, view);
+    g_assert_cmpint(cairo_status(cr), ==, CAIRO_STATUS_SUCCESS);
+    cairo_destroy(cr); cairo_surface_destroy(surface);
+    /* Depth exhaustion must stop traversal even when a container has children. */
+    g_autoptr(JsonNode) root = json_node_new(JSON_NODE_ARRAY);
+    JsonArray *array = json_array_new();
+    for (guint i = 0; i < 20; ++i) json_array_add_int_element(array, i);
+    json_node_take_array(root, array);
+    guint budget = 5;
+    append_json(view->details, "test", root, 16, &budget);
+    g_assert_cmpuint(budget, ==, 4);
+    view->replay_status_locked = TRUE;
+    gtk_label_set_text(view->replay_status, "Loading recording…");
+    tick(view);
+    g_assert_cmpstr(gtk_label_get_text(view->replay_status), ==, "Loading recording…");
+    gtk_window_destroy(GTK_WINDOW(window)); gtk_window_destroy(GTK_WINDOW(parent));
+    tio_log_model_free(model);
+}
+
 int main(int argc, char **argv)
 {
     g_test_init(&argc, &argv, NULL); gtk_init();
+    g_test_add_func("/analyzer/preset-validation", preset_validation);
+    g_test_add_func("/analyzer/summaries-plot-details", summaries_and_plot);
     g_test_add_func("/analyzer/filter-fields-plot-pause", exercise);
     g_test_add_func("/analyzer/async-offline-playback", playback);
     return g_test_run();

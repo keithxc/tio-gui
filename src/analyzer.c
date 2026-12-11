@@ -2,12 +2,12 @@
 #include "analyzer.h"
 #include "capture.h"
 #include "plugin_ui.h"
-#include <libintl.h>
 #include <math.h>
 #include <string.h>
-#define _(s) gettext(s)
 #ifdef TIO_NATIVE_I18N
 #include "native_i18n.h"
+#else
+#include "ui_language.h"
 #endif
 #include "workspace_ui.h"
 
@@ -21,7 +21,9 @@ typedef struct {
     GtkCheckButton *replay_pause, *replay_hex;
     GtkSpinButton *replay_speed;
     GtkLabel *replay_status;
-    guint load_serial;
+    guint load_serial, rules_serial;
+    gboolean replay_status_locked;
+    GCancellable *rule_cancel;
     GtkEntry *filter_entry, *fields_entry, *extract_entry;
     GtkCheckButton *regex, *sensitive, *follow, *levels[TIO_LOG_LEVELS], *curves[3];
     GtkSpinButton *point_limit;
@@ -62,7 +64,7 @@ static void draw_plot(GtkDrawingArea *area, cairo_t *cr, int width, int height, 
     for (int g = 1; g < 6; ++g) { double gx = 65 + g * (width - 80) / 6.0; cairo_move_to(cr, gx, 15); cairo_line_to(cr, gx, height - 30); }
     cairo_stroke(cr); cairo_set_source_rgb(cr, 0.78, 0.76, 0.72);
     if (!isfinite(minimum)) { plot_text(widget, cr, 16, 16, _("Select numeric fields to plot")); return; }
-    if (maximum == minimum) { maximum += .5; minimum -= .5; }
+    gboolean constant = maximum == minimum;
     if (last == first) last += 1;
     char label[80]; g_snprintf(label, sizeof label, "%.5g", maximum); plot_text(widget, cr, 6, 6, label);
     g_snprintf(label, sizeof label, "%.5g", minimum); plot_text(widget, cr, 6, height - 38, label);
@@ -74,7 +76,10 @@ static void draw_plot(GtkDrawingArea *area, cairo_t *cr, int width, int height, 
         for (guint i = 0; i < view->points[k]->len; ++i) {
             Point p = g_array_index(view->points[k], Point, i);
             double x = 65 + (p.x - first) / (last - first) * MAX(1, width - 80);
-            double y = 15 + (maximum - p.y) / (maximum - minimum) * MAX(1, height - 45);
+            double span = maximum - minimum;
+            double ratio = constant ? 0.5 : isfinite(span) ? (maximum - p.y) / span
+                : (maximum / 2 - p.y / 2) / (maximum / 2 - minimum / 2);
+            double y = 15 + ratio * MAX(1, height - 45);
             if (!i) cairo_move_to(cr, x, y); else cairo_line_to(cr, x, y);
         }
         cairo_stroke(cr);
@@ -92,12 +97,13 @@ static void append_json(GtkBox *box, const char *name, JsonNode *node, guint dep
         gtk_widget_set_margin_start(children, 12);
         gtk_expander_set_child(GTK_EXPANDER(expander), children);
         gtk_box_append(box, expander);
+        if (depth >= 16) return;
         if (JSON_NODE_HOLDS_OBJECT(node)) {
             JsonObject *object = json_node_get_object(node);
-            GList *members = json_object_get_members(object);
-            for (GList *item = members; item && *budget; item = item->next)
-                append_json(GTK_BOX(children), item->data, json_object_get_member(object, item->data), depth + 1, budget);
-            g_list_free(members);
+            JsonObjectIter iter; const char *key; JsonNode *value;
+            json_object_iter_init(&iter, object);
+            while (*budget && json_object_iter_next(&iter, &key, &value))
+                append_json(GTK_BOX(children), key, value, depth + 1, budget);
         } else {
             JsonArray *array = json_node_get_array(node);
             for (guint i = 0; i < json_array_get_length(array) && *budget; ++i) {
@@ -182,7 +188,15 @@ static void rebuild(Analyzer *view)
     guint start = matches->len > 1000 ? matches->len - 1000 : 0;
     for (guint i = start; i < matches->len; ++i) {
         TioLogEntry *entry = g_ptr_array_index(matches, i);
-        g_string_append_printf(text, "%s\n", entry->text);
+        for (const char *p = entry->text; *p; ++p) {
+            if (*p == '\n') g_string_append(text, "\\n");
+            else if (*p == '\r') g_string_append(text, "\\r");
+            else if ((guint8)p[0] == 0xe2 && (guint8)p[1] == 0x80 &&
+                     ((guint8)p[2] == 0xa8 || (guint8)p[2] == 0xa9)) {
+                g_string_append(text, (guint8)p[2] == 0xa8 ? "\\u2028" : "\\u2029"); p += 2;
+            } else g_string_append_c(text, *p);
+        }
+        g_string_append_c(text, '\n');
         g_array_append_val(view->ids, entry->id);
     }
     GtkTextBuffer *buffer = gtk_text_view_get_buffer(view->list);
@@ -216,7 +230,7 @@ static void rebuild(Analyzer *view)
 static gboolean tick(gpointer data)
 {
     Analyzer *view = data;
-    if (view->replay) {
+    if (view->replay && !view->replay_status_locked) {
         g_autofree gchar *progress = g_strdup_printf(tio_replay_finished(view->replay)
             ? _("Replay complete: %u/%u events") : _("Replay: %u/%u events"),
             tio_replay_position(view->replay), tio_replay_count(view->replay));
@@ -262,97 +276,7 @@ static void apply_filter(GtkWidget *widget, gpointer data)
     view->rebuild = TRUE;
 }
 
-/* A portable declarative parser preset, with no executable actions. */
-static gchar *rules_export(Analyzer *view)
-{
-    g_autoptr(GKeyFile) file = g_key_file_new();
-    g_key_file_set_integer(file, "parser", "version", 1);
-    g_key_file_set_string(file, "parser", "trigger", gtk_editable_get_text(GTK_EDITABLE(view->filter_entry)));
-    g_key_file_set_boolean(file, "parser", "regex", gtk_check_button_get_active(view->regex));
-    g_key_file_set_boolean(file, "parser", "case-sensitive", gtk_check_button_get_active(view->sensitive));
-    g_key_file_set_string(file, "parser", "extract", gtk_editable_get_text(GTK_EDITABLE(view->extract_entry)));
-    g_key_file_set_string(file, "parser", "fields", gtk_editable_get_text(GTK_EDITABLE(view->fields_entry)));
-    guint mask = 0;
-    for (guint i = 0; i < TIO_LOG_LEVELS; ++i) if (gtk_check_button_get_active(view->levels[i])) mask |= 1u << i;
-    g_key_file_set_integer(file, "parser", "levels", (gint)mask);
-    g_key_file_set_integer(file, "parser", "points", gtk_spin_button_get_value_as_int(view->point_limit));
-    return g_key_file_to_data(file, NULL, NULL);
-}
-static gboolean rules_import(Analyzer *view, const char *text, gsize length, GError **error)
-{
-    g_autoptr(GKeyFile) file = g_key_file_new();
-    if (length > 65536 || memchr(text, 0, length) || !g_key_file_load_from_data(file, text, length, G_KEY_FILE_NONE, error)) return FALSE;
-    g_autofree gchar *trigger = g_key_file_get_string(file, "parser", "trigger", NULL);
-    g_autofree gchar *extract = g_key_file_get_string(file, "parser", "extract", NULL);
-    g_autofree gchar *fields = g_key_file_get_string(file, "parser", "fields", NULL);
-    gint version = g_key_file_get_integer(file, "parser", "version", NULL);
-    gint levels = g_key_file_get_integer(file, "parser", "levels", NULL);
-    gint points = g_key_file_get_integer(file, "parser", "points", NULL);
-    gboolean regex = g_key_file_get_boolean(file, "parser", "regex", NULL);
-    gboolean sensitive = g_key_file_get_boolean(file, "parser", "case-sensitive", NULL);
-    if (version != 1 || !trigger || !extract || !fields || strlen(trigger) > 1024 || strlen(extract) > 1024 ||
-        strlen(fields) > 1024 || levels < 0 || levels > 127 || points < 10 || points > 5000) {
-        g_set_error_literal(error, G_KEY_FILE_ERROR, G_KEY_FILE_ERROR_INVALID_VALUE, "Invalid parser rule fields or version"); return FALSE;
-    }
-    TioLogFilter *filter = tio_log_filter_new(trigger, regex, sensitive, (guint)levels, error);
-    if (!filter) return FALSE;
-    tio_log_filter_free(filter);
-    if (*extract) {
-        filter = tio_log_filter_new(extract, TRUE, TRUE, 127, error);
-        if (!filter) return FALSE;
-        tio_log_filter_free(filter);
-    }
-    view->updating = TRUE;
-    gtk_editable_set_text(GTK_EDITABLE(view->filter_entry), trigger);
-    gtk_editable_set_text(GTK_EDITABLE(view->extract_entry), extract);
-    gtk_editable_set_text(GTK_EDITABLE(view->fields_entry), fields);
-    gtk_check_button_set_active(view->regex, regex); gtk_check_button_set_active(view->sensitive, sensitive);
-    for (guint i = 0; i < TIO_LOG_LEVELS; ++i) gtk_check_button_set_active(view->levels[i], (levels & (1 << i)) != 0);
-    gtk_spin_button_set_value(view->point_limit, points);
-    view->updating = FALSE; apply_filter(NULL, view);
-    return TRUE;
-}
-typedef struct { GWeakRef window; gboolean save; gchar *snapshot; } RuleRequest;
-static void rules_file_selected(GObject *source, GAsyncResult *result, gpointer data)
-{
-    RuleRequest *request = data;
-    g_autoptr(GObject) window = g_weak_ref_get(&request->window);
-    gboolean save = request->save; g_autofree gchar *snapshot = request->snapshot;
-    g_weak_ref_clear(&request->window); g_free(request);
-    g_autoptr(GError) error = NULL;
-    g_autoptr(GFile) file = save ? gtk_file_dialog_save_finish(GTK_FILE_DIALOG(source), result, &error)
-                               : gtk_file_dialog_open_finish(GTK_FILE_DIALOG(source), result, &error);
-    if (!window || !gtk_widget_get_visible(GTK_WIDGET(window)) || !file) return;
-    Analyzer *view = g_object_get_data(window, "analyzer");
-    gboolean ok = FALSE;
-    if (save) ok = g_file_replace_contents(file, snapshot, strlen(snapshot), NULL, FALSE, G_FILE_CREATE_PRIVATE, NULL, NULL, &error);
-    else {
-        g_autoptr(GFileInfo) info = g_file_query_info(file, G_FILE_ATTRIBUTE_STANDARD_TYPE, G_FILE_QUERY_INFO_NONE, NULL, &error);
-        if (info && g_file_info_get_file_type(info) == G_FILE_TYPE_REGULAR) {
-            g_autoptr(GFileInputStream) input = g_file_read(file, NULL, &error);
-            if (input) {
-                gchar text[65537]; gsize length = 0;
-                if (g_input_stream_read_all(G_INPUT_STREAM(input), text, sizeof text, &length, NULL, &error))
-                    ok = rules_import(view, text, length, &error);
-            }
-        }
-    }
-    gtk_label_set_text(view->status, ok ? (save ? _("Parser rules saved") : _("Parser rules loaded"))
-        : error ? error->message : _("Choose a valid parser rule file up to 64 KiB"));
-}
-static void rules_choose(GtkButton *button, gpointer data)
-{
-    Analyzer *view = data;
-    RuleRequest *request = g_new0(RuleRequest, 1);
-    g_weak_ref_init(&request->window, view->window);
-    request->save = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(button), "save"));
-    request->snapshot = request->save ? rules_export(view) : NULL;
-    g_autoptr(GtkFileDialog) dialog = gtk_file_dialog_new();
-    if (request->save) {
-        gtk_file_dialog_set_initial_name(dialog, "board.tiorules");
-        gtk_file_dialog_save(dialog, GTK_WINDOW(view->window), NULL, rules_file_selected, request);
-    } else gtk_file_dialog_open(dialog, GTK_WINDOW(view->window), NULL, rules_file_selected, request);
-}
+#include "analyzer_rules.h"
 
 static void curve_changed(GtkCheckButton *button, gpointer data)
 {
@@ -404,6 +328,8 @@ static void free_analyzer(gpointer data)
 {
     Analyzer *view = data;
     if (view->timer) g_source_remove(view->timer);
+    g_cancellable_cancel(view->rule_cancel);
+    g_clear_object(&view->rule_cancel);
     tio_replay_free(view->replay);
     if (view->owns_model) tio_log_model_free(view->model);
     tio_log_filter_free(view->filter); tio_log_filter_free(view->extractor);
@@ -412,108 +338,21 @@ static void free_analyzer(gpointer data)
     g_free(view);
 }
 
-/* Recordings are loaded off the GTK thread and replayed only into a fresh model. */
-typedef struct { GWeakRef window; gchar *path; guint serial; Analyzer *view; } ReplayLoad;
-static void replay_event(TioCaptureKind kind, const guint8 *bytes, gsize length, gint64 time, gpointer data)
+#include "analyzer_replay.h"
+
+static GtkWidget *analyzer_panel(GtkBox *parent)
 {
-    Analyzer *view = data;
-    if (kind == TIO_CAPTURE_RX && !gtk_check_button_get_active(view->replay_hex)) {
-        tio_log_model_feed(view->model, bytes, length, time);
-        return;
-    }
-    if (kind == TIO_CAPTURE_RX || kind == TIO_CAPTURE_TX || kind == TIO_CAPTURE_INPUT) {
-        g_autoptr(GString) text = g_string_new(kind == TIO_CAPTURE_RX ? "RX " : kind == TIO_CAPTURE_TX ? "TX " : "INPUT ");
-        for (gsize i = 0; i < MIN(length, 1024u); ++i) g_string_append_printf(text, "%02X ", bytes[i]);
-        if (length > 1024) g_string_append_printf(text, "… (%zu bytes total)", length);
-        if (kind == TIO_CAPTURE_RX) {
-            g_string_append_c(text, '\n');
-            tio_log_model_feed(view->model, (const guint8 *)text->str, text->len, time);
-        } else tio_log_model_command(view->model, text->str, time);
-    } else {
-        const char *prefix = kind == TIO_CAPTURE_CONNECT ? "CONNECTED " : kind == TIO_CAPTURE_DISCONNECT ? "DISCONNECTED " : "PARAMETERS ";
-        g_autofree gchar *valid = g_utf8_make_valid((const char *)bytes, (gssize)length);
-        g_autofree gchar *text = g_strconcat(prefix, valid, NULL);
-        tio_log_model_command(view->model, text, time);
-    }
-}
-static void replay_load_free(gpointer data)
-{
-    ReplayLoad *load = data; g_weak_ref_clear(&load->window); g_free(load->path); g_free(load);
-}
-static void replay_load_worker(GTask *task, gpointer source, gpointer task_data, GCancellable *cancellable)
-{
-    (void)source; (void)cancellable;
-    ReplayLoad *load = task_data;
-    g_autoptr(GError) error = NULL;
-    TioReplay *replay = tio_replay_load(load->path, replay_event, load->view, &error);
-    if (!replay) g_task_return_error(task, g_steal_pointer(&error));
-    else g_task_return_pointer(task, replay, (GDestroyNotify)tio_replay_free);
-}
-static void replay_loaded(GObject *source, GAsyncResult *result, gpointer data)
-{
-    (void)source; (void)data;
-    ReplayLoad *load = g_task_get_task_data(G_TASK(result));
-    g_autoptr(GObject) window = g_weak_ref_get(&load->window);
-    g_autoptr(GError) error = NULL;
-    TioReplay *replay = g_task_propagate_pointer(G_TASK(result), &error);
-    if (!window || !gtk_widget_get_visible(GTK_WIDGET(window))) { tio_replay_free(replay); return; }
-    Analyzer *view = g_object_get_data(window, "analyzer");
-    if (load->serial != view->load_serial) { tio_replay_free(replay); return; }
-    if (!replay) { gtk_label_set_text(view->replay_status, error->message); return; }
-    tio_replay_free(view->replay); view->replay = replay;
-    tio_log_model_clear(view->model); view->rebuild = TRUE;
-    tio_replay_speed(replay, gtk_spin_button_get_value(view->replay_speed));
-    tio_replay_pause(replay, gtk_check_button_get_active(view->replay_pause));
-    gtk_label_set_text(view->replay_status, _("Loaded; uncheck Pause replay to play"));
-}
-static void replay_file_finished(GObject *source, GAsyncResult *result, gpointer data)
-{
-    GWeakRef *weak = data;
-    g_autoptr(GObject) window = g_weak_ref_get(weak);
-    g_weak_ref_clear(weak); g_free(weak);
-    g_autoptr(GError) error = NULL;
-    g_autoptr(GFile) file = gtk_file_dialog_open_finish(GTK_FILE_DIALOG(source), result, &error);
-    if (!window || !gtk_widget_get_visible(GTK_WIDGET(window)) || !file) return;
-    Analyzer *view = g_object_get_data(window, "analyzer");
-    g_autofree gchar *path = g_file_get_path(file);
-    if (!path) { gtk_label_set_text(view->replay_status, _("Choose a local recording")); return; }
-    ReplayLoad *load = g_new0(ReplayLoad, 1);
-    g_weak_ref_init(&load->window, window); load->path = g_steal_pointer(&path);
-    load->serial = ++view->load_serial; load->view = view;
-    gtk_label_set_text(view->replay_status, _("Loading recording…"));
-    g_autoptr(GTask) task = g_task_new(NULL, NULL, replay_loaded, NULL);
-    g_task_set_task_data(task, load, replay_load_free);
-    g_task_run_in_thread(task, replay_load_worker);
-}
-static void choose_replay(Analyzer *view)
-{
-    g_autoptr(GtkFileDialog) dialog = gtk_file_dialog_new();
-    gtk_file_dialog_set_title(dialog, _("Open recording or retained part"));
-    GWeakRef *weak = g_new0(GWeakRef, 1); g_weak_ref_init(weak, view->window);
-    gtk_file_dialog_open(dialog, GTK_WINDOW(view->window), NULL, replay_file_finished, weak);
-}
-static void open_replay(GtkButton *button, gpointer data)
-{
-    (void)button;
-    Analyzer *view = data;
-    if (view->owns_model) choose_replay(view);
-    else {
-        GtkWindow *parent = gtk_window_get_transient_for(GTK_WINDOW(view->window));
-        tio_analyzer_open_replay(parent ? parent : GTK_WINDOW(view->window));
-    }
-}
-static void replay_controls_changed(GtkWidget *widget, gpointer data)
-{
-    (void)widget;
-    Analyzer *view = data;
-    tio_replay_pause(view->replay, gtk_check_button_get_active(view->replay_pause));
-    tio_replay_speed(view->replay, gtk_spin_button_get_value(view->replay_speed));
+    GtkWidget *panel = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
+    gtk_widget_add_css_class(panel, "tio-card");
+    gtk_box_append(parent, panel);
+    return panel;
 }
 
 GtkWidget *tio_analyzer_new(GtkWindow *parent, TioLogModel *model)
 {
     Analyzer *view = g_new0(Analyzer, 1);
     view->model = model; view->rebuild = TRUE;
+    view->rule_cancel = g_cancellable_new();
     view->ids = g_array_new(FALSE, FALSE, sizeof(guint64));
     for (guint i = 0; i < 3; ++i) view->points[i] = g_array_new(FALSE, FALSE, sizeof(Point));
     view->window = gtk_window_new();
@@ -522,10 +361,11 @@ GtkWidget *tio_analyzer_new(GtkWindow *parent, TioLogModel *model)
     gtk_window_set_destroy_with_parent(GTK_WINDOW(view->window), TRUE);
     gtk_window_set_default_size(GTK_WINDOW(view->window), 1120, 760);
     g_object_set_data_full(G_OBJECT(view->window), "analyzer", view, free_analyzer);
-    GtkWidget *root = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
-    gtk_widget_set_margin_top(root, 8); gtk_widget_set_margin_bottom(root, 8);
-    gtk_widget_set_margin_start(root, 8); gtk_widget_set_margin_end(root, 8);
+    GtkWidget *root = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
+    gtk_widget_set_margin_top(root, 16); gtk_widget_set_margin_bottom(root, 16);
+    gtk_widget_set_margin_start(root, 16); gtk_widget_set_margin_end(root, 16);
     gtk_window_set_child(GTK_WINDOW(view->window), root);
+    GtkWidget *filter_panel = analyzer_panel(GTK_BOX(root));
     GtkWidget *filters = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     view->filter_entry = GTK_ENTRY(gtk_entry_new());
     gtk_entry_set_placeholder_text(view->filter_entry, _("Filter received lines"));
@@ -540,7 +380,7 @@ GtkWidget *tio_analyzer_new(GtkWindow *parent, TioLogModel *model)
     gtk_box_append(GTK_BOX(filters), GTK_WIDGET(view->regex));
     gtk_box_append(GTK_BOX(filters), GTK_WIDGET(view->sensitive));
     gtk_box_append(GTK_BOX(filters), apply); gtk_box_append(GTK_BOX(filters), GTK_WIDGET(view->follow));
-    gtk_box_append(GTK_BOX(filters), export); gtk_box_append(GTK_BOX(root), filters);
+    gtk_box_append(GTK_BOX(filter_panel), filters);
     GtkWidget *rules_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     const char *rule_labels[] = {_("Load parser rules…"), _("Save parser rules…")};
     for (guint i = 0; i < 2; ++i) {
@@ -552,10 +392,13 @@ GtkWidget *tio_analyzer_new(GtkWindow *parent, TioLogModel *model)
     GtkWidget *plugin = gtk_button_new_with_label(_("Run analysis plugin…"));
     g_signal_connect(plugin, "clicked", G_CALLBACK(open_plugin), view);
     gtk_box_append(GTK_BOX(rules_row), plugin);
-    gtk_box_append(GTK_BOX(root), rules_row);
+    gtk_box_append(GTK_BOX(rules_row), export);
+    gtk_box_append(GTK_BOX(filter_panel), rules_row);
     GtkWidget *recording = gtk_button_new_with_label(_("Open recording…"));
     g_signal_connect(recording, "clicked", G_CALLBACK(open_replay), view);
-    gtk_box_append(GTK_BOX(filters), recording);
+    gtk_box_append(GTK_BOX(rules_row), recording);
+    for (GtkWidget *action = gtk_widget_get_first_child(rules_row); action;
+         action = gtk_widget_get_next_sibling(action)) gtk_widget_add_css_class(action, "flat");
     view->replay_controls = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     view->replay_pause = GTK_CHECK_BUTTON(gtk_check_button_new_with_label(_("Pause replay")));
     gtk_check_button_set_active(view->replay_pause, TRUE);
@@ -571,7 +414,7 @@ GtkWidget *tio_analyzer_new(GtkWindow *parent, TioLogModel *model)
     gtk_box_append(GTK_BOX(view->replay_controls), GTK_WIDGET(view->replay_status));
     g_signal_connect(view->replay_pause, "toggled", G_CALLBACK(replay_controls_changed), view);
     g_signal_connect(view->replay_speed, "value-changed", G_CALLBACK(replay_controls_changed), view);
-    gtk_box_append(GTK_BOX(root), view->replay_controls);
+    gtk_box_append(GTK_BOX(filter_panel), view->replay_controls);
     gtk_widget_set_visible(view->replay_controls, FALSE);
     g_signal_connect(apply, "clicked", G_CALLBACK(apply_filter), view);
     g_signal_connect(view->filter_entry, "activate", G_CALLBACK(apply_filter), view);
@@ -585,8 +428,10 @@ GtkWidget *tio_analyzer_new(GtkWindow *parent, TioLogModel *model)
     }
     GtkWidget *clear = gtk_button_new_with_label(_("Clear analysis"));
     g_signal_connect(clear, "clicked", G_CALLBACK(clear_analysis), view);
-    gtk_box_append(GTK_BOX(levels), clear);
-    gtk_box_append(GTK_BOX(root), levels);
+    gtk_box_append(GTK_BOX(rules_row), clear);
+    gtk_box_append(GTK_BOX(filter_panel), levels);
+    GtkWidget *entries_panel = analyzer_panel(GTK_BOX(root));
+    gtk_widget_set_vexpand(entries_panel, TRUE);
     GtkWidget *paned = gtk_paned_new(GTK_ORIENTATION_HORIZONTAL);
     gtk_widget_set_vexpand(paned, TRUE); gtk_paned_set_position(GTK_PANED(paned), 720);
     view->list = GTK_TEXT_VIEW(gtk_text_view_new());
@@ -603,7 +448,8 @@ GtkWidget *tio_analyzer_new(GtkWindow *parent, TioLogModel *model)
     scroll = gtk_scrolled_window_new();
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll), GTK_WIDGET(view->details));
     gtk_widget_set_size_request(scroll, 260, -1);
-    gtk_paned_set_end_child(GTK_PANED(paned), scroll); gtk_box_append(GTK_BOX(root), paned);
+    gtk_paned_set_end_child(GTK_PANED(paned), scroll); gtk_box_append(GTK_BOX(entries_panel), paned);
+    GtkWidget *plot_panel = analyzer_panel(GTK_BOX(root));
     GtkWidget *plot_options = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     view->fields_entry = GTK_ENTRY(gtk_entry_new());
     gtk_entry_set_placeholder_text(view->fields_entry, _("Plot fields: temp,voltage or col1,col2"));
@@ -620,7 +466,7 @@ GtkWidget *tio_analyzer_new(GtkWindow *parent, TioLogModel *model)
     GtkWidget *plot_apply = gtk_button_new_with_label(_("Plot"));
     g_signal_connect(plot_apply, "clicked", G_CALLBACK(apply_filter), view);
     gtk_box_append(GTK_BOX(plot_options), plot_apply);
-    gtk_box_append(GTK_BOX(root), plot_options);
+    gtk_box_append(GTK_BOX(plot_panel), plot_options);
     GtkWidget *legend = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     for (guint i = 0; i < 3; ++i) {
         view->curves[i] = GTK_CHECK_BUTTON(gtk_check_button_new_with_label("—"));
@@ -628,11 +474,11 @@ GtkWidget *tio_analyzer_new(GtkWindow *parent, TioLogModel *model)
         gtk_box_append(GTK_BOX(legend), GTK_WIDGET(view->curves[i]));
         g_signal_connect(view->curves[i], "toggled", G_CALLBACK(curve_changed), view);
     }
-    gtk_box_append(GTK_BOX(root), legend);
+    gtk_box_append(GTK_BOX(plot_panel), legend);
     view->plot = GTK_DRAWING_AREA(gtk_drawing_area_new());
-    gtk_widget_set_size_request(GTK_WIDGET(view->plot), -1, 180);
+    gtk_widget_set_size_request(GTK_WIDGET(view->plot), -1, 150);
     gtk_drawing_area_set_draw_func(view->plot, draw_plot, view, NULL);
-    gtk_box_append(GTK_BOX(root), GTK_WIDGET(view->plot));
+    gtk_box_append(GTK_BOX(plot_panel), GTK_WIDGET(view->plot));
     view->status = GTK_LABEL(gtk_label_new("")); gtk_label_set_wrap(view->status, TRUE);
     gtk_box_append(GTK_BOX(root), GTK_WIDGET(view->status));
     view->timer = g_timeout_add(250, tick, view);
