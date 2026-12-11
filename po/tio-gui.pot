@@ -2318,3 +2318,78 @@ msgstr ""
 
 msgid "HEX payload and checksum"
 msgstr ""
+
+#: src/analyzer_frames.h
+msgid "Selected frame expired; choose a recent frame"
+msgstr ""
+
+#: src/analyzer_frames.h
+#, c-format
+msgid "%s · %zu bytes · timestamp %lld µs\n"
+msgstr ""
+
+#: src/analyzer_frames.h
+msgid "Frame exceeds 4096-byte inspection limit; checksums not evaluated"
+msgstr ""
+
+#: src/analyzer_frames.h
+msgid "Too short for Modbus RTU"
+msgstr ""
+
+#: src/analyzer_frames.h
+msgid "Plausible Modbus RTU · CRC valid"
+msgstr ""
+
+#: src/analyzer_frames.h
+msgid "Plausible Modbus RTU · bad CRC"
+msgstr ""
+
+#: src/analyzer_frames.h
+msgid "Unclassified binary / noise; no supported Modbus shape"
+msgstr ""
+
+#: src/analyzer_frames.h
+#, c-format
+msgid "RTU candidate: slave %u · function 0x%02X · payload %zu bytes\n"
+msgstr ""
+
+#: src/analyzer_frames.h
+#, c-format
+msgid "CRC16 LE expected %02X %02X · received %02X %02X\n"
+msgstr ""
+
+#: src/analyzer_frames.h
+msgid "Checksum matches: "
+msgstr ""
+
+#: src/analyzer_frames.h
+msgid " · Ambiguous: multiple checksum matches"
+msgstr ""
+
+#: src/analyzer_frames.h
+msgid "\nMatches are evidence only. Transport chunks may split or combine protocol frames. CRC excludes its final 2 bytes; LRC/XOR exclude the final byte. CCITT-FALSE: poly 0x1021, init 0xFFFF, no reflection, xorout 0, big-endian trailer."
+msgstr ""
+
+#: src/analyzer_frames.h
+msgid "No retained RX/TX binary frames"
+msgstr ""
+
+#: src/analyzer_frames.h
+msgid "Binary frame inspector"
+msgstr ""
+
+#: src/analyzer_frames.h
+msgid "Select a retained RX/TX transport chunk (latest 128)"
+msgstr ""
+
+#: src/analyzer_frames.h
+msgid "Inspect latest frame"
+msgstr ""
+
+#: src/analyzer_frames.h
+msgid "CRC OK"
+msgstr ""
+
+#: src/analyzer_frames.h
+msgid "CRC BAD"
+msgstr ""

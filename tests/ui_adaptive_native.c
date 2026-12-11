@@ -96,8 +96,10 @@ void matrix_workspace_dialogs(gpointer workspace, MatrixInspect inspect, gpointe
     gint64 release = g_get_monotonic_time() + G_TIME_SPAN_SECOND;
     while (tab->bridge && g_get_monotonic_time() < release) matrix_spin(2);
     g_assert_null(tab->bridge);
+    matrix_record_modbus(tab->page);
     tio_native_console_on_analyzer_clicked(NULL, tab); g_assert_nonnull(tab->analyzer_window);
-    matrix_dialog(tab->analyzer_window, window, "analyzer", inspect, data); matrix_plugin(tab->analyzer_window, window, inspect, data); matrix_close_popup(tab->analyzer_window);
+    matrix_analyzer(tab->analyzer_window, window, inspect, data);
+    matrix_plugin(tab->analyzer_window, window, inspect, data); matrix_close_popup(tab->analyzer_window);
     GtkWidget *settings = matrix_find(GTK_WIDGET(window), "Application settings", FALSE); g_assert_nonnull(settings);
     GListModel *windows = gtk_window_get_toplevels();
     GtkWindow *prefs = NULL;

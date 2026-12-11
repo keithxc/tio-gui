@@ -5,6 +5,8 @@ typedef struct { GWeakRef window; gchar *path; guint serial; Analyzer *view; } R
 static void replay_event(TioCaptureKind kind, const guint8 *bytes, gsize length, gint64 time, gpointer data)
 {
     Analyzer *view = data;
+    if (kind == TIO_CAPTURE_RX || kind == TIO_CAPTURE_TX)
+        tio_analyzer_record_frame(view->window, kind == TIO_CAPTURE_RX, bytes, length, time);
     if (kind == TIO_CAPTURE_RX && !gtk_check_button_get_active(view->replay_hex)) {
         tio_log_model_feed(view->model, bytes, length, time);
         return;
@@ -50,6 +52,7 @@ static void replay_loaded(GObject *source, GAsyncResult *result, gpointer data)
     view->replay_status_locked = !replay;
     if (!replay) { gtk_label_set_text(view->replay_status, error->message); return; }
     tio_replay_free(view->replay); view->replay = replay;
+    binary_clear(view);
     tio_log_model_clear(view->model); view->rebuild = TRUE;
     g_array_set_size(view->ids, 0);
     gtk_text_buffer_set_text(gtk_text_view_get_buffer(view->list), "", 0);

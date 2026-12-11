@@ -11,7 +11,7 @@
 typedef struct {
     const char *locale, *theme, *proof_dir;
     int font, width, height, inset_width, inset_height;
-    guint dialogs, popups, defects;
+    guint dialogs, popups, defects, inspectors;
     gboolean proof;
     GtkWindow *window;
     GtkWidget *terminal;
@@ -141,10 +141,12 @@ static void capture(Matrix *m, GtkWidget *target, const char *state)
     g_autofree char *name = case_name(m, state);
     dimensions(m);
     measurements(target, gtk_widget_get_native(target), name);
-    gboolean save = m->proof && m->height == 760 && (!strcmp(state, "collapsed") ||
-        (m->width == 680 && (!strcmp(state, "quick-deck") || strstr(state, "overflow"))));
+    gboolean inspector = !strcmp(state, "analyzer-binary-inspector");
+    gboolean save = m->proof && (inspector || (m->height == 760 && (!strcmp(state, "collapsed") ||
+        (m->width == 680 && (!strcmp(state, "quick-deck") || strstr(state, "overflow"))))));
     guint offenders = tio_ui_audit_capture(target, save ? m->proof_dir : NULL, name);
     m->defects += offenders;
+    if (inspector) ++m->inspectors;
 }
 
 /* The backend fixture presents each real application page explicitly. Only
@@ -247,8 +249,10 @@ static void workspace_case(Matrix *m, gpointer workspace)
     if (m->width == 680 && m->font >= 17 && m->popups == before)
         g_error("MATRIX expected at least one usable overflow menu at 680px");
     before = m->dialogs;
+    guint inspectors_before = m->inspectors;
     matrix_workspace_dialogs(workspace, inspect_dialog, m);
     if (m->dialogs == before) g_error("MATRIX backend supplied no dialog combinations");
+    g_assert_cmpuint(m->inspectors, ==, inspectors_before + 1);
 }
 
 static guint run_axes(const char *locale, const char *theme, int font, int width, const char *proof_dir)
@@ -363,7 +367,7 @@ int main(int argc, char **argv)
         for (int l = 1; l < argc; ++l)
             for (guint f = 0; f < G_N_ELEMENTS(fonts); ++f)
                 for (guint t = 0; t < G_N_ELEMENTS(themes); ++t)
-                    defects += run_axes(argv[l], themes[t], fonts[f], 0, NULL);
+                    defects += run_axes(argv[l], themes[t], fonts[f], 0, g_getenv("TIO_ADAPTIVE_PROOF_DIR"));
     }
     g_print("MATRIX_RESULT defects=%u warnings=%d\n", defects, g_atomic_int_get(&warnings));
     return (defects || g_atomic_int_get(&warnings)) ? 1 : 0;

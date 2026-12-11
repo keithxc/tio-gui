@@ -2311,3 +2311,78 @@ msgstr "定期自動送信"
 
 msgid "HEX payload and checksum"
 msgstr "16進データとチェックサム"
+
+#: src/analyzer_frames.h
+msgid "Selected frame expired; choose a recent frame"
+msgstr "選択したフレームは期限切れです。最近のフレームを選択してください"
+
+#: src/analyzer_frames.h
+#, c-format
+msgid "%s · %zu bytes · timestamp %lld µs\n"
+msgstr "%s · %zu バイト · タイムスタンプ %lld µs\n"
+
+#: src/analyzer_frames.h
+msgid "Frame exceeds 4096-byte inspection limit; checksums not evaluated"
+msgstr "フレームが検査上限の 4096 バイトを超えています。チェックサムは未評価です"
+
+#: src/analyzer_frames.h
+msgid "Too short for Modbus RTU"
+msgstr "Modbus RTU として短すぎます"
+
+#: src/analyzer_frames.h
+msgid "Plausible Modbus RTU · CRC valid"
+msgstr "Modbus RTU の可能性あり · CRC 正常"
+
+#: src/analyzer_frames.h
+msgid "Plausible Modbus RTU · bad CRC"
+msgstr "Modbus RTU の可能性あり · CRC 不一致"
+
+#: src/analyzer_frames.h
+msgid "Unclassified binary / noise; no supported Modbus shape"
+msgstr "未分類のバイナリ / ノイズ。対応する Modbus 構造なし"
+
+#: src/analyzer_frames.h
+#, c-format
+msgid "RTU candidate: slave %u · function 0x%02X · payload %zu bytes\n"
+msgstr "RTU 候補：スレーブ %u · 機能 0x%02X · ペイロード %zu バイト\n"
+
+#: src/analyzer_frames.h
+#, c-format
+msgid "CRC16 LE expected %02X %02X · received %02X %02X\n"
+msgstr "CRC16 LE 期待値 %02X %02X · 受信値 %02X %02X\n"
+
+#: src/analyzer_frames.h
+msgid "Checksum matches: "
+msgstr "一致したチェックサム："
+
+#: src/analyzer_frames.h
+msgid " · Ambiguous: multiple checksum matches"
+msgstr " · 判定不確定：複数のチェックサムが一致"
+
+#: src/analyzer_frames.h
+msgid "\nMatches are evidence only. Transport chunks may split or combine protocol frames. CRC excludes its final 2 bytes; LRC/XOR exclude the final byte. CCITT-FALSE: poly 0x1021, init 0xFFFF, no reflection, xorout 0, big-endian trailer."
+msgstr "\n一致は参考情報です。転送ブロックはプロトコルフレームを分割・結合する場合があります。CRC は末尾 2 バイト、LRC/XOR は末尾 1 バイトを除きます。CCITT-FALSE：多項式 0x1021、初期値 0xFFFF、反転なし、最終 XOR 0、末尾はビッグエンディアン。"
+
+#: src/analyzer_frames.h
+msgid "No retained RX/TX binary frames"
+msgstr "保持された RX/TX バイナリフレームはありません"
+
+#: src/analyzer_frames.h
+msgid "Binary frame inspector"
+msgstr "バイナリフレーム検査"
+
+#: src/analyzer_frames.h
+msgid "Select a retained RX/TX transport chunk (latest 128)"
+msgstr "保持された RX/TX 転送ブロックを選択（最新 128 件）"
+
+#: src/analyzer_frames.h
+msgid "Inspect latest frame"
+msgstr "最新フレームを検査"
+
+#: src/analyzer_frames.h
+msgid "CRC OK"
+msgstr "CRC 正常"
+
+#: src/analyzer_frames.h
+msgid "CRC BAD"
+msgstr "CRC 異常"

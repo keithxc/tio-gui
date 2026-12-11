@@ -2309,3 +2309,78 @@ msgstr "定時循環傳送"
 
 msgid "HEX payload and checksum"
 msgstr "十六進位資料與校驗和"
+
+#: src/analyzer_frames.h
+msgid "Selected frame expired; choose a recent frame"
+msgstr "所選訊框已過期；請選擇最近的訊框"
+
+#: src/analyzer_frames.h
+#, c-format
+msgid "%s · %zu bytes · timestamp %lld µs\n"
+msgstr "%s · %zu 位元組 · 時間戳記 %lld µs\n"
+
+#: src/analyzer_frames.h
+msgid "Frame exceeds 4096-byte inspection limit; checksums not evaluated"
+msgstr "訊框超過 4096 位元組檢查上限；未計算檢查碼"
+
+#: src/analyzer_frames.h
+msgid "Too short for Modbus RTU"
+msgstr "長度不足以構成 Modbus RTU"
+
+#: src/analyzer_frames.h
+msgid "Plausible Modbus RTU · CRC valid"
+msgstr "疑似 Modbus RTU · CRC 正確"
+
+#: src/analyzer_frames.h
+msgid "Plausible Modbus RTU · bad CRC"
+msgstr "疑似 Modbus RTU · CRC 錯誤"
+
+#: src/analyzer_frames.h
+msgid "Unclassified binary / noise; no supported Modbus shape"
+msgstr "未分類二進位 / 雜訊；不符合支援的 Modbus 結構"
+
+#: src/analyzer_frames.h
+#, c-format
+msgid "RTU candidate: slave %u · function 0x%02X · payload %zu bytes\n"
+msgstr "RTU 候選：從站 %u · 功能碼 0x%02X · 負載 %zu 位元組\n"
+
+#: src/analyzer_frames.h
+#, c-format
+msgid "CRC16 LE expected %02X %02X · received %02X %02X\n"
+msgstr "CRC16 小端序：預期 %02X %02X · 收到 %02X %02X\n"
+
+#: src/analyzer_frames.h
+msgid "Checksum matches: "
+msgstr "符合的檢查碼："
+
+#: src/analyzer_frames.h
+msgid " · Ambiguous: multiple checksum matches"
+msgstr " · 存在歧義：符合多種檢查碼"
+
+#: src/analyzer_frames.h
+msgid "\nMatches are evidence only. Transport chunks may split or combine protocol frames. CRC excludes its final 2 bytes; LRC/XOR exclude the final byte. CCITT-FALSE: poly 0x1021, init 0xFFFF, no reflection, xorout 0, big-endian trailer."
+msgstr "\n符合結果僅供參考。傳輸區塊可能分割或合併通訊協定訊框。CRC 排除末尾 2 位元組；LRC/XOR 排除末尾 1 位元組。CCITT-FALSE：多項式 0x1021，初值 0xFFFF，不反射，輸出互斥或值 0，尾端大端序。"
+
+#: src/analyzer_frames.h
+msgid "No retained RX/TX binary frames"
+msgstr "沒有保留的 RX/TX 二進位訊框"
+
+#: src/analyzer_frames.h
+msgid "Binary frame inspector"
+msgstr "二進位訊框檢查器"
+
+#: src/analyzer_frames.h
+msgid "Select a retained RX/TX transport chunk (latest 128)"
+msgstr "選擇保留的 RX/TX 傳輸區塊（最近 128 個）"
+
+#: src/analyzer_frames.h
+msgid "Inspect latest frame"
+msgstr "檢查最新訊框"
+
+#: src/analyzer_frames.h
+msgid "CRC OK"
+msgstr "CRC 正確"
+
+#: src/analyzer_frames.h
+msgid "CRC BAD"
+msgstr "CRC 錯誤"

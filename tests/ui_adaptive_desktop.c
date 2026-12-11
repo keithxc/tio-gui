@@ -95,8 +95,10 @@ void matrix_workspace_dialogs(gpointer workspace, MatrixInspect inspect, gpointe
     matrix_sequence(tab->sequence_window, window, inspect, data); matrix_close_popup(tab->sequence_window);
     on_modbus_rtu(NULL, tab); GtkWidget *modbus = matrix_transient(window, "modbus-view");
     matrix_modbus_modes(modbus, window, inspect, data); matrix_close_popup(modbus);
+    matrix_record_modbus(tab->content);
     on_analyzer_clicked(NULL, tab); g_assert_nonnull(tab->analyzer_window);
-    matrix_dialog(tab->analyzer_window, window, "analyzer", inspect, data); matrix_plugin(tab->analyzer_window, window, inspect, data); matrix_close_popup(tab->analyzer_window);
+    matrix_analyzer(tab->analyzer_window, window, inspect, data);
+    matrix_plugin(tab->analyzer_window, window, inspect, data); matrix_close_popup(tab->analyzer_window);
     GtkWidget *preferences = matrix_open_menu(GTK_WIDGET(f->app->settings_button));
     matrix_inspect(preferences, "preferences", inspect, data); matrix_close_popup(preferences);
     on_about_clicked(NULL, f->app); GtkWidget *about = matrix_transient(window, "diagnostic-buffer");

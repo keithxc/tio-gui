@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "../src/analyzer.c"
 #include <glib/gstdio.h>
+#include "analyzer_binary_vectors.h"
 static void exercise(void)
 {
     TioLogModel *model = tio_log_model_new();
@@ -153,9 +154,121 @@ static void summaries_and_plot(void)
     tio_log_model_free(model);
 }
 
+/* Opt-in evidence only: no matrix or unrelated windows are required. */
+static void binary_screenshot(Analyzer *view, const char *state)
+{
+    const char *prefix = g_getenv("TIO_TEST_BINARY_SCREENSHOT");
+    if (!prefix) return;
+    GtkSettings *settings = gtk_settings_get_default();
+    gboolean old_dark = FALSE;
+    g_object_get(settings, "gtk-application-prefer-dark-theme", &old_dark, NULL);
+    gboolean expanded = gtk_expander_get_expanded(view->binary_expander);
+    gtk_expander_set_expanded(view->binary_expander, TRUE);
+    for (guint dark = 0; dark < 2; ++dark) {
+        g_object_set(settings, "gtk-application-prefer-dark-theme", dark != 0, NULL);
+        gint64 until = g_get_monotonic_time() + 300000;
+        while (g_get_monotonic_time() < until) { g_main_context_iteration(NULL, FALSE); g_usleep(1000); }
+        g_autoptr(GdkPaintable) paintable = gtk_widget_paintable_new(view->window);
+        GtkSnapshot *snapshot = gtk_snapshot_new();
+        gdk_paintable_snapshot(paintable, GDK_SNAPSHOT(snapshot), gtk_widget_get_width(view->window), gtk_widget_get_height(view->window));
+        g_autoptr(GskRenderNode) node = gtk_snapshot_free_to_node(snapshot);
+        g_autoptr(GdkTexture) texture = gsk_renderer_render_texture(gtk_native_get_renderer(GTK_NATIVE(view->window)), node, NULL);
+        g_autofree gchar *path = g_strdup_printf("%s-%s-%s.png", prefix, state, dark ? "dark" : "light");
+        g_assert_true(gdk_texture_save_to_png(texture, path));
+    }
+    g_object_set(settings, "gtk-application-prefer-dark-theme", old_dark, NULL);
+    gtk_expander_set_expanded(view->binary_expander, expanded);
+}
+
+static void binary_history(void)
+{
+    TioLogModel *model = tio_log_model_new();
+    GtkWidget *parent = gtk_window_new(), *owner = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+    g_object_ref_sink(owner);
+    const guint8 frame[] = {1,3,0,0,0,10,0xc5,0xcd};
+    tio_analyzer_record_frame(owner, TRUE, frame, sizeof frame, 100);
+    GtkWidget *window = tio_analyzer_new(GTK_WINDOW(parent), model);
+    Analyzer *view = g_object_get_data(G_OBJECT(window), "analyzer");
+    tio_analyzer_set_frame_source(window, owner);
+    g_assert_nonnull(strstr(gtk_label_get_text(view->binary_result), "CRC valid"));
+    g_assert_nonnull(strstr(gtk_label_get_text(view->binary_result), "slave 1"));
+    g_assert_cmpuint(view->binary_selected, ==, 1);
+    g_assert_true(gtk_widget_get_visible(GTK_WIDGET(view->binary_badge)));
+    g_assert_cmpstr(gtk_label_get_text(view->binary_badge), ==, "CRC OK");
+    g_assert_true(gtk_widget_has_css_class(GTK_WIDGET(view->binary_badge), "crc-ok"));
+    g_assert_true(gtk_label_get_selectable(view->binary_result));
+    g_assert_null(strstr(gtk_label_get_text(view->binary_result), "poly 0x1021"));
+    binary_screenshot(view, "ok");
+    guint8 bad[8]; memcpy(bad, frame, 8); bad[7] ^= 1;
+    tio_analyzer_record_frame(owner, FALSE, bad, sizeof bad, 200);
+    GListModel *closed_model = gtk_drop_down_get_model(view->binary_choice);
+    g_object_ref(closed_model);
+    tick(view); /* Closed inspector does not rebuild its dropdown. */
+    g_assert_true(gtk_drop_down_get_model(view->binary_choice) == closed_model);
+    g_assert_cmpuint(view->binary_selected, ==, 1);
+    gtk_expander_set_expanded(view->binary_expander, TRUE);
+    g_assert_cmpuint(view->binary_selected, ==, 2); /* Initial mode follows latest. */
+    g_object_unref(closed_model);
+    g_assert_true(gtk_widget_get_visible(GTK_WIDGET(view->binary_badge)));
+    g_assert_cmpstr(gtk_label_get_text(view->binary_badge), ==, "CRC BAD");
+    g_assert_true(gtk_widget_has_css_class(GTK_WIDGET(view->binary_badge), "crc-bad"));
+    binary_screenshot(view, "bad");
+    binary_latest(NULL, view);
+    g_assert_nonnull(strstr(gtk_label_get_text(view->binary_result), "bad CRC"));
+    g_assert_nonnull(strstr(gtk_label_get_text(view->binary_result), "TX"));
+    gtk_drop_down_set_selected(view->binary_choice, 0);
+    tio_analyzer_record_frame(owner, FALSE, bad, sizeof bad, 250);
+    tick(view);
+    g_assert_cmpuint(view->binary_selected, ==, 1); /* Explicit choice stays pinned. */
+    g_assert_cmpstr(gtk_label_get_text(view->binary_badge), ==, "CRC OK");
+    for (guint i = 0; i < 130; ++i) tio_analyzer_record_frame(owner, TRUE, frame, 8, i);
+    tick(view);
+    g_assert_cmpuint(view->frames->len, ==, 128);
+    g_assert_nonnull(strstr(gtk_label_get_text(view->binary_result), "expired"));
+    tio_analyzer_record_frame(owner, TRUE, frame, 8, 500); tick(view);
+    g_assert_nonnull(strstr(gtk_label_get_text(view->binary_result), "expired"));
+    g_assert_false(gtk_widget_get_visible(GTK_WIDGET(view->binary_badge)));
+    binary_latest(NULL, view);
+    guint64 previous = view->binary_selected;
+    tio_analyzer_record_frame(owner, FALSE, bad, sizeof bad, 550); tick(view);
+    g_assert_cmpuint(view->binary_selected, >, previous); /* Latest action stays live. */
+    g_assert_cmpstr(gtk_label_get_text(view->binary_badge), ==, "CRC BAD");
+    const guint8 noise[] = {0xff, 0xff, 0xff, 0xff, 0xff};
+    tio_analyzer_record_frame(owner, TRUE, noise, sizeof noise, 560); tick(view);
+    g_assert_false(gtk_widget_get_visible(GTK_WIDGET(view->binary_badge)));
+    g_assert_nonnull(strstr(gtk_label_get_text(view->binary_result), "Unclassified binary / noise; no supported Modbus shape"));
+    g_assert_null(strstr(gtk_label_get_text(view->binary_result), "slave"));
+    g_assert_null(strstr(gtk_label_get_text(view->binary_result), "function"));
+    tio_analyzer_record_frame(owner, TRUE, frame, 3, 570); tick(view);
+    g_assert_false(gtk_widget_get_visible(GTK_WIDGET(view->binary_badge)));
+    guint8 large[4097] = {0};
+    tio_analyzer_record_frame(owner, TRUE, large, sizeof large, 600);
+    binary_latest(NULL, view);
+    g_assert_nonnull(strstr(gtk_label_get_text(view->binary_result), "not evaluated"));
+    g_assert_false(gtk_widget_get_visible(GTK_WIDGET(view->binary_badge)));
+    AnalyzerFrame *last = g_ptr_array_index(view->frames, view->frames->len - 1);
+    g_assert_cmpuint(g_bytes_get_size(last->bytes), ==, 4096);
+    clear_analysis(NULL, view);
+    g_assert_cmpuint(view->frames->len, ==, 0);
+    g_assert_nonnull(strstr(gtk_label_get_text(view->binary_result), "No retained"));
+    g_assert_false(gtk_widget_get_visible(GTK_WIDGET(view->binary_badge)));
+    /* Replay RX and TX use original bytes, independent of HEX display setting. */
+    tio_analyzer_set_frame_source(window, window);
+    replay_event(TIO_CAPTURE_RX, frame, 8, 700, view);
+    replay_event(TIO_CAPTURE_TX, bad, 8, 800, view);
+    replay_event(TIO_CAPTURE_INPUT, frame, 8, 900, view);
+    tick(view); g_assert_cmpuint(view->frames->len, ==, 2);
+    binary_latest(NULL, view);
+    g_assert_nonnull(strstr(gtk_label_get_text(view->binary_result), "bad CRC"));
+    gtk_window_destroy(GTK_WINDOW(window)); gtk_window_destroy(GTK_WINDOW(parent));
+    g_object_unref(owner); tio_log_model_free(model);
+}
+
 int main(int argc, char **argv)
 {
     g_test_init(&argc, &argv, NULL); gtk_init();
+    g_test_add_func("/analyzer/binary-vectors", binary_vectors);
+    g_test_add_func("/analyzer/binary-history", binary_history);
     g_test_add_func("/analyzer/preset-validation", preset_validation);
     g_test_add_func("/analyzer/summaries-plot-details", summaries_and_plot);
     g_test_add_func("/analyzer/filter-fields-plot-pause", exercise);

@@ -2,6 +2,13 @@
 if(NOT BUILD_TESTING OR WIN32)
   return()
 endif()
+# Header-only parser vectors require neither GTK nor a display. Keep this shared
+# by the native console (including macOS) and VTE desktop test configurations.
+add_executable(analyzer-binary-test tests/analyzer_binary_test.c)
+# SerialOnly adds directory-wide runtime libraries; vectors use only libc.
+set_property(TARGET analyzer-binary-test PROPERTY LINK_LIBRARIES "")
+add_test(NAME analyzer-binary COMMAND analyzer-binary-test)
+set_tests_properties(analyzer-binary PROPERTIES TIMEOUT 10)
 if(TIO_GUI_SERIAL_ONLY)
   set(workspace_test_library native-console)
   set(workspace_backend_tests composer_native)

@@ -2309,3 +2309,78 @@ msgstr "定时循环发送"
 
 msgid "HEX payload and checksum"
 msgstr "十六进制数据与校验和"
+
+#: src/analyzer_frames.h
+msgid "Selected frame expired; choose a recent frame"
+msgstr "所选帧已过期；请选择最近的帧"
+
+#: src/analyzer_frames.h
+#, c-format
+msgid "%s · %zu bytes · timestamp %lld µs\n"
+msgstr "%s · %zu 字节 · 时间戳 %lld µs\n"
+
+#: src/analyzer_frames.h
+msgid "Frame exceeds 4096-byte inspection limit; checksums not evaluated"
+msgstr "帧超过 4096 字节检查上限；未计算校验和"
+
+#: src/analyzer_frames.h
+msgid "Too short for Modbus RTU"
+msgstr "长度不足以构成 Modbus RTU"
+
+#: src/analyzer_frames.h
+msgid "Plausible Modbus RTU · CRC valid"
+msgstr "疑似 Modbus RTU · CRC 正确"
+
+#: src/analyzer_frames.h
+msgid "Plausible Modbus RTU · bad CRC"
+msgstr "疑似 Modbus RTU · CRC 错误"
+
+#: src/analyzer_frames.h
+msgid "Unclassified binary / noise; no supported Modbus shape"
+msgstr "未分类二进制 / 噪声；不符合支持的 Modbus 结构"
+
+#: src/analyzer_frames.h
+#, c-format
+msgid "RTU candidate: slave %u · function 0x%02X · payload %zu bytes\n"
+msgstr "RTU 候选：从站 %u · 功能码 0x%02X · 载荷 %zu 字节\n"
+
+#: src/analyzer_frames.h
+#, c-format
+msgid "CRC16 LE expected %02X %02X · received %02X %02X\n"
+msgstr "CRC16 小端：预期 %02X %02X · 收到 %02X %02X\n"
+
+#: src/analyzer_frames.h
+msgid "Checksum matches: "
+msgstr "匹配的校验和："
+
+#: src/analyzer_frames.h
+msgid " · Ambiguous: multiple checksum matches"
+msgstr " · 存在歧义：匹配多种校验和"
+
+#: src/analyzer_frames.h
+msgid "\nMatches are evidence only. Transport chunks may split or combine protocol frames. CRC excludes its final 2 bytes; LRC/XOR exclude the final byte. CCITT-FALSE: poly 0x1021, init 0xFFFF, no reflection, xorout 0, big-endian trailer."
+msgstr "\n匹配仅供参考。传输块可能拆分或合并协议帧。CRC 排除末尾 2 字节；LRC/XOR 排除末尾 1 字节。CCITT-FALSE：多项式 0x1021，初值 0xFFFF，不反射，输出异或值 0，尾部大端序。"
+
+#: src/analyzer_frames.h
+msgid "No retained RX/TX binary frames"
+msgstr "没有保留的 RX/TX 二进制帧"
+
+#: src/analyzer_frames.h
+msgid "Binary frame inspector"
+msgstr "二进制帧检查器"
+
+#: src/analyzer_frames.h
+msgid "Select a retained RX/TX transport chunk (latest 128)"
+msgstr "选择保留的 RX/TX 传输块（最近 128 个）"
+
+#: src/analyzer_frames.h
+msgid "Inspect latest frame"
+msgstr "检查最新帧"
+
+#: src/analyzer_frames.h
+msgid "CRC OK"
+msgstr "CRC 正确"
+
+#: src/analyzer_frames.h
+msgid "CRC BAD"
+msgstr "CRC 错误"

@@ -2314,3 +2314,78 @@ msgstr "Zeitgesteuertes Senden"
 
 msgid "HEX payload and checksum"
 msgstr "HEX-Nutzdaten und Prüfsumme"
+
+#: src/analyzer_frames.h
+msgid "Selected frame expired; choose a recent frame"
+msgstr "Der ausgewählte Frame ist abgelaufen; bitte einen aktuellen Frame wählen"
+
+#: src/analyzer_frames.h
+#, c-format
+msgid "%s · %zu bytes · timestamp %lld µs\n"
+msgstr "%s · %zu Bytes · Zeitstempel %lld µs\n"
+
+#: src/analyzer_frames.h
+msgid "Frame exceeds 4096-byte inspection limit; checksums not evaluated"
+msgstr "Frame überschreitet die Prüfgrenze von 4096 Bytes; Prüfsummen nicht ausgewertet"
+
+#: src/analyzer_frames.h
+msgid "Too short for Modbus RTU"
+msgstr "Zu kurz für Modbus RTU"
+
+#: src/analyzer_frames.h
+msgid "Plausible Modbus RTU · CRC valid"
+msgstr "Plausibles Modbus RTU · CRC gültig"
+
+#: src/analyzer_frames.h
+msgid "Plausible Modbus RTU · bad CRC"
+msgstr "Plausibles Modbus RTU · CRC fehlerhaft"
+
+#: src/analyzer_frames.h
+msgid "Unclassified binary / noise; no supported Modbus shape"
+msgstr "Unklassifizierte Binärdaten / Rauschen; keine unterstützte Modbus-Struktur"
+
+#: src/analyzer_frames.h
+#, c-format
+msgid "RTU candidate: slave %u · function 0x%02X · payload %zu bytes\n"
+msgstr "RTU-Kandidat: Slave %u · Funktion 0x%02X · Nutzdaten %zu Bytes\n"
+
+#: src/analyzer_frames.h
+#, c-format
+msgid "CRC16 LE expected %02X %02X · received %02X %02X\n"
+msgstr "CRC16 LE erwartet %02X %02X · empfangen %02X %02X\n"
+
+#: src/analyzer_frames.h
+msgid "Checksum matches: "
+msgstr "Passende Prüfsummen: "
+
+#: src/analyzer_frames.h
+msgid " · Ambiguous: multiple checksum matches"
+msgstr " · Mehrdeutig: mehrere passende Prüfsummen"
+
+#: src/analyzer_frames.h
+msgid "\nMatches are evidence only. Transport chunks may split or combine protocol frames. CRC excludes its final 2 bytes; LRC/XOR exclude the final byte. CCITT-FALSE: poly 0x1021, init 0xFFFF, no reflection, xorout 0, big-endian trailer."
+msgstr "\nTreffer sind nur Hinweise. Übertragungsblöcke können Protokollframes aufteilen oder zusammenfassen. CRC schließt die letzten 2 Bytes aus, LRC/XOR das letzte Byte. CCITT-FALSE: Polynom 0x1021, Initialwert 0xFFFF, keine Reflexion, xorout 0, Big-Endian-Prüfsumme am Ende."
+
+#: src/analyzer_frames.h
+msgid "No retained RX/TX binary frames"
+msgstr "Keine gespeicherten RX/TX-Binärframes"
+
+#: src/analyzer_frames.h
+msgid "Binary frame inspector"
+msgstr "Binärframe-Prüfung"
+
+#: src/analyzer_frames.h
+msgid "Select a retained RX/TX transport chunk (latest 128)"
+msgstr "Gespeicherten RX/TX-Übertragungsblock wählen (letzte 128)"
+
+#: src/analyzer_frames.h
+msgid "Inspect latest frame"
+msgstr "Neuesten Frame prüfen"
+
+#: src/analyzer_frames.h
+msgid "CRC OK"
+msgstr "CRC OK"
+
+#: src/analyzer_frames.h
+msgid "CRC BAD"
+msgstr "CRC FEHLER"

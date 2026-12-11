@@ -3,6 +3,7 @@
 #include "serial_tools.h"
 #include "serial_composer.h"
 
+static GtkWidget *sequence_analyzer_source(Tab *tab) { return tab->page; }
 static gboolean sequence_composer_active(Tab *tab) { return tio_composer_active(tab->page); }
 static gboolean sequence_connected(Tab *tab) { return tab->connected && !tab->bridge; }
 static gboolean sequence_save(Tab *tab, GError **error) { return tio_native_console_save(tab->app, error); }

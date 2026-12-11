@@ -31,6 +31,13 @@ typedef struct {
     GtkSpinButton *point_limit;
     GtkTextView *list;
     GtkBox *details;
+    GPtrArray *frames;
+    GArray *binary_ids;
+    GtkDropDown *binary_choice;
+    GtkLabel *binary_result, *binary_badge;
+    GtkExpander *binary_expander;
+    guint64 binary_revision, binary_selected;
+    gboolean binary_refreshing, binary_live;
     GtkLabel *status;
     GtkDrawingArea *plot;
     GArray *ids, *points[3];
@@ -40,6 +47,8 @@ typedef struct {
     gboolean rebuild, updating;
     gchar *field_names[3];
 } Analyzer;
+
+#include "analyzer_frames.h"
 
 static void plot_text(GtkWidget *widget, cairo_t *cr, double x, double y, const char *text)
 {
@@ -238,6 +247,7 @@ static void rebuild(Analyzer *view)
 static gboolean tick(gpointer data)
 {
     Analyzer *view = data;
+    if (gtk_expander_get_expanded(view->binary_expander)) binary_refresh(view);
     if (view->replay && !view->replay_status_locked) {
         g_autofree gchar *progress = g_strdup_printf(tio_replay_finished(view->replay)
             ? _("Replay complete: %u/%u events") : _("Replay: %u/%u events"),
@@ -328,6 +338,7 @@ static void clear_analysis(GtkButton *button, gpointer data)
     (void)button;
     Analyzer *view = data;
     tio_log_model_clear(view->model);
+    binary_clear(view);
     GtkWidget *child;
     while ((child = gtk_widget_get_first_child(GTK_WIDGET(view->details)))) gtk_box_remove(view->details, child);
     view->rebuild = TRUE;
@@ -341,6 +352,7 @@ static void free_analyzer(gpointer data)
     tio_replay_free(view->replay);
     if (view->owns_model) tio_log_model_free(view->model);
     tio_log_filter_free(view->filter); tio_log_filter_free(view->extractor);
+    g_ptr_array_unref(view->frames); g_array_unref(view->binary_ids);
     g_array_unref(view->ids);
     for (guint i = 0; i < 3; ++i) { g_array_unref(view->points[i]); g_free(view->field_names[i]); }
     g_free(view);
@@ -376,11 +388,14 @@ static GtkWidget *analyzer_entry_field(GtkEntry *entry, const char *hint)
 GtkWidget *tio_analyzer_new(GtkWindow *parent, TioLogModel *model)
 {
     Analyzer *view = g_new0(Analyzer, 1);
+    view->binary_ids = g_array_new(FALSE, FALSE, sizeof(guint64));
+    view->binary_live = TRUE;
     view->model = model; view->rebuild = TRUE;
     view->rule_cancel = g_cancellable_new();
     view->ids = g_array_new(FALSE, FALSE, sizeof(guint64));
     for (guint i = 0; i < 3; ++i) view->points[i] = g_array_new(FALSE, FALSE, sizeof(Point));
     view->window = gtk_window_new();
+    view->frames = g_ptr_array_ref(analyzer_frames(view->window));
     gtk_window_set_title(GTK_WINDOW(view->window), _("Serial log analysis"));
     gtk_window_set_transient_for(GTK_WINDOW(view->window), parent);
     gtk_window_set_destroy_with_parent(GTK_WINDOW(view->window), TRUE);
@@ -459,6 +474,7 @@ GtkWidget *tio_analyzer_new(GtkWindow *parent, TioLogModel *model)
     tio_adaptive_wrap_box_append(rules_row, clear);
     gtk_box_append(GTK_BOX(filter_panel), levels);
     GtkWidget *entries_panel = analyzer_panel(GTK_BOX(root));
+    gtk_box_append(GTK_BOX(entries_panel), binary_panel(view));
     gtk_widget_set_vexpand(entries_panel, TRUE);
     gtk_widget_set_size_request(entries_panel, -1, 180);
     GtkWidget *paned = gtk_paned_new(GTK_ORIENTATION_HORIZONTAL);
@@ -525,6 +541,7 @@ GtkWidget *tio_analyzer_open_replay(GtkWindow *parent)
     TioLogModel *model = tio_log_model_new();
     GtkWidget *window = tio_analyzer_new(parent, model);
     Analyzer *view = g_object_get_data(G_OBJECT(window), "analyzer");
+    tio_analyzer_set_frame_source(window, window);
     view->owns_model = TRUE;
     gtk_window_set_title(GTK_WINDOW(window), _("Recording playback"));
     gtk_widget_set_visible(view->replay_controls, TRUE);

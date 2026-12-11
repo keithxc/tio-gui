@@ -112,6 +112,7 @@ gboolean tio_native_console_tick(gpointer data)
             tio_ui_device_status(tab->status, tio_native_console_entry(tab->device), event->message);
         } else {
             gsize length; const guint8 *bytes = g_bytes_get_data(event->bytes, &length); budget += length;
+            tio_analyzer_record_frame(tab->page, event->kind == TIO_NATIVE_RX, bytes, length, event->arrival_us);
             native_display_feed(tab, event->kind == TIO_NATIVE_RX, bytes, length, event->arrival_us);
             if (tab->capture) tio_capture_record(tab->capture,
                 event->kind == TIO_NATIVE_RX ? TIO_CAPTURE_RX : TIO_CAPTURE_TX, bytes, length, g_get_real_time());

@@ -119,6 +119,7 @@ static void on_raw_tap_read(GObject *source, GAsyncResult *result, gpointer user
         }
     }
     update_highlight_display(tap->tab, tap->buffer, (gsize)count);
+    tio_analyzer_record_frame(tap->tab->content, TRUE, tap->buffer, (gsize)count, g_get_monotonic_time());
     if (tap->tab->capture) tio_capture_record(tap->tab->capture, TIO_CAPTURE_RX, tap->buffer, (gsize)count, g_get_real_time());
     if (tap->tab->log_model) tio_log_model_feed(tap->tab->log_model, tap->buffer, (gsize)count, g_get_real_time());
     raw_tap_read(tap);
@@ -222,6 +223,7 @@ static void on_payload_written(GObject *source, GAsyncResult *result, gpointer d
     if (written && tap->tab) {
         const guint8 *bytes = g_bytes_get_data(tap->sending, NULL);
         desktop_display_feed(tap->tab, FALSE, bytes, written, g_get_monotonic_time());
+        tio_analyzer_record_frame(tap->tab->content, FALSE, bytes, written, g_get_monotonic_time());
     }
     if (ok && tap->tab && tap->tab->capture) {
         gsize length;

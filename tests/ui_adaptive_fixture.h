@@ -2,6 +2,7 @@
 #pragma once
 #include <glib/gstdio.h>
 #include "plugin_ui.h"
+#include "analyzer.h"
 #include "sequence_ui_types.h"
 #include <errno.h>
 #include <stdlib.h>
@@ -83,6 +84,86 @@ static void matrix_dialog(GtkWidget *dialog, GtkWindow *parent, const char *stat
     int height = gtk_widget_get_height(GTK_WIDGET(parent));
     gtk_window_set_default_size(GTK_WINDOW(dialog), gtk_widget_get_width(GTK_WIDGET(parent)), height);
     matrix_inspect(dialog, state, inspect, data);
+}
+static void matrix_record_modbus(GtkWidget *owner)
+{
+    /* Slave 1, read ten holding registers at address zero; CRC16 LE C5 CD.
+     * Seed the transport owner, never the analyzer window: the production
+     * open handler must attach the correct tab's retained frames itself. */
+    static const guint8 frame[] = {0x01, 0x03, 0x00, 0x00, 0x00, 0x0A, 0xC5, 0xCD};
+    g_assert_true(GTK_IS_WIDGET(owner));
+    tio_analyzer_record_frame(owner, TRUE, frame, sizeof(frame), g_get_monotonic_time());
+}
+static GtkWidget *matrix_binary_result(GtkWidget *root)
+{
+    if (GTK_IS_LABEL(root) && strstr(gtk_label_get_text(GTK_LABEL(root)),
+                                    "01 03 00 00 00 0A C5 CD\n")) return root;
+    for (GtkWidget *c = gtk_widget_get_first_child(root); c; c = gtk_widget_get_next_sibling(c)) {
+        GtkWidget *found = matrix_binary_result(c);
+        if (found) return found;
+    }
+    return NULL;
+}
+static void matrix_reveal_classification(GtkWidget *result, const char *classification)
+{
+    /* Mapped labels can still be entirely below an outer scroll viewport.
+     * Reveal the classification's actual Pango rows before the render audit. */
+    const char *text = gtk_label_get_text(GTK_LABEL(result));
+    const char *match = strstr(text, classification);
+    g_assert_nonnull(match);
+    int x, y;
+    gtk_label_get_layout_offsets(GTK_LABEL(result), &x, &y);
+    PangoRectangle first, last;
+    PangoLayout *layout = gtk_label_get_layout(GTK_LABEL(result));
+    pango_layout_index_to_pos(layout, (int)(match - text + 1), &first);
+    pango_layout_index_to_pos(layout,
+        (int)(g_utf8_prev_char(match + strlen(classification) - 1) - text), &last);
+    for (GtkWidget *p = gtk_widget_get_parent(result); p; p = gtk_widget_get_parent(p)) {
+        if (!GTK_IS_SCROLLED_WINDOW(p)) continue;
+        GtkWidget *viewport = gtk_scrolled_window_get_child(GTK_SCROLLED_WINDOW(p));
+        graphene_rect_t bounds;
+        g_assert_true(gtk_widget_compute_bounds(result, viewport, &bounds));
+        GtkAdjustment *a = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(p));
+        double top = bounds.origin.y + y + (double)first.y / PANGO_SCALE;
+        double bottom = bounds.origin.y + y + (double)(last.y + last.height) / PANGO_SCALE;
+        double value = gtk_adjustment_get_value(a);
+        gtk_adjustment_clamp_page(a, value + top, value + bottom);
+        const gint64 deadline = g_get_monotonic_time() + G_TIME_SPAN_SECOND;
+        do {
+            matrix_spin(5);
+            g_assert_true(gtk_widget_compute_bounds(result, viewport, &bounds));
+            top = bounds.origin.y + y + (double)first.y / PANGO_SCALE;
+            bottom = bounds.origin.y + y + (double)(last.y + last.height) / PANGO_SCALE;
+        } while ((top < -.5 || bottom > gtk_widget_get_height(viewport) + .5) &&
+                 g_get_monotonic_time() < deadline);
+        g_assert_cmpfloat(top, >=, -.5);
+        g_assert_cmpfloat(bottom, <=, gtk_widget_get_height(viewport) + .5);
+    }
+}
+static void matrix_analyzer(GtkWidget *dialog, GtkWindow *window, MatrixInspect inspect, gpointer data)
+{
+    matrix_dialog(dialog, window, "analyzer", inspect, data);
+    GtkWidget *expander = matrix_find(dialog, "Binary frame inspector", FALSE);
+    g_assert_true(GTK_IS_EXPANDER(expander));
+    g_assert_cmpstr(gtk_expander_get_label(GTK_EXPANDER(expander)), ==, _("Binary frame inspector"));
+    gtk_expander_set_expanded(GTK_EXPANDER(expander), TRUE);
+    GtkWidget *panel = gtk_expander_get_child(GTK_EXPANDER(expander));
+    matrix_mapped(panel);
+    /* Exercise the actual selection action, including when other retained
+     * traffic predates this known frame. No result text is injected by QA. */
+    matrix_click(matrix_find(panel, "Inspect latest frame", FALSE));
+    GtkWidget *result = matrix_binary_result(panel);
+    g_assert_true(GTK_IS_LABEL(result));
+    matrix_mapped(result);
+    g_assert_true(gtk_label_get_selectable(GTK_LABEL(result)));
+    g_autofree char *classification = g_strdup_printf("\n%s\n", _("Plausible Modbus RTU · CRC valid"));
+    g_assert_nonnull(strstr(gtk_label_get_text(GTK_LABEL(result)), classification));
+    matrix_reveal_classification(result, classification);
+    /* Inspect the expanded real dialog through the same clipping and width
+     * gate as every other state, including every locale/theme/font/width. */
+    matrix_dialog(dialog, window, "analyzer-binary-inspector", inspect, data);
+    g_assert_true(gtk_expander_get_expanded(GTK_EXPANDER(expander)));
+    g_assert_nonnull(strstr(gtk_label_get_text(GTK_LABEL(result)), classification));
 }
 static void matrix_modbus_modes(GtkWidget *root, GtkWindow *window, MatrixInspect inspect, gpointer data)
 {
