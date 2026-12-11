@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import plistlib
+import re
 import shutil
 import subprocess
 import sys
@@ -13,6 +14,9 @@ import importlib.util
 
 sys.dont_write_bytecode = True
 from macos_runtime import system_library_for
+from macos_macho import load_commands, runpaths, resolve
+from package_safety import atomic_bytes, copy_tree as safe_copy_tree, lock
+import atexit
 
 # Nix also provides xcrun/otool shims for its SDK. Distribution tools must use
 # the installed Apple toolchain, especially notarytool and codesign.
@@ -45,6 +49,23 @@ if build_info.get("CFBundleShortVersionString") != version or build_info.get("CF
 # Each packaging attempt gets a fresh workspace. macOS can protect a previously
 # signed/launched bundle against in-place changes through App Management.
 stage = Path(tempfile.mkdtemp(prefix=f"dmg-stage-{version}-", suffix=".noindex", dir=build))
+# Failed attempts own only these private directories. Successful app stages
+# remain addressable by the pointer; retention never deletes caller-owned paths.
+completed = False
+private_output = None
+def cleanup():
+    if private_output is not None:
+        private_output.cleanup()
+    if not completed:
+        if 'writable_tree' in globals():
+            writable_tree(stage)
+        shutil.rmtree(stage)
+atexit.register(cleanup)
+private_output = tempfile.TemporaryDirectory(prefix='.macos-package-', dir=output)
+release_output = output
+output = Path(private_output.name)
+icon_work = tempfile.TemporaryDirectory(prefix='icon-', dir=build)
+atexit.register(icon_work.cleanup)
 def writable_tree(root):
     if not root.exists(): return
     for path in [root, *root.rglob("*")]:
@@ -52,24 +73,25 @@ def writable_tree(root):
 
 def copy_tree(source, target):
     writable_tree(target)
-    shutil.copytree(source, target, dirs_exist_ok=True)
+    safe_copy_tree(source, target, approved=approved_roots, dirs_exist_ok=True)
     writable_tree(target)
 
 app = stage / "tio-gui.app"
-(output / "app-bundle-path.txt").write_text(str(app) + "\n")
-shutil.copytree(build / "tio-gui.app", app)
+safe_copy_tree(build / "tio-gui.app", app, preserve=True)
+writable_tree(app)
 contents = app / "Contents"
 resources = contents / "Resources"
 libraries = contents / "Frameworks"
 resources.mkdir(exist_ok=True)
 libraries.mkdir(exist_ok=True)
-shutil.copytree(build / "locale", resources / "share/locale", dirs_exist_ok=True)
+safe_copy_tree(build / "locale", resources / "share/locale", dirs_exist_ok=True)
 runtime = json.loads(Path(os.environ["TIO_MACOS_RUNTIME"]).read_text()) if os.environ.get("TIO_MACOS_RUNTIME") else None
 brew = None if runtime else Path(subprocess.check_output(["brew", "--prefix"], text=True).strip())
 pixbuf = Path(runtime["pixbuf"]) if runtime else brew
 query_loaders = runtime["queryLoaders"] if runtime else brew / "bin/gdk-pixbuf-query-loaders"
 compile_schemas = runtime["compileSchemas"] if runtime else brew / "bin/glib-compile-schemas"
 data_roots = [Path(p) for p in runtime["dataRoots"]] if runtime else [brew]
+approved_roots = data_roots + [pixbuf] + ([Path(p) for p in runtime.get("approvedCopyRoots", [])] if runtime else [])
 
 
 def run(*args):
@@ -80,48 +102,67 @@ def run(*args):
         raise
 
 
+def commands(path):
+    result = load_commands(run("otool", "-l", path))
+    if 'default' in result:
+        architectures = run('lipo', '-archs', path).split()
+        if len(architectures) != 1:
+            raise SystemExit(f'Ambiguous Mach-O architecture: {path}')
+        result[architectures[0]] = result.pop('default')
+    return result
+
+
 def dependencies(path):
-    return [line.strip().split(" (compatibility")[0] for line in run("otool", "-L", path).splitlines()[1:]]
+    return sorted({dep for slice_ in commands(path).values() for dep in slice_['loads']})
 
 
-pending = [(contents / "MacOS" / "tio-gui", build / "tio-gui.app/Contents/MacOS/tio-gui")]
+executable = build / "tio-gui.app/Contents/MacOS"
+pending = [(contents / "MacOS" / name, executable / name, {}, executable)
+           for name in ("tio-gui", "tio-plugin-lua")]
 copied = {}
 runtime_sources = []
+loader_sources = {}
 for name in ("sz", "rz", "lua", "qjs"):
     source = Path(runtime["helpers"][name]) if runtime else brew / "bin" / name
     if not source.exists(): raise SystemExit(f"Missing bundled runtime: {name}")
     target = contents / "MacOS" / name
     shutil.copy2(source.resolve(), target)
-    pending.append((target, source.resolve()))
+    pending.append((target, source.resolve(), {}, source.resolve().parent))
     runtime_sources.append(source.resolve())
 for module in (pixbuf / "lib/gdk-pixbuf-2.0/2.10.0/loaders").glob("*.so"):
     target = resources / "lib/gdk-pixbuf-2.0/2.10.0/loaders" / module.name
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(module, target)
-    pending.append((target, module))
+    pending.append((target, module, {}, executable))
+    runtime_sources.append(module.resolve())
+    loader_sources[str(module)] = target.name
 
-processed = []
+processed = set()
+seen_contexts = set()
+resolved_edges = {}
 while pending:
-    target, original = pending.pop()
+    target, original, inherited, executable_dir = pending.pop()
+    slices = commands(original)
+    contexts = {arch: runpaths(part, original, executable_dir, inherited.get(arch, inherited.get("default", ())))
+                for arch, part in slices.items()}
+    context_key = (original, executable_dir, tuple(sorted(contexts.items())))
+    if context_key in seen_contexts:
+        continue
+    seen_contexts.add(context_key)
     target.chmod(0o755)
     subprocess.run(["codesign", "--remove-signature", str(target)], capture_output=True)
-    for dependency in dependencies(target):
+    for dependency in sorted({dep for part in slices.values() for dep in part['loads']}):
         if dependency.startswith(("/usr/lib/", "/System/Library/")):
             continue
-        source = Path(dependency)
-        if dependency.startswith("@loader_path/"):
-            source = original.parent / dependency.removeprefix("@loader_path/")
-        elif dependency.startswith("@rpath/"):
-            name = dependency.removeprefix("@rpath/")
-            lines = run("otool", "-l", original).splitlines()
-            rpaths = [lines[i + 2].strip().split("path ", 1)[1].split(" (offset", 1)[0]
-                      for i, line in enumerate(lines) if line.strip() == "cmd LC_RPATH"]
-            candidates = [Path(r.replace("@loader_path", str(original.parent))) / name for r in rpaths]
-            if brew: candidates.append(brew / "lib" / name)
-            source = next((p for p in candidates if p.exists()), source)
-        if not source.exists():
-            raise SystemExit(f"Unresolved dependency: {dependency} in {original}")
-        source = source.resolve()
+        resolutions = {resolve(dependency, original, executable_dir, contexts[arch])
+                       for arch, part in slices.items() if dependency in part['loads']}
+        if len(resolutions) != 1:
+            raise SystemExit(f'Conflicting slice resolutions: {dependency}')
+        source = resolutions.pop()
+        edge = (original, dependency)
+        if edge in resolved_edges and resolved_edges[edge] != source:
+            raise SystemExit(f'Conflicting loading chains: {dependency} in {original}')
+        resolved_edges[edge] = source
         system_library = system_library_for(source)
         if system_library:
             subprocess.run(["install_name_tool", "-change", dependency,
@@ -131,21 +172,19 @@ while pending:
             destination = libraries / source.name
             shutil.copy2(source, destination)
             copied[source.name] = source
-            pending.append((destination, source))
         elif copied[source.name] != source:
             raise SystemExit(f"Conflicting library names: {source}")
+        pending.append((libraries / source.name, source, contexts, executable_dir))
         relative = os.path.relpath(libraries / source.name, target.parent)
         subprocess.run(["install_name_tool", "-change", dependency, "@loader_path/" + relative, str(target)], check=True)
     # Bundled code must never consult an installed Nix/Brew runtime through LC_RPATH.
-    lines = run("otool", "-l", target).splitlines()
-    for i, line in enumerate(lines):
-        if line.strip() == "cmd LC_RPATH":
-            rpath = lines[i + 2].strip().split("path ", 1)[1].split(" (offset", 1)[0]
-            if rpath.startswith(("/nix/", "/opt/homebrew/", "/usr/local/")):
-                subprocess.run(["install_name_tool", "-delete_rpath", rpath, str(target)], check=True)
+    rpaths = {rpath for part in commands(target).values() for rpath in part['rpaths']}
+    for rpath in sorted(rpaths):
+        if rpath.startswith(("/nix/", "/opt/homebrew/", "/usr/local/")):
+            subprocess.run(["install_name_tool", "-delete_rpath", rpath, str(target)], check=True)
     if target.suffix in (".dylib", ".so"):
         subprocess.run(["install_name_tool", "-id", "@loader_path/" + target.name, str(target)], check=True)
-    processed.append(target)
+    processed.add(target)
 
 for relative in ["share/glib-2.0/schemas", "share/icons/hicolor"]:
     for root in data_roots:
@@ -160,14 +199,23 @@ if runtime:
 for path in (resources / "share/glib-2.0/schemas").rglob("*"):
     if path.is_file(): path.chmod(0o644)
 subprocess.run([str(compile_schemas), str(resources / "share/glib-2.0/schemas")], check=True)
-cache = run(query_loaders)
-cache = cache.replace(str(pixbuf / "lib/gdk-pixbuf-2.0"), "@BUNDLE_RESOURCES@/lib/gdk-pixbuf-2.0")
-# Homebrew sometimes records Cellar paths instead of the linked prefix.
-for line in cache.splitlines():
-    if line.startswith('"/') and '"' in line[1:]:
-        path = line.split('"')[1]
-        if "/loaders/" in path:
-            cache = cache.replace(path, "@BUNDLE_RESOURCES@/lib/gdk-pixbuf-2.0/2.10.0/loaders/" + Path(path).name)
+# Query precisely the modules copied into the app, with their matching host
+# GLib. Loading relocated modules into the build helper loads GLib twice.
+cache = run(query_loaders, *sorted(loader_sources)) if loader_sources else ""
+seen_modules = set()
+cache_lines = []
+for line in cache.splitlines(keepends=True):
+    header = re.fullmatch(r'"(/[^"]*)"', line.rstrip("\r\n"))
+    if header:
+        path = header.group(1)
+        if path not in loader_sources:
+            raise SystemExit(f'Query advertised an unshipped loader: {path}')
+        seen_modules.add(path)
+        line = '"@BUNDLE_RESOURCES@/lib/gdk-pixbuf-2.0/2.10.0/loaders/' + loader_sources[path] + '"\n'
+    cache_lines.append(line)
+if seen_modules != set(loader_sources):
+    raise SystemExit('Query omitted bundled loaders')
+cache = ''.join(cache_lines)
 (resources / "loaders.cache.in").write_text(cache)
 licenses = resources / "licenses"
 licenses.mkdir()
@@ -196,7 +244,7 @@ else:
     manifest = [{"name": f["name"], "license": f.get("license"), "version": f.get("linked_keg"),
                  "source": f.get("urls", {}).get("stable", {})} for f in formula_info["formulae"]]
 (resources / "BUILD-DEPENDENCIES.json").write_text(json.dumps(manifest, indent=2) + "\n")
-iconset = build / "tio-gui.iconset"
+iconset = Path(icon_work.name) / "tio-gui.iconset"
 iconset.mkdir(exist_ok=True)
 for size in [16, 32, 128, 256, 512]:
     png = repo / f"data/icons/hicolor/{size}x{size}/apps/io.github.keithxc.tio_gui.png"
@@ -242,7 +290,11 @@ if args.notary_profile:
     submission.unlink()
 os.symlink("/Applications", stage / "Applications")
 shutil.copy2(repo / "docs/serial-portable.md", stage / "README.txt")
-arch = run("uname", "-m").strip()
+slices = set(run('lipo', '-archs', contents / 'MacOS/tio-gui').split())
+for target in processed:
+    if not slices.issubset(set(run('lipo', '-archs', target).split())):
+        raise SystemExit(f'Missing required architecture in {target}')
+arch = 'universal' if len(slices) > 1 else next(iter(slices))
 dmg = output / f"tio-gui-{version}-macos-{arch}.dmg"
 subprocess.run(["hdiutil", "create", "-ov", "-format", "UDZO", "-volname", "tio-gui Serial", "-srcfolder", str(stage), str(dmg)], check=True)
 if args.identity != "-": subprocess.run(command + [str(dmg)], check=True)
@@ -254,5 +306,10 @@ if args.notary_profile:
     subprocess.run(["xcrun", "stapler", "validate", str(dmg)], check=True)
 zip_path = output / f"tio-gui-{version}-macos-{arch}.zip"
 subprocess.run(["ditto", "-c", "-k", "--keepParent", str(app), str(zip_path)], check=True)
-print(dmg)
-print(zip_path)
+with lock(release_output / '.macos-publish.lock'):
+    for artifact in output.iterdir():
+        os.replace(artifact, release_output / artifact.name)
+    atomic_bytes(release_output / 'app-bundle-path.txt', (str(app) + '\n').encode())
+completed = True
+print(release_output / dmg.name)
+print(release_output / zip_path.name)

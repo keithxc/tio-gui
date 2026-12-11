@@ -63,6 +63,20 @@ if(WIN32)
   endif()
 endif()
 if(APPLE)
+  pkg_search_module(PLUGIN_LUA REQUIRED IMPORTED_TARGET lua5.4 lua-5.4)
+  add_executable(tio-plugin-lua src/plugin_lua_runner.c)
+  # The sandboxed helper should load only Lua and its runtime dependencies.
+  set_property(TARGET tio-plugin-lua PROPERTY LINK_LIBRARIES PkgConfig::PLUGIN_LUA)
+  find_program(TIO_DEV_QJS qjs)
+  find_program(TIO_DEV_LUA NAMES lua5.4 lua)
+  configure_file(cmake/plugin_runtime_config.h.in plugin_runtime_config.h @ONLY)
+  target_link_options(tio-plugin-lua PRIVATE -Wl,-headerpad_max_install_names)
+  add_dependencies(tio-gui tio-plugin-lua)
+  set_property(TARGET tio-gui APPEND PROPERTY LINK_DEPENDS "$<TARGET_FILE:tio-plugin-lua>")
+  add_custom_command(TARGET tio-gui POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+      "$<TARGET_FILE:tio-plugin-lua>" "$<TARGET_FILE_DIR:tio-gui>/tio-plugin-lua"
+    VERBATIM)
   target_link_options(tio-gui PRIVATE -Wl,-headerpad_max_install_names)
 endif()
 foreach(language zh_CN)

@@ -1,0 +1,3 @@
+/* Configured developer runtimes for an unbundled build. */
+#define TIO_DEV_QJS "@TIO_DEV_QJS@"
+#define TIO_DEV_LUA "@TIO_DEV_LUA@"
