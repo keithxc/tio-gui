@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #define _POSIX_C_SOURCE 200809L
 #include "desktop_internal.h"
+#include "desktop_display.h"
+#include "serial_composer.h"
 
 /* Dialogs may finish after their session has closed or moved. */
 TabRequest *tab_request_new(TioTab *tab, const char *text)
@@ -28,8 +30,8 @@ TioTab *tab_request_resolve(TabRequest *request, GtkWindow *window)
 
 void focus_log_view(TioTab *tab)
 {
-    gtk_widget_grab_focus(gtk_check_button_get_active(tab->highlight_toggle)
-                             ? GTK_WIDGET(tab->highlight_view) : GTK_WIDGET(tab->terminal));
+    GtkTextView *view = desktop_display_active_view(tab);
+    gtk_widget_grab_focus(view ? GTK_WIDGET(view) : GTK_WIDGET(tab->terminal));
 }
 
 const char *const language_values[7] = {"system", "zh_CN", "zh_TW", "en", "ja", "de", NULL};
@@ -72,6 +74,7 @@ guint value_index(const char *const *values, const char *wanted, guint fallback)
 void set_status(TioTab *tab, const char *message)
 {
     tio_ui_set_label_if_changed(tab->status_label, message);
+    tio_composer_refresh(tab->content);
 }
 
 GtkWidget *make_label(const char *text)

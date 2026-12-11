@@ -1,6 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #define _POSIX_C_SOURCE 200809L
+#include "desktop_display.h"
+#include "crt_display.h"
+#include "desktop_instrument.h"
 #include "desktop_internal.h"
+#include "serial_composer.h"
 #include <sys/un.h>
 #include "log_io.h"
 
@@ -26,14 +30,24 @@ void observe_connection(TioTab *tab)
     g_autofree gchar *device = tio_connection_device(tab->child_pid,
         tab->config.auto_connect == 0 ? tab->config.device : NULL);
     gboolean connected = device != NULL;
-    gboolean changed = connected != tab->observed_connected;
+    gboolean changed = connected != tab->observed_connected ||
+                       (connected && g_strcmp0(device, tab->observed_device) != 0);
+    if (changed) {
+        desktop_instrument_lines_cancel(tab);
+        ++tab->connection_generation;
+        if (tab->observed_connected) {
+            tio_composer_disconnected(tab->content);
+            g_clear_pointer(&tab->sequence_runner, tio_sequence_runner_free);
+            g_clear_handle_id(&tab->quick_send_timer, g_source_remove);
+            g_clear_pointer(&tab->quick_pending, g_byte_array_unref);
+        }
+    }
     tab->connection_checked = TRUE;
     tab->observed_connected = connected;
     tio_ui_set_connected_visual(tab->connect_button, tab->status_led, connected);
     if (!connected && tab->child_pid > 0 && tab->status_led)
         gtk_widget_add_css_class(tab->status_led, "is-reconnecting");
-    gtk_widget_set_sensitive(GTK_WIDGET(tab->send_entry), connected);
-    gtk_widget_set_sensitive(GTK_WIDGET(tab->send_button), connected);
+    tio_composer_refresh(tab->content);
     update_quick_buttons(tab);
     if (!changed) return;
     g_free(tab->observed_device);
@@ -49,10 +63,6 @@ void observe_connection(TioTab *tab)
         tio_transfer_cancel(tab->transfer);
         tab->disconnect_reason = g_strdup(_("tio no longer has the serial device open"));
         message = g_strdup(_("Device disconnected; waiting for tio to reconnect"));
-        /* A sequence must never continue by surprise when a board reboots. */
-        g_clear_pointer(&tab->sequence_runner, tio_sequence_runner_free);
-        if (tab->quick_send_timer) { g_source_remove(tab->quick_send_timer); tab->quick_send_timer = 0; }
-        g_clear_pointer(&tab->quick_pending, g_byte_array_unref);
     }
     if (tab->capture) {
         const char *event = connected ? device : tab->disconnect_reason;
@@ -60,9 +70,6 @@ void observe_connection(TioTab *tab)
                            (const guint8 *)event, strlen(event), g_get_real_time());
     }
     set_status(tab, message);
-    gtk_widget_set_sensitive(GTK_WIDGET(tab->send_entry), connected);
-    gtk_widget_set_sensitive(GTK_WIDGET(tab->send_button), connected);
-    update_quick_buttons(tab);
     if (tab->config.connection_sound) gdk_display_beep(gdk_display_get_default());
     if (tab->config.connection_notify) {
         GtkApplication *application = gtk_window_get_application(GTK_WINDOW(tab->app->window));
@@ -143,6 +150,8 @@ static gboolean on_session_tick(gpointer user_data)
     TioTab *tab = user_data;
 
     observe_connection(tab);
+    desktop_display_tick(tab);
+    desktop_instrument_refresh(tab);
 
     /* The tick is one second, so the byte delta is the rate. */
     tab->rx_rate = tab->rx_bytes - tab->rx_bytes_at_tick;
@@ -367,10 +376,12 @@ static gchar **build_tio_argv(const TioSessionConfig *config,
 
 void disconnect_tio(TioTab *tab)
 {
+    tio_composer_disconnected(tab->content);
     if (tab->child_pid <= 0) {
         return;
     }
 
+    desktop_instrument_lines_cancel(tab);
     if (kill(tab->child_pid, SIGHUP) == -1 && errno != ESRCH) {
         g_autofree gchar *message =
             g_strdup_printf(_("Could not stop tio: %s"), g_strerror(errno));
@@ -528,6 +539,7 @@ void on_clear_terminal_clicked(GtkButton *button, gpointer user_data)
     vte_terminal_reset(tab->terminal, TRUE, TRUE);
     stop_highlight_scroll(tab);
     tio_highlighter_clear(tab->highlighter);
+    tio_crt_display_clear(tio_crt_display_get(tab->content));
 }
 
 void on_highlight_toggled(GtkCheckButton *button, gpointer user_data)

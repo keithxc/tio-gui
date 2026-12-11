@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #define _POSIX_C_SOURCE 200809L
+#include "desktop_display.h"
 #include "desktop_internal.h"
 #include "console_search.h"
 #define PCRE2_CODE_UNIT_WIDTH 8
@@ -66,13 +67,14 @@ void search_run(TioTab *tab, gboolean forward, gboolean reset)
     if (!reset && g_strcmp0(key, tab->search_query_key)) reset = TRUE;
     g_free(tab->search_query_key); tab->search_query_key = g_strdup(key);
     gtk_label_set_text(tab->search_feedback, "");
-    if (gtk_check_button_get_active(tab->highlight_toggle)) {
+    GtkTextView *display_view = desktop_display_active_view(tab);
+    if (display_view) {
         if (*query) {
             tab->highlight_follow = FALSE;
             stop_highlight_scroll(tab);
             update_scroll_button(tab);
         }
-        tio_console_search(tab->highlight_view, query,
+        tio_console_search(display_view, query,
             gtk_toggle_button_get_active(tab->search_case_toggle),
             gtk_toggle_button_get_active(tab->search_regex_toggle), forward, reset,
             tab->search_feedback, GTK_WIDGET(tab->search_entry));
@@ -95,9 +97,9 @@ void search_run(TioTab *tab, gboolean forward, gboolean reset)
 static gboolean refresh_search_matches(gpointer data)
 {
     TioTab *tab = data; tab->search_refresh = 0;
-    if (gtk_search_bar_get_search_mode(tab->search_bar) &&
-        gtk_check_button_get_active(tab->highlight_toggle)) {
-        tio_console_search(tab->highlight_view,
+    GtkTextView *view = desktop_display_active_view(tab);
+    if (gtk_search_bar_get_search_mode(tab->search_bar) && view) {
+        tio_console_search(view,
             gtk_editable_get_text(GTK_EDITABLE(tab->search_entry)),
             gtk_toggle_button_get_active(tab->search_case_toggle),
             gtk_toggle_button_get_active(tab->search_regex_toggle), TRUE, TIO_SEARCH_REFRESH,

@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #define _POSIX_C_SOURCE 200809L
 #include "desktop_internal.h"
+#include "desktop_instrument.h"
+#include "serial_composer.h"
 
 typedef struct { GWeakRef window; guint64 tab_id; } CaptureRequest;
 
@@ -8,78 +10,9 @@ typedef struct { GWeakRef window; guint64 tab_id; gboolean receive; } TransferRe
 
 typedef struct { TioApp *app; GtkTextView *text; GtkLabel *status; } HighlightEditor;
 
-static gboolean line_command_prompt(gpointer data)
-{
-    TioTab *tab = data;
-    glong column, row;
-    vte_terminal_get_cursor_position(tab->terminal, &column, &row);
-#if VTE_CHECK_VERSION(0, 78, 0)
-    g_autofree gchar *text = vte_terminal_get_text_range_format(tab->terminal,
-        VTE_FORMAT_TEXT, MAX(0, row - 1), 0, row, column, NULL);
-#else
-    g_autofree gchar *text = vte_terminal_get_text_range(tab->terminal,
-        MAX(0, row - 1), 0, row, column, NULL, NULL, NULL);
-#endif
-    if (text && strstr(text, "Enter file name:")) {
-        g_autofree gchar *response = g_strconcat(tab->line_command_path, "\r", NULL);
-        send_bytes(tab, response, strlen(response));
-        g_clear_pointer(&tab->line_command_path, g_free);
-        tab->line_command_timer = 0;
-        set_status(tab, _("Line command submitted; inspect tio response"));
-        return G_SOURCE_REMOVE;
-    }
-    if (++tab->line_command_attempts >= 100 || tab->child_pid <= 0) {
-        g_clear_pointer(&tab->line_command_path, g_free);
-        tab->line_command_timer = 0;
-        set_status(tab, _("Could not recognize tio prompt; disconnect to cancel the command"));
-        return G_SOURCE_REMOVE;
-    }
-    return G_SOURCE_CONTINUE;
-}
-
 void on_line_control(GtkButton *button, gpointer data)
 {
-    TioTab *tab = data;
-    if (tab->child_pid <= 0) { set_status(tab, _("Connect before controlling serial lines")); return; }
-    if (tio_transfer_active(tab->transfer) || tab->line_command_timer || tio_sequence_runner_active(tab->sequence_runner) ||
-        tab->quick_send_timer || (tab->raw && tab->raw->sending)) {
-        set_status(tab, _("Stop pending sends before controlling serial lines"));
-        return;
-    }
-    const char *action = g_object_get_data(G_OBJECT(button), "line-action");
-    if (g_str_equal(action, "break")) { send_bytes(tab, "\x14" "b", 2); return; }
-    if (g_str_equal(action, "dtr-pulse")) { send_bytes(tab, "\x14" "p0", 3); return; }
-    if (g_str_equal(action, "rts-pulse")) { send_bytes(tab, "\x14" "p1", 3); return; }
-    guint line = g_str_has_prefix(action, "dtr") ? 0u : 1u;
-    gboolean high = g_str_has_suffix(action, "high");
-    g_autofree gchar *script = tio_line_script(line, high);
-    g_autofree gchar *directory = g_build_filename(g_get_user_runtime_dir(), "tio-gui", NULL);
-    if (g_mkdir_with_parents(directory, 0700) != 0) {
-        set_status(tab, _("Could not create runtime directory")); return;
-    }
-    g_autofree gchar *path = g_build_filename(directory, "line-XXXXXX.lua", NULL);
-    /* mkstemp requires the random suffix at the end. tio does not need .lua. */
-    path[strlen(path) - 4] = '\0';
-    if (strpbrk(path, "\r\n") || strlen(path) >= 4000) {
-        set_status(tab, _("Runtime path cannot be used in a tio command")); return;
-    }
-    int fd = g_mkstemp(path);
-    if (fd < 0) { set_status(tab, _("Could not create line command")); return; }
-    close(fd);
-    g_autoptr(GError) error = NULL;
-    if (!g_file_set_contents(path, script, -1, &error)) {
-        g_unlink(path); set_status(tab, error->message); return;
-    }
-    if (!tab->line_script_paths) tab->line_script_paths = g_ptr_array_new_with_free_func(g_free);
-    /* These tiny files remain until disconnect so tio can open them after its prompt. */
-    if (tab->line_script_paths->len >= 1024) {
-        g_unlink(path); set_status(tab, _("Reconnect before issuing more line commands")); return;
-    }
-    g_ptr_array_add(tab->line_script_paths, g_strdup(path));
-    tab->line_command_path = g_steal_pointer(&path);
-    tab->line_command_attempts = 0;
-    send_bytes(tab, "\x14" "r", 2);
-    tab->line_command_timer = g_timeout_add(50, line_command_prompt, tab);
+    desktop_instrument_line_command(button, data);
 }
 
 /* ----------------------------------------------------- custom highlighting */
@@ -108,7 +41,7 @@ void on_open_replay(GtkButton *button, gpointer data)
 void on_modbus_rtu(GtkButton *button, gpointer data)
 {
     (void)button; TioTab *tab = data;
-    if (!tab->raw || !tab->observed_connected || tio_transfer_active(tab->transfer) || tab->line_command_timer ||
+    if (tio_composer_active(tab->content) || !tab->raw || !tab->observed_connected || tio_transfer_active(tab->transfer) || tab->line_command_timer ||
         tab->quick_send_timer || tab->raw->sending || tio_sequence_runner_active(tab->sequence_runner)) {
         set_status(tab, _("Connect and stop pending sends before using Modbus RTU")); return;
     }
@@ -173,7 +106,7 @@ static void transfer_file_selected(GObject *source, GAsyncResult *result, gpoint
         if (candidate->id == id) { tab = candidate; break; }
     }
     if (!tab) return;
-    if (!tab->raw || !tab->observed_connected || tio_transfer_active(tab->transfer) ||
+    if (tio_composer_active(tab->content) || !tab->raw || !tab->observed_connected || tio_transfer_active(tab->transfer) ||
         tab->line_command_timer || tab->quick_send_timer || tab->raw->sending || tio_sequence_runner_active(tab->sequence_runner)) {
         set_status(tab, _("Connect and stop pending sends before transferring files")); return;
     }

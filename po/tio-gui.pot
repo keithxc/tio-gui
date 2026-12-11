@@ -2277,3 +2277,23 @@ msgstr ""
 #: src/crt_lines.c
 msgid "Released"
 msgstr ""
+
+#: src/desktop_instrument_lines.c
+msgid "Driver-reported asserted state confirmed (electrical level not measured)"
+msgstr ""
+
+#: src/desktop_instrument_lines.c
+msgid "Manual CLI write failed; disconnect to cancel the pending command"
+msgstr ""
+
+#: src/desktop_instrument_lines.c
+msgid "Serial pulse readback and reset failed; inspect the adapter"
+msgstr ""
+
+#: src/desktop_instrument_lines.c
+msgid "Serial pulse readback failed; original state restored"
+msgstr ""
+
+#: src/desktop_instrument_lines.c
+msgid "Serial pulse reset handle unavailable"
+msgstr ""

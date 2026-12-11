@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #define _POSIX_C_SOURCE 200809L
 #include "desktop_internal.h"
+#include "command_deck.h"
+#include "crt_display.h"
 
 void capture_session_config(TioTab *tab, TioSessionConfig *config)
 {
@@ -80,6 +82,7 @@ void apply_session_config(TioTab *tab, const TioSessionConfig *config)
         tab->config.tab_name = g_steal_pointer(&name);
         config = &tab->config;
     }
+    if (tab->content) tio_command_deck_page_refresh(tab->content);
     g_autofree gchar *resolved = device_from_stable_id(config->device_id);
     const char *device = resolved != NULL ? resolved : config->device;
     if (device != NULL) {
@@ -100,6 +103,9 @@ void apply_session_config(TioTab *tab, const TioSessionConfig *config)
                                value_index(line_ending_values, config->line_ending, 2));
     gtk_check_button_set_active(tab->local_echo_check, config->local_echo);
     gtk_toggle_button_set_active(tab->hex_toggle, config->hex_output);
+    TioCrtDisplay *display = tio_crt_display_get(tab->content);
+    if (display && (config->hex_output != (tio_crt_display_mode(display) != TIO_DISPLAY_TEXT)))
+        tio_crt_display_set_mode(display, config->hex_output ? TIO_DISPLAY_HEX : TIO_DISPLAY_TEXT);
     gtk_drop_down_set_selected(
         tab->timestamp_format_dropdown,
         value_index(timestamp_format_values, config->timestamp_format, 3));

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #define _POSIX_C_SOURCE 200809L
 #include "desktop_internal.h"
+#include "desktop_instrument.h"
 
 typedef struct {
     GWeakRef parent;
@@ -176,6 +177,7 @@ static gboolean close_tab_after_io(gpointer data)
 
 void tio_app_finish_close_tab(TioApp *app, TioTab *tab)
 {
+    desktop_instrument_lines_cancel(tab);
     tab->close_requested = TRUE;
     raw_tap_stop(tab);
     if (tab->spawn_pending || !tio_capture_finished(tab->capture)) {
@@ -233,6 +235,7 @@ static void on_close_tab_response(GObject *source, GAsyncResult *result, gpointe
         return;
     }
     if (tab->child_pid > 0) {
+        desktop_instrument_lines_cancel(tab);
         (void)kill(tab->child_pid, SIGHUP);
     }
     /* The last tab closes the dialog's parent window. Let GTK finish removing

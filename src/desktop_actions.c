@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #define _POSIX_C_SOURCE 200809L
 #include "desktop_internal.h"
+#include "desktop_display.h"
 
 static void action_clear_terminal(GSimpleAction *action, GVariant *parameter, gpointer user_data)
 {
@@ -11,9 +12,7 @@ static void action_clear_terminal(GSimpleAction *action, GVariant *parameter, gp
     if (tab == NULL) {
         return;
     }
-    vte_terminal_reset(tab->terminal, TRUE, TRUE);
-    stop_highlight_scroll(tab);
-    tio_highlighter_clear(tab->highlighter);
+    on_clear_terminal_clicked(NULL, tab);
 }
 
 static void action_copy(GSimpleAction *action, GVariant *parameter, gpointer user_data)
@@ -25,9 +24,10 @@ static void action_copy(GSimpleAction *action, GVariant *parameter, gpointer use
     if (tab == NULL) {
         return;
     }
-    if (gtk_check_button_get_active(tab->highlight_toggle)) {
-        gtk_text_buffer_copy_clipboard(gtk_text_view_get_buffer(tab->highlight_view),
-                                       gtk_widget_get_clipboard(GTK_WIDGET(tab->highlight_view)));
+    GtkTextView *view = desktop_display_active_view(tab);
+    if (view) {
+        gtk_text_buffer_copy_clipboard(gtk_text_view_get_buffer(view),
+                                       gtk_widget_get_clipboard(GTK_WIDGET(view)));
     } else {
         vte_terminal_copy_clipboard_format(tab->terminal, VTE_FORMAT_TEXT);
     }

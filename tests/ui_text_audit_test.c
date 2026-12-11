@@ -79,6 +79,9 @@ int main(int argc, char **argv)
     GtkWidget *label = gtk_label_new("Visible glyphs \342\200\213中文 — English");
     gtk_label_set_wrap(GTK_LABEL(label), TRUE); gtk_box_append(GTK_BOX(box), label);
     GtkWidget *entry = gtk_entry_new();
+    /* The fixture supplies its own input. A foreground AppKit window may
+     * otherwise route a user's keystroke into the placeholder being audited. */
+    gtk_widget_set_can_focus(entry, FALSE);
     gtk_entry_set_placeholder_text(GTK_ENTRY(entry), "Placeholder 中文");
     gtk_box_append(GTK_BOX(box), entry);
     GtkWidget *window = window_for(box);

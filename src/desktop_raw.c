@@ -1,6 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #define _POSIX_C_SOURCE 200809L
+#include "desktop_display.h"
 #include "desktop_internal.h"
+#include "desktop_instrument.h"
+#include "desktop_composer.h"
 #include <gio/gunixsocketaddress.h>
 #include <sys/un.h>
 
@@ -33,13 +36,16 @@ static void raw_tap_unref(TioRawTap *tap)
    releases its own reference when the callback runs. */
 void raw_tap_stop(TioTab *tab)
 {
+    desktop_instrument_lines_cancel(tab);
+    tio_composer_disconnected(tab->content);
+    if (tab->content) g_object_set_data(G_OBJECT(tab->content), "tio-composer-write-token", NULL);
+    ++tab->connection_generation;
     tio_transfer_cancel(tab->transfer);
     if (tab->capture) {
         const char *message = "Session stopped";
         tio_capture_record(tab->capture, TIO_CAPTURE_DISCONNECT, (const guint8 *)message, strlen(message), g_get_real_time());
         tio_capture_stop(tab->capture);
     }
-    if (tab->line_command_timer) { g_source_remove(tab->line_command_timer); tab->line_command_timer = 0; }
     g_clear_pointer(&tab->line_command_path, g_free);
     if (tab->line_script_paths) {
         for (guint i = 0; i < tab->line_script_paths->len; ++i)
@@ -92,7 +98,11 @@ static void on_raw_tap_read(GObject *source, GAsyncResult *result, gpointer user
     if (count <= 0) {
         /* Zero is EOF: tio exited or closed the socket. An error other than
            cancellation ends the tap too; the session itself is unaffected. */
+        g_clear_pointer(&tap->tab->sequence_runner, tio_sequence_runner_free);
+        desktop_instrument_lines_cancel(tap->tab);
         tap->tab->raw = NULL;
+        ++tap->tab->connection_generation;
+        tio_composer_disconnected(tap->tab->content);
         tap->tab = NULL;
         g_cancellable_cancel(tap->cancellable);
         raw_tap_unref(tap); /* session ownership */
@@ -100,7 +110,9 @@ static void on_raw_tap_read(GObject *source, GAsyncResult *result, gpointer user
         return;
     }
 
+    desktop_display_feed(tap->tab, TRUE, tap->buffer, (gsize)count, g_get_monotonic_time());
     tap->tab->rx_bytes += (guint64)count;
+    tio_sequence_runner_feed(tap->tab->sequence_runner, tap->buffer, (gsize)count);
     for (gssize index = 0; index < count; ++index) {
         if (tap->buffer[index] == '\n') {
             tap->tab->rx_lines++;
@@ -164,6 +176,7 @@ static gboolean raw_tap_try_connect(gpointer user_data)
     tap->connection = connection;
     tap->cancellable = g_cancellable_new();
     tab->raw = tap;
+    tio_composer_refresh(tab->content);
     raw_tap_read(tap);
 
     tab->raw_connect_timer = 0;
@@ -192,7 +205,7 @@ void raw_tap_start(TioTab *tab)
    refuses to start at all if it is handed a longer one. */
 void send_bytes(TioTab *tab, const char *data, gsize length)
 {
-    if (tab->child_pid <= 0 || length == 0 || tio_transfer_active(tab->transfer)) {
+    if (tio_composer_active(tab->content) || tab->child_pid <= 0 || length == 0 || tio_transfer_active(tab->transfer)) {
         return;
     }
     if (tab->capture) tio_capture_record(tab->capture, TIO_CAPTURE_INPUT, (const guint8 *)data, length, g_get_real_time());
@@ -206,6 +219,10 @@ static void on_payload_written(GObject *source, GAsyncResult *result, gpointer d
     g_autoptr(GError) error = NULL;
     gsize written = 0;
     gboolean ok = g_output_stream_write_all_finish(G_OUTPUT_STREAM(source), result, &written, &error);
+    if (written && tap->tab) {
+        const guint8 *bytes = g_bytes_get_data(tap->sending, NULL);
+        desktop_display_feed(tap->tab, FALSE, bytes, written, g_get_monotonic_time());
+    }
     if (ok && tap->tab && tap->tab->capture) {
         gsize length;
         const guint8 *bytes = g_bytes_get_data(tap->sending, &length);
@@ -220,6 +237,7 @@ static void on_payload_written(GObject *source, GAsyncResult *result, gpointer d
     }
     g_clear_pointer(&tap->sending, g_bytes_unref);
     tap->send_failed = !ok;
+    if (tap->tab) tio_desktop_composer_written(tap->tab, ok);
     if (tap->tab) {
         if (ok) {
             g_autofree gchar *message = g_strdup_printf(_("Sent %zu bytes to tio"), written);

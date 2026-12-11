@@ -51,6 +51,7 @@ if(BUILD_TESTING AND NOT WIN32)
 endif()
 if(TIO_GUI_SERIAL_ONLY)
   include(cmake/SerialOnly.cmake)
+  include(cmake/SerialWorkspaceTests.cmake)
   return()
 endif()
 
@@ -72,6 +73,7 @@ pkg_check_modules(JSON_GLIB REQUIRED IMPORTED_TARGET json-glib-1.0>=1.6)
 include(cmake/Catalogs.cmake)
 
 set(TIO_GUI_DESKTOP_SOURCES
+  src/desktop_composer.c src/desktop_display.c src/desktop_instrument.c src/desktop_instrument_lines.c src/desktop_deck.c
   src/desktop_about.c
   src/desktop_actions.c
   src/desktop_appearance.c
@@ -101,9 +103,8 @@ add_library(tio-gui-desktop STATIC
   ${TIO_GUI_DESKTOP_SOURCES}
   ${TIO_SETTINGS_SOURCES}
   src/highlighter.c
-  src/payload.c
   src/quick_presets.c
-  src/sequence.c src/sequence_runner.c src/periodic.c src/serial_composer.c
+  ${TIO_SERIAL_WORKSPACE_SOURCES}
   src/serial_options.c
   src/connection_state.c
   src/log_model.c
@@ -190,7 +191,7 @@ if(BUILD_TESTING)
   target_include_directories(sequence-test PRIVATE src)
   target_link_libraries(sequence-test PRIVATE tio-ui-language PkgConfig::GTK4 PkgConfig::PCRE2)
   add_test(NAME sequence COMMAND sequence-test)
-  add_executable(quick-presets-test tests/quick_presets_test.c src/quick_presets.c src/payload.c ${TIO_SETTINGS_SOURCES})
+  add_executable(quick-presets-test tests/quick_presets_test.c src/quick_presets.c ${TIO_SETTINGS_SOURCES})
   target_include_directories(quick-presets-test PRIVATE src)
   target_link_libraries(quick-presets-test PRIVATE PkgConfig::GTK4)
   add_test(NAME quick-presets COMMAND quick-presets-test)
@@ -224,6 +225,7 @@ if(BUILD_TESTING)
 endif()
 
 install(TARGETS tio-gui RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+include(cmake/SerialWorkspaceTests.cmake)
 install(FILES data/io.github.keithxc.tio_gui.desktop
         DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES data/io.github.keithxc.tio_gui.metainfo.xml

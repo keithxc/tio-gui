@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #define _POSIX_C_SOURCE 200809L
 #include "desktop_internal.h"
+#include "desktop_display.h"
+#include "serial_composer.h"
 
 gboolean apply_language(const char *language)
 {
@@ -29,6 +31,36 @@ static void replace_dropdown_row(GtkDropDown *dropdown, guint position, const ch
     gtk_drop_down_set_selected(dropdown, selected);
     g_signal_handlers_unblock_matched(dropdown, G_SIGNAL_MATCH_ID | G_SIGNAL_MATCH_DETAIL,
                                      notify, detail, NULL, NULL, NULL);
+}
+
+/* The shared serial controls retain source IDs when they are created. Group
+ * names, commands and their payloads belong to the user and have no IDs. */
+static void retranslate_serial_controls(GtkWidget *widget)
+{
+    if (!widget) return;
+    const char *id = g_object_get_data(G_OBJECT(widget), "i18n-tooltip");
+    if (id) gtk_widget_set_tooltip_text(widget, ui_translate(id));
+    if (g_object_get_data(G_OBJECT(widget), "user-content")) return;
+    id = g_object_get_data(G_OBJECT(widget), "i18n-label");
+    if (id && GTK_IS_LABEL(widget)) gtk_label_set_text(GTK_LABEL(widget), ui_translate(id));
+    else if (id && GTK_IS_BUTTON(widget)) gtk_button_set_label(GTK_BUTTON(widget), ui_translate(id));
+    if (GTK_IS_ENTRY(widget)) {
+        id = g_object_get_data(G_OBJECT(widget), "i18n-placeholder");
+        if (id) gtk_entry_set_placeholder_text(GTK_ENTRY(widget), ui_translate(id));
+        return;
+    }
+    if (GTK_IS_DROP_DOWN(widget)) {
+        GListModel *model = gtk_drop_down_get_model(GTK_DROP_DOWN(widget));
+        for (guint i = 0; GTK_IS_STRING_LIST(model) && i < g_list_model_get_n_items(model); ++i) {
+            gchar key[32];
+            g_snprintf(key, sizeof key, "i18n-choice-%u", i);
+            id = g_object_get_data(G_OBJECT(widget), key);
+            if (id) replace_dropdown_row(GTK_DROP_DOWN(widget), i, ui_translate(id));
+        }
+        return;
+    }
+    for (GtkWidget *child = gtk_widget_get_first_child(widget); child; child = gtk_widget_get_next_sibling(child))
+        retranslate_serial_controls(child);
 }
 
 static void retranslate_tab(TioTab *tab)
@@ -92,6 +124,7 @@ static void retranslate_tab(TioTab *tab)
     gtk_label_set_text(tab->parity_label, _("Parity"));
     gtk_label_set_text(tab->flow_label, _("Flow control"));
     gtk_check_button_set_label(tab->local_echo_check, _("Local echo"));
+    gtk_check_button_set_label(tab->app->crt_mouse_check, _("CRT mouse: select to copy, right-click to paste"));
     gtk_check_button_set_label(tab->app->show_all_ttys_check, _("Show all TTY devices"));
     gtk_label_set_text(tab->app->language_label, _("Language"));
 
@@ -146,6 +179,9 @@ static void retranslate_tab(TioTab *tab)
     refresh_history_ui(tab);
     update_session_label(tab);
     update_settings_previews(tab);
+    retranslate_serial_controls(tab->content);
+    tio_composer_refresh(tab->content);
+    desktop_display_tick(tab);
 }
 
 void retranslate_ui(TioTab *tab)

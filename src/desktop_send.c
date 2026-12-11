@@ -1,36 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #define _POSIX_C_SOURCE 200809L
 #include "desktop_internal.h"
+#include "serial_composer.h"
 #include "dialog_layout.h"
 
 static void send_entry_contents(TioTab *tab)
 {
-    if (tab->child_pid <= 0) {
-        return;
-    }
-
-    const char *text = gtk_editable_get_text(GTK_EDITABLE(tab->send_entry));
-    if (text[0] == '\0') {
-        return;
-    }
-
-    g_autofree gchar *payload = g_strdup(text);
-    send_bytes(tab, payload, strlen(payload));
-    const char *ending =
-        line_ending_bytes(line_ending_values[gtk_drop_down_get_selected(tab->line_ending_dropdown)]);
-    if (ending[0] != '\0') {
-        send_bytes(tab, ending, strlen(ending));
-    }
-
-    tio_settings_push_history(&tab->app->settings, payload);
-    if (tab->log_model) tio_log_model_command(tab->log_model, payload, g_get_real_time());
-    refresh_history_ui(tab);
-    tab->history_cursor = 0;
-    g_clear_pointer(&tab->history_draft, g_free);
-
-    tab->history_updating = TRUE;
-    gtk_editable_set_text(GTK_EDITABLE(tab->send_entry), "");
-    tab->history_updating = FALSE;
+    tio_composer_send(tab->content);
 }
 
 void on_send_clicked(GtkButton *button, gpointer user_data)
@@ -78,7 +54,7 @@ static void history_navigate(TioTab *tab, gint direction)
                            : g_ptr_array_index(history, history->len - (guint)cursor);
 
     tab->history_updating = TRUE;
-    gtk_editable_set_text(GTK_EDITABLE(tab->send_entry), text);
+    tio_composer_history_load(tab->content, text);
     gtk_editable_set_position(GTK_EDITABLE(tab->send_entry), -1);
     tab->history_updating = FALSE;
     tab->history_cursor = (guint)cursor;
@@ -118,7 +94,7 @@ void on_history_row_activated(GtkListBox *list, GtkListBoxRow *row, gpointer use
     }
 
     tab->history_updating = TRUE;
-    gtk_editable_set_text(GTK_EDITABLE(tab->send_entry), text);
+    tio_composer_history_load(tab->content, text);
     gtk_editable_set_position(GTK_EDITABLE(tab->send_entry), -1);
     tab->history_updating = FALSE;
     tab->history_cursor = 0;
@@ -139,6 +115,7 @@ void refresh_history_ui(TioTab *tab)
         const char *text = g_ptr_array_index(history, history->len - 1 - index);
         GtkWidget *row = gtk_list_box_row_new();
         GtkWidget *label = gtk_label_new(text);
+        g_object_set_data(G_OBJECT(label), "user-content", GINT_TO_POINTER(TRUE));
         gtk_label_set_xalign(GTK_LABEL(label), 0.0F);
         tio_dialog_wrap(GTK_LABEL(label));
         gtk_label_set_width_chars(GTK_LABEL(label), 24);
@@ -192,7 +169,7 @@ void on_quick_button_clicked(GtkButton *button, gpointer user_data)
     TioTab *tab = user_data;
     guint stored_index = GPOINTER_TO_UINT(
         g_object_get_data(G_OBJECT(button), "quick-button-index"));
-    if (tab->child_pid <= 0 || stored_index == 0) {
+    if (tio_composer_active(tab->content) || (tab->raw && tab->raw->sending) || tio_transfer_active(tab->transfer) || tab->child_pid <= 0 || stored_index == 0) {
         return;
     }
 

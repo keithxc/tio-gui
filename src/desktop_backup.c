@@ -127,6 +127,7 @@ static void on_import_finished(GObject *source, GAsyncResult *result, gpointer u
                               value_index(language_values, app->settings.language, 0));
     gtk_check_button_set_active(app->show_all_ttys_check, app->settings.show_all_ttys);
     gtk_check_button_set_active(app->restore_tabs_check, app->settings.restore_tabs);
+    gtk_check_button_set_active(app->crt_mouse_check, app->settings.crt_mouse);
     gtk_spin_button_set_value(app->log_warning_spin, app->settings.log_warning_mb);
     if (apply_language(app->settings.language)) retranslate_ui(tab);
     app->retranslating = retranslating;

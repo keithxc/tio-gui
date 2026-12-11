@@ -128,6 +128,7 @@ struct _TioTab {
     /* Raw data tap: the bytes tio received, before any display formatting. */
     gchar *socket_path;
     guint64 id;
+    guint64 connection_generation;
     TioTransfer *transfer;
     guint transfer_timer;
     GtkDropDown *transfer_protocol;
@@ -244,7 +245,7 @@ struct _TioApp {
     GtkLabel *log_warning_label;
     GtkSpinButton *log_warning_spin;
     GtkCheckButton *show_all_ttys_check;
-    GtkCheckButton *restore_tabs_check;
+    GtkCheckButton *restore_tabs_check, *crt_mouse_check;
 
     /* Status. */
     gboolean retranslating;

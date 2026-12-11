@@ -1,6 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #define _POSIX_C_SOURCE 200809L
+#include "desktop_display.h"
+#include "desktop_instrument.h"
+#include "desktop_deck.h"
+#include "command_deck.h"
 #include "desktop_internal.h"
+#include "desktop_composer.h"
 
 static const char *const flow_values[4] = {"none", "hard", "soft", NULL};
 
@@ -149,7 +154,7 @@ TioTab *tio_tab_new(TioApp *app)
     tab->config.tab_name = g_strdup("");
 
     tab->workspace = tio_workspace_ui_new();
-    GtkWidget *root = tab->workspace.root; tab->content = root;
+    GtkWidget *root = tab->workspace.root; tab->content = g_object_ref_sink(root);
     GtkWidget *toolbar = tab->workspace.toolbar;
     /* The session's own controls, parented into its expander further down. */
     build_session_settings(tab);
@@ -457,9 +462,7 @@ TioTab *tio_tab_new(TioApp *app)
         gtk_scrollable_get_vadjustment(GTK_SCROLLABLE(tab->highlight_view));
     g_signal_connect(highlight_adjustment, "value-changed", G_CALLBACK(on_highlight_scrolled), tab);
     g_signal_connect(highlight_adjustment, "changed", G_CALLBACK(on_highlight_content_changed), tab);
-    g_signal_connect(tab->send_button, "clicked", G_CALLBACK(on_send_clicked), tab);
-    g_signal_connect(tab->send_entry, "activate", G_CALLBACK(on_send_activate), tab);
-    g_signal_connect(tab->send_entry, "changed", G_CALLBACK(on_send_entry_changed), tab);
+    tio_desktop_composer_setup(tab);
     g_signal_connect(tab->customize_quick_buttons,
                      "clicked",
                      G_CALLBACK(on_customize_quick_buttons),
@@ -468,7 +471,6 @@ TioTab *tio_tab_new(TioApp *app)
                      "clicked",
                      G_CALLBACK(on_scroll_bottom_clicked),
                      tab);
-    GtkEventControllerKey *send_keys = GTK_EVENT_CONTROLLER_KEY(gtk_event_controller_key_new());
     GtkEventController *highlight_keys = gtk_event_controller_key_new();
     gtk_event_controller_set_propagation_phase(highlight_keys, GTK_PHASE_CAPTURE);
     g_signal_connect(highlight_keys, "key-pressed", G_CALLBACK(on_highlight_key_pressed), tab);
@@ -481,9 +483,6 @@ TioTab *tio_tab_new(TioApp *app)
         g_signal_connect(keys, "key-pressed", G_CALLBACK(on_log_return_pressed), tab);
         gtk_widget_add_controller(return_targets[i], keys);
     }
-    g_signal_connect(send_keys, "key-pressed", G_CALLBACK(on_send_entry_key), tab);
-    gtk_widget_add_controller(GTK_WIDGET(tab->send_entry),
-                              GTK_EVENT_CONTROLLER(send_keys));
 
     GtkAdjustment *adjustment = terminal_adjustment(tab);
     if (adjustment != NULL) {
@@ -501,6 +500,9 @@ TioTab *tio_tab_new(TioApp *app)
     refresh_history_ui(tab);
     refresh_devices(tab);
 
+    desktop_display_attach(tab);
+    desktop_instrument_setup(tab);
+    desktop_deck_attach(tab);
     return tab;
 }
 

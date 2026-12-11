@@ -1,6 +1,14 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #define _POSIX_C_SOURCE 200809L
 #include "desktop_internal.h"
+#include "crt_mouse.h"
+
+static void crt_mouse_changed(GtkCheckButton *control, gpointer data)
+{
+    TioApp *app = data;
+    app->settings.crt_mouse = gtk_check_button_get_active(control);
+}
+
 #include "dialog_layout.h"
 
 static gchar *timestamp_preview(TioTab *tab)
@@ -207,6 +215,9 @@ GtkWidget *build_settings_popover(TioApp *app)
     gtk_check_button_set_active(app->restore_tabs_check, app->settings.restore_tabs);
     GtkWidget *restore_row = make_settings_row(GTK_WIDGET(app->general_settings_box));
     gtk_box_append(GTK_BOX(restore_row), GTK_WIDGET(app->restore_tabs_check));
+    app->crt_mouse_check = GTK_CHECK_BUTTON(tio_crt_mouse_preference(app->settings.crt_mouse,
+        ui_translate, G_CALLBACK(crt_mouse_changed), app));
+    gtk_box_append(app->general_settings_box, GTK_WIDGET(app->crt_mouse_check));
 
     app->log_warning_label = GTK_LABEL(make_label(_("Warn above (MB)")));
     app->log_warning_spin =

@@ -2273,3 +2273,23 @@ msgstr "Gesetzt"
 #: src/crt_lines.c
 msgid "Released"
 msgstr "Freigegeben"
+
+#: src/desktop_instrument_lines.c
+msgid "Driver-reported asserted state confirmed (electrical level not measured)"
+msgstr "Vom Treiber gemeldeter Signalzustand bestätigt (elektrischer Pegel nicht gemessen)"
+
+#: src/desktop_instrument_lines.c
+msgid "Manual CLI write failed; disconnect to cancel the pending command"
+msgstr "Manueller Befehl konnte nicht geschrieben werden. Trennen Sie die Verbindung, um ihn abzubrechen."
+
+#: src/desktop_instrument_lines.c
+msgid "Serial pulse readback and reset failed; inspect the adapter"
+msgstr "Rückmeldung und Rückstellung des Steuerimpulses fehlgeschlagen. Prüfen Sie den Adapter."
+
+#: src/desktop_instrument_lines.c
+msgid "Serial pulse readback failed; original state restored"
+msgstr "Rückmeldung des Steuerimpulses fehlgeschlagen. Ursprünglicher Zustand wiederhergestellt."
+
+#: src/desktop_instrument_lines.c
+msgid "Serial pulse reset handle unavailable"
+msgstr "Handle zum Zurückstellen des Steuerimpulses nicht verfügbar"

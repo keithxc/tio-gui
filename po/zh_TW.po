@@ -2268,3 +2268,23 @@ msgstr "已設位"
 #: src/crt_lines.c
 msgid "Released"
 msgstr "已釋放"
+
+#: src/desktop_instrument_lines.c
+msgid "Driver-reported asserted state confirmed (electrical level not measured)"
+msgstr "已確認驅動程式回報的訊號狀態（未量測實際電位）"
+
+#: src/desktop_instrument_lines.c
+msgid "Manual CLI write failed; disconnect to cancel the pending command"
+msgstr "手動指令寫入失敗，請中斷連線以取消等待中的指令"
+
+#: src/desktop_instrument_lines.c
+msgid "Serial pulse readback and reset failed; inspect the adapter"
+msgstr "控制線脈衝讀回與還原均失敗，請檢查轉接器"
+
+#: src/desktop_instrument_lines.c
+msgid "Serial pulse readback failed; original state restored"
+msgstr "控制線脈衝讀回失敗，已還原原本狀態"
+
+#: src/desktop_instrument_lines.c
+msgid "Serial pulse reset handle unavailable"
+msgstr "無法取得還原控制線脈衝所需的控制代碼"

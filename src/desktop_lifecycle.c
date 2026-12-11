@@ -1,6 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #define _POSIX_C_SOURCE 200809L
+#include "desktop_display.h"
 #include "desktop_internal.h"
+#include "desktop_instrument.h"
+#include "serial_composer.h"
+#include "command_deck.h"
 
 static gboolean close_after_capture(gpointer data)
 {
@@ -129,6 +133,7 @@ gboolean on_window_close_request(GtkWindow *window, gpointer user_data)
     /* Stop every session, not just the visible one. */
     for (guint index = 0; index < app->tabs->len; ++index) {
         TioTab *tab = g_ptr_array_index(app->tabs, index);
+        desktop_instrument_lines_cancel(tab);
         tab->close_requested = TRUE;
         if (tab->child_pid > 0) {
             (void)kill(tab->child_pid, SIGHUP);
@@ -164,6 +169,12 @@ void tio_tab_free(TioTab *tab)
     if (tab == NULL) {
         return;
     }
+    desktop_instrument_lines_cancel(tab);
+    tab->close_requested = TRUE;
+    tio_command_deck_page_shutdown(tab->content);
+    tio_composer_shutdown(tab->content);
+    desktop_display_cleanup(tab);
+    g_object_set_data(G_OBJECT(tab->content), "instrument-tab", NULL);
     g_clear_handle_id(&tab->highlight_cursor_timer, g_source_remove);
     tab->search_disposed = TRUE;
     g_clear_handle_id(&tab->search_refresh, g_source_remove);
@@ -195,6 +206,7 @@ void tio_tab_free(TioTab *tab)
     g_clear_pointer(&tab->observed_device, g_free);
     g_clear_pointer(&tab->disconnect_reason, g_free);
     tio_session_config_clear(&tab->config);
+    g_clear_object(&tab->content);
     g_free(tab);
 }
 

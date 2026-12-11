@@ -2270,3 +2270,23 @@ msgstr "アサート"
 #: src/crt_lines.c
 msgid "Released"
 msgstr "解除"
+
+#: src/desktop_instrument_lines.c
+msgid "Driver-reported asserted state confirmed (electrical level not measured)"
+msgstr "ドライバーが報告した信号状態を確認しました（電気レベルは未測定）"
+
+#: src/desktop_instrument_lines.c
+msgid "Manual CLI write failed; disconnect to cancel the pending command"
+msgstr "手動コマンドを書き込めませんでした。切断して待機中のコマンドを取り消してください"
+
+#: src/desktop_instrument_lines.c
+msgid "Serial pulse readback and reset failed; inspect the adapter"
+msgstr "パルスの読み戻しと復帰に失敗しました。アダプターを確認してください"
+
+#: src/desktop_instrument_lines.c
+msgid "Serial pulse readback failed; original state restored"
+msgstr "パルスの読み戻しに失敗しました。元の状態に戻しました"
+
+#: src/desktop_instrument_lines.c
+msgid "Serial pulse reset handle unavailable"
+msgstr "パルス復帰用のハンドルを取得できません"
