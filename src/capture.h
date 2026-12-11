@@ -16,6 +16,9 @@ void tio_capture_stop(TioCapture *capture);
 gboolean tio_capture_finished(const TioCapture *capture);
 const char *tio_capture_error(const TioCapture *capture);
 const char *tio_capture_path(const TioCapture *capture);
+/* Report FALSE visibly when recording starts: this directory cannot protect
+ * deletion staging, so recording/rotation works but old parts are kept. */
+gboolean tio_capture_automatic_cleanup(const TioCapture *capture);
 
 typedef struct _TioReplay TioReplay;
 typedef void (*TioReplayEvent)(TioCaptureKind kind, const guint8 *data, gsize length, gint64 time_us, gpointer user_data);

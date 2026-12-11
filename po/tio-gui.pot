@@ -1636,3 +1636,7 @@ msgstr ""
 
 msgid "The echoed request is discarded; a second validated response confirms the write."
 msgstr ""
+
+#, c-format
+msgid "Recording: %s (automatic cleanup unavailable in this directory; all parts are kept)"
+msgstr ""

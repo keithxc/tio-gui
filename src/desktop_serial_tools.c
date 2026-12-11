@@ -238,8 +238,12 @@ static gboolean capture_ui_tick(gpointer data)
     TioTab *tab = data;
     const char *error = tio_capture_error(tab->capture);
     const char *path = tio_capture_path(tab->capture);
+    const char *format = _("Recording: %s");
+    if (tio_capture_finished(tab->capture)) format = _("Recording saved: %s");
+    else if (!tio_capture_automatic_cleanup(tab->capture))
+        format = _("Recording: %s (automatic cleanup unavailable in this directory; all parts are kept)");
     g_autofree gchar *message = error ? g_strdup_printf(_("Recording failed: %s"), error)
-        : g_strdup_printf(tio_capture_finished(tab->capture) ? _("Recording saved: %s") : _("Recording: %s"), path ? path : "");
+        : g_strdup_printf(format, path ? path : "");
     gtk_label_set_text(tab->capture_label, message);
     if (tio_capture_finished(tab->capture)) {
         gtk_button_set_label(tab->capture_button, _("Start recording…"));

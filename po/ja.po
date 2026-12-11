@@ -1629,3 +1629,7 @@ msgstr "ローカルエコーが無効なら、一致する応答の検証に成
 
 msgid "The echoed request is discarded; a second validated response confirms the write."
 msgstr "要求のエコーを読み飛ばし、次の応答を検証して書き込みを確認します。"
+
+#, c-format
+msgid "Recording: %s (automatic cleanup unavailable in this directory; all parts are kept)"
+msgstr "記録中: %s（このディレクトリでは自動削除できないため、すべての分割ファイルを保持します）"

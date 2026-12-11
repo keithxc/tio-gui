@@ -30,7 +30,7 @@ struct _TioCapture {
     guint64 queued, part_bytes, disk_limit, total_bytes;
     guint part_seconds, keep_files, serial;
     gint64 opened, last_stamp;
-    gboolean busy, stopped, stream_failed, retention_failed;
+    gboolean busy, stopped, stream_failed, retention_failed, automatic_cleanup;
 };
 static void part_free(gpointer data) { Part *part = data; g_free(part->path); g_free(part); }
 TioCapture *tio_capture_ref(TioCapture *capture) { ++capture->refs; return capture; }
@@ -159,6 +159,7 @@ TioCapture *tio_capture_new(const char *path, guint64 part_bytes, guint part_sec
         tio_capture_unref(capture); return NULL;
     }
     capture->retention = tio_capture_retention_new(path, error);
+    capture->automatic_cleanup = tio_capture_retention_automatic(capture->retention);
     if (!capture->retention || !open_part(capture, error)) {
         tio_capture_unref(capture); return NULL;
     }
@@ -196,6 +197,8 @@ gboolean tio_capture_record(TioCapture *capture, TioCaptureKind kind, const guin
 void tio_capture_stop(TioCapture *capture) { if (capture) { capture->stopped = TRUE; pump(capture); } }
 gboolean tio_capture_finished(const TioCapture *capture) { return !capture || (capture->stopped && !capture->busy && !capture->output); }
 const char *tio_capture_error(const TioCapture *capture) { return capture ? capture->error : NULL; }
+gboolean tio_capture_automatic_cleanup(const TioCapture *capture)
+{ return capture && capture->automatic_cleanup; }
 const char *tio_capture_path(const TioCapture *capture)
 {
     Part *part = capture ? g_queue_peek_tail((GQueue *)&capture->parts) : NULL;

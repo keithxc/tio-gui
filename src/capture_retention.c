@@ -85,7 +85,7 @@ struct _TioCaptureRetention {
     gchar *base, *parent_path, *private_name;
     GQueue parts;
     guint64 bytes;
-    gboolean private_parent;
+    gboolean private_parent, automatic_cleanup;
 };
 
 static void io_error(GError **error, const char *operation)
@@ -126,7 +126,7 @@ void tio_capture_retention_free(TioCaptureRetention *retention)
     while (!g_queue_is_empty(&retention->parts)) {
         RetainedPart *part = g_queue_pop_head(&retention->parts);
         struct stat info;
-        if (part->anchor_fd < 0 && retention->private_dir >= 0 &&
+        if (part->anchor && part->anchor_fd < 0 && retention->private_dir >= 0 &&
             fstatat(retention->private_dir, part->anchor, &info, AT_SYMLINK_NOFOLLOW) == 0 &&
             same_file(&info, part))
             (void)unlinkat(retention->private_dir, part->anchor, 0);
@@ -139,6 +139,7 @@ void tio_capture_retention_free(TioCaptureRetention *retention)
             (!(parent_now.st_mode & 0022) || (parent_now.st_mode & S_ISVTX)) &&
             acl_external_write(retention->parent) == 0 &&
             fstat(retention->private_dir, &pinned) == 0 &&
+            pinned.st_uid == geteuid() &&
             fstatat(retention->parent, retention->private_name, &named, AT_SYMLINK_NOFOLLOW) == 0 &&
             S_ISDIR(named.st_mode) && pinned.st_dev == named.st_dev && pinned.st_ino == named.st_ino)
             (void)unlinkat(retention->parent, retention->private_name, AT_REMOVEDIR);
@@ -147,6 +148,10 @@ void tio_capture_retention_free(TioCaptureRetention *retention)
     if (retention->parent >= 0) close(retention->parent);
     g_free(retention->base); g_free(retention->parent_path); g_free(retention->private_name);
     g_free(retention);
+}
+gboolean tio_capture_retention_automatic(const TioCaptureRetention *retention)
+{
+    return retention && retention->automatic_cleanup;
 }
 TioCaptureRetention *tio_capture_retention_new(const char *base_path, GError **error)
 {
@@ -172,18 +177,20 @@ TioCaptureRetention *tio_capture_retention_new(const char *base_path, GError **e
         (!(parent_info.st_mode & 0022) || (parent_info.st_mode & S_ISVTX));
     uuid = g_uuid_string_random();
     retention->private_name = g_strconcat(".tio-capture-", uuid, NULL);
-    if (mkdirat(retention->parent, retention->private_name, 0700) < 0) goto failure;
+    /* Some otherwise writable filesystems cannot create/protect a private
+     * directory. Recording remains useful there; only expiry is unavailable. */
+    if (mkdirat(retention->parent, retention->private_name, 0700) < 0) return retention;
     retention->private_dir = openat(retention->parent, retention->private_name,
                                    O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
-    if (retention->private_dir < 0) goto failure;
+    if (retention->private_dir < 0) return retention;
     struct stat info;
-    if (fstat(retention->private_dir, &info) < 0) goto failure;
+    if (fstat(retention->private_dir, &info) < 0) return retention;
     if (info.st_uid != geteuid() || (info.st_mode & 0077)) {
-        errno = EACCES; goto failure;
+        return retention;
     }
     int acl_write = acl_external_write(retention->private_dir);
-    if (acl_write < 0) goto failure;
-    if (acl_write) { errno = EACCES; goto failure; }
+    if (acl_write != 0) return retention;
+    retention->automatic_cleanup = TRUE;
     return retention;
 failure:
     io_error(error, "Could not pin capture retention directory");
@@ -194,7 +201,7 @@ gboolean tio_capture_retention_create(TioCaptureRetention *retention, guint seri
 {
     g_return_val_if_fail(retention && fd && path, FALSE);
     *fd = -1; *path = NULL;
-    if (g_queue_get_length(&retention->parts) >= 1001) {
+    if (retention->automatic_cleanup && g_queue_get_length(&retention->parts) >= 1001) {
         g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_NO_SPACE, "Too many retained capture parts");
         return FALSE;
     }
@@ -207,9 +214,10 @@ gboolean tio_capture_retention_create(TioCaptureRetention *retention, guint seri
     RetainedPart *part = g_new0(RetainedPart, 1);
     part->anchor_fd = -1;
     part->name = g_steal_pointer(&name);
-    part->anchor = g_uuid_string_random();
     if (fstat(opened, &actual) < 0) goto failure;
     part->device = actual.st_dev; part->inode = actual.st_ino;
+    if (!retention->automatic_cleanup) goto anchored;
+    part->anchor = g_uuid_string_random();
     if (linkat(retention->parent, part->name, retention->private_dir, part->anchor, 0) < 0) {
         if (!unsupported_hardlinks(errno)) goto failure;
         /* FAT/exFAT have no hard links. Keep the actual opened inode alive
@@ -231,6 +239,10 @@ gboolean tio_capture_retention_create(TioCaptureRetention *retention, guint seri
         errno = ESTALE; goto failure;
     }
 anchored:
+    if (!retention->automatic_cleanup) {
+        while (!g_queue_is_empty(&retention->parts)) part_free(g_queue_pop_head(&retention->parts));
+        retention->bytes = 0;
+    }
     g_queue_push_tail(&retention->parts, part);
     *fd = opened;
     *path = g_build_filename(retention->parent_path, part->name, NULL);
@@ -295,6 +307,7 @@ gboolean tio_capture_retention_prune(TioCaptureRetention *retention, guint keep_
         g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT, "Invalid capture retention count");
         return FALSE;
     }
+    if (!retention->automatic_cleanup) return TRUE;
     RetainedPart *latest = g_queue_peek_tail(&retention->parts);
     if (!latest || !latest->header || !latest->event) return TRUE;
     while (g_queue_get_length(&retention->parts) > 1 &&
@@ -316,6 +329,8 @@ TioCaptureRetention *tio_capture_retention_new(const char *path, GError **error)
     return NULL;
 }
 void tio_capture_retention_free(TioCaptureRetention *retention) { g_free(retention); }
+gboolean tio_capture_retention_automatic(const TioCaptureRetention *retention)
+{ (void)retention; return FALSE; }
 gboolean tio_capture_retention_create(TioCaptureRetention *retention, guint serial,
                                      int *fd, gchar **path, GError **error)
 {

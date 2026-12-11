@@ -13,6 +13,9 @@ typedef struct _TioCaptureRetention TioCaptureRetention;
  * another writer replacing that name. */
 TioCaptureRetention *tio_capture_retention_new(const char *base_path, GError **error);
 void tio_capture_retention_free(TioCaptureRetention *retention);
+/* FALSE means the filesystem cannot protect private deletion staging. Parts
+ * are still created/rotated, but pruning becomes a bounded-memory no-op. */
+gboolean tio_capture_retention_automatic(const TioCaptureRetention *retention);
 
 /* Exclusively creates base / base.partNNNN relative to the pinned parent.
  * The caller owns the returned fd and path. The fd can be wrapped in a

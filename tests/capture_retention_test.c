@@ -6,6 +6,18 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#ifdef TIO_TEST_EMULATED_PERMISSIONS
+#undef mkdirat
+extern int mkdirat(int, const char *, mode_t);
+static gboolean synthetic_public_directory;
+int tio_test_mkdirat(int parent, const char *path, mode_t mode)
+{
+    int result = mkdirat(parent, path, mode);
+    if (result == 0 && synthetic_public_directory)
+        result = fchmodat(parent, path, 0777, 0);
+    return result;
+}
+#endif
 #ifdef __APPLE__
 #include <membership.h>
 #include <sys/acl.h>
@@ -60,6 +72,7 @@ static void retention_contract(void)
     g_autoptr(GError) error = NULL;
     TioCaptureRetention *retention = tio_capture_retention_new(base, &error);
     g_assert_no_error(error); g_assert_nonnull(retention);
+    g_assert_true(tio_capture_retention_automatic(retention));
     g_autofree gchar *first = create(retention, 0, TRUE);
     g_autofree gchar *second = create(retention, 1, FALSE);
     /* A successfully opened replacement/header does not expire good data. */
@@ -177,15 +190,55 @@ static void macos_acl(void)
         set_inherited_acl(directory, pass == 1, pass != 0);
         g_autoptr(GError) error = NULL;
         TioCaptureRetention *retention = tio_capture_retention_new(base, &error);
-        if (pass == 2) {
-            g_assert_null(retention); g_assert_error(error, G_IO_ERROR, G_IO_ERROR_PERMISSION_DENIED);
-        } else {
-            g_assert_no_error(error); g_assert_nonnull(retention);
-            g_autofree gchar *part = create(retention, 0, TRUE);
-            tio_capture_retention_free(retention);
-        }
+        g_assert_no_error(error); g_assert_nonnull(retention);
+        g_assert_cmpint(tio_capture_retention_automatic(retention), ==, pass != 2);
+        g_autofree gchar *part = create(retention, 0, TRUE);
+        tio_capture_retention_free(retention);
         remove_fixture(directory);
     }
+}
+#endif
+#ifdef TIO_TEST_EMULATED_PERMISSIONS
+static guint descriptor_count(void)
+{
+#ifdef __APPLE__
+    const char *path = "/dev/fd";
+#else
+    const char *path = "/proc/self/fd";
+#endif
+    g_autoptr(GDir) directory = g_dir_open(path, 0, NULL);
+    g_assert_nonnull(directory);
+    guint count = 0;
+    while (g_dir_read_name(directory)) ++count;
+    return count;
+}
+static void unprotected_rotation(void)
+{
+    g_autofree gchar *directory = new_fixture();
+    g_assert_cmpint(g_chmod(directory, 0777), ==, 0);
+    g_autofree gchar *base = g_build_filename(directory, "capture", NULL);
+    g_autoptr(GError) error = NULL;
+    guint before = descriptor_count();
+    synthetic_public_directory = TRUE;
+    TioCaptureRetention *retention = tio_capture_retention_new(base, &error);
+    synthetic_public_directory = FALSE;
+    g_assert_no_error(error); g_assert_nonnull(retention);
+    g_assert_false(tio_capture_retention_automatic(retention));
+    guint active = descriptor_count();
+    /* More than the automatic-mode retention cap: this path neither retains
+     * historical identity fds nor accumulates the historical part queue. */
+    for (guint i = 0; i < 1005; ++i) {
+        g_autofree gchar *part = create(retention, i, TRUE);
+        g_assert_true(tio_capture_retention_prune(retention, 1, 13, &error));
+        g_assert_no_error(error);
+    }
+    g_assert_cmpuint(descriptor_count(), ==, active);
+    g_assert_true(g_file_test(base, G_FILE_TEST_EXISTS));
+    g_autofree gchar *last = g_strconcat(base, ".part1004", NULL);
+    g_assert_true(g_file_test(last, G_FILE_TEST_EXISTS));
+    tio_capture_retention_free(retention);
+    g_assert_cmpuint(descriptor_count(), ==, before);
+    remove_fixture(directory);
 }
 #endif
 int main(int argc, char **argv)
@@ -197,6 +250,9 @@ int main(int argc, char **argv)
     g_test_add_func("/capture-retention/exclusive", exclusive_creation);
 #ifdef __APPLE__
     g_test_add_func("/capture-retention/macos-acl", macos_acl);
+#endif
+#ifdef TIO_TEST_EMULATED_PERMISSIONS
+    g_test_add_func("/capture-retention/unprotected-rotation", unprotected_rotation);
 #endif
     return g_test_run();
 }
