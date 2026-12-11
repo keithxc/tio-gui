@@ -2,11 +2,11 @@
 #include "payload.h"
 #include <string.h>
 
-GByteArray *tio_payload_build(const char *text, gboolean hex, guint ending,
-                             guint crc, GError **error)
+static GByteArray *build(const char *text, gboolean hex, gboolean literal, guint ending,
+                         guint crc, GError **error)
 {
     g_autoptr(GByteArray) bytes = g_byte_array_new();
-    if (!text || strlen(text) > 65536 || ending > 3 || crc > 3) {
+    if (!text || strlen(text) > 65536 || ending > 3 || crc > 5) {
         g_set_error_literal(error, G_OPTION_ERROR, G_OPTION_ERROR_BAD_VALUE,
                             "Invalid payload options or payload exceeds 64 KiB");
         return NULL;
@@ -18,7 +18,7 @@ GByteArray *tio_payload_build(const char *text, gboolean hex, guint ending,
             if (!g_ascii_isxdigit(text[i]) || !g_ascii_isxdigit(text[i + 1])) goto invalid;
             value = (guint8)(g_ascii_xdigit_value(text[i]) * 16 + g_ascii_xdigit_value(text[i + 1]));
             ++i;
-        } else if (text[i] == '\\') {
+        } else if (!literal && text[i] == '\\') {
             switch (text[++i]) {
             case 'r': value = '\r'; break;
             case 'n': value = '\n'; break;
@@ -35,7 +35,12 @@ GByteArray *tio_payload_build(const char *text, gboolean hex, guint ending,
         }
         g_byte_array_append(bytes, &value, 1);
     }
-    if (crc) {
+    if (crc >= 4) {
+        guint8 value = 0;
+        for (guint i = 0; i < bytes->len; ++i)
+            value = crc == 4 ? (guint8)(value + bytes->data[i]) : value ^ bytes->data[i];
+        g_byte_array_append(bytes, &value, 1);
+    } else if (crc) {
         guint32 value = crc == 1 ? 0 : crc == 2 ? 0xffff : 0xffffffff;
         for (guint i = 0; i < bytes->len; ++i) {
             value ^= bytes->data[i];
@@ -69,3 +74,10 @@ gchar *tio_payload_preview(const GByteArray *bytes)
     g_string_append_printf(result, " (%u bytes)", bytes->len);
     return g_string_free(result, FALSE);
 }
+
+GByteArray *tio_payload_build(const char *text, gboolean hex, guint ending,
+                             guint crc, GError **error)
+{ return build(text, hex, FALSE, ending, crc, error); }
+
+GByteArray *tio_payload_build_literal(const char *text, guint ending, guint crc, GError **error)
+{ return build(text, FALSE, TRUE, ending, crc, error); }

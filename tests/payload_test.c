@@ -3,10 +3,13 @@
 #include <string.h>
 static void vectors(void)
 {
-    const guint8 expected[][4] = {{0}, {0xf4}, {0x37, 0x4b}, {0x26, 0x39, 0xf4, 0xcb}};
-    for (guint crc = 1; crc <= 3; ++crc) {
+    const guint8 expected[][4] = {
+        {0}, {0xf4}, {0x37, 0x4b}, {0x26, 0x39, 0xf4, 0xcb}, {0xdd}, {0x31}
+    };
+    const guint lengths[] = {0, 1, 2, 4, 1, 1};
+    for (guint crc = 1; crc < G_N_ELEMENTS(lengths); ++crc) {
         g_autoptr(GByteArray) bytes = tio_payload_build("123456789", FALSE, 3, crc, NULL);
-        guint n = crc == 1 ? 1 : crc == 2 ? 2 : 4;
+        guint n = lengths[crc];
         g_assert_nonnull(bytes);
         g_assert_cmpuint(bytes->len, ==, 11 + n);
         g_assert_cmpmem(bytes->data + 9, n, expected[crc], n);
