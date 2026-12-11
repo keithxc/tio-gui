@@ -1,6 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "native_terminal.h"
 #include <vterm.h>
+#define _(s) g_dgettext(NULL, s)
+#ifdef TIO_NATIVE_I18N
+#include "native_i18n.h"
+#endif
 struct _TioNativeTerminal {
     VTerm *parser;
     VTermScreen *screen;
@@ -8,6 +12,9 @@ struct _TioNativeTerminal {
     GQueue history;
     gsize history_bytes;
     GHashTable *tags;
+    GtkTextTagTable *tag_table;
+    gulong buffer_handler, removed_handler;
+    gboolean paste_probe, bracketed_paste;
     gboolean dirty, alternate, cursor_visible;
     VTermPos cursor;
     int rows, cols;
@@ -29,6 +36,10 @@ static int property(VTermProp prop, VTermValue *value, void *data)
 static void cell_text(GString *text, const VTermScreenCell *cell)
 {
     if (cell->chars[0] == (uint32_t)-1) return;
+    if (cell->attrs.conceal) {
+        for (int i = 0; i < MAX(1, cell->width); i++) g_string_append_c(text, ' ');
+        return;
+    }
     if (!cell->chars[0]) { g_string_append_c(text, ' '); return; }
     for (guint i = 0; i < VTERM_MAX_CHARS_PER_CELL && cell->chars[i]; i++)
         if (g_unichar_validate(cell->chars[i])) g_string_append_unichar(text, cell->chars[i]);
@@ -51,7 +62,28 @@ static int clear_history(void *data)
 }
 static void output(const char *bytes, size_t length, void *data)
 {
-    TioNativeTerminal *t = data; t->output(bytes, length, t->data);
+    TioNativeTerminal *t = data;
+    if (t->paste_probe) { if (length) t->bracketed_paste = TRUE; return; }
+    t->output(bytes, length, t->data);
+}
+static void tag_removed(GtkTextTagTable *table, GtkTextTag *tag, gpointer data)
+{
+    (void)table; TioNativeTerminal *t = data;
+    GHashTableIter iter; gpointer value;
+    g_hash_table_iter_init(&iter, t->tags);
+    while (g_hash_table_iter_next(&iter, NULL, &value))
+        if (value == tag) g_hash_table_iter_remove(&iter);
+    t->dirty = TRUE;
+}
+static void buffer_changed(GObject *view, GParamSpec *pspec, gpointer data)
+{
+    (void)view; (void)pspec; TioNativeTerminal *t = data;
+    if (t->tag_table) g_signal_handler_disconnect(t->tag_table, t->removed_handler);
+    g_hash_table_remove_all(t->tags);
+    g_set_object(&t->tag_table, gtk_text_buffer_get_tag_table(gtk_text_view_get_buffer(t->view)));
+    t->removed_handler = g_signal_connect(t->tag_table, "tag-removed", G_CALLBACK(tag_removed), t);
+    gtk_text_buffer_set_enable_undo(gtk_text_view_get_buffer(t->view), FALSE);
+    t->dirty = TRUE;
 }
 TioNativeTerminal *tio_terminal_new(TioTerminalOutput callback, gpointer data)
 {
@@ -60,7 +92,7 @@ TioNativeTerminal *tio_terminal_new(TioTerminalOutput callback, gpointer data)
     t->parser = vterm_new(t->rows, t->cols); vterm_set_utf8(t->parser, 1);
     vterm_output_set_callback(t->parser, output, t);
     t->screen = vterm_obtain_screen(t->parser); vterm_screen_enable_altscreen(t->screen, 1);
-    VTermColor fg, bg; vterm_color_rgb(&fg, 234, 230, 221); vterm_color_rgb(&bg, 16, 18, 21);
+    VTermColor fg, bg; vterm_color_rgb(&fg, 232, 235, 240); vterm_color_rgb(&bg, 15, 17, 20);
     vterm_screen_set_default_colors(t->screen, &fg, &bg);
     static const VTermScreenCallbacks callbacks = {.damage=damage, .movecursor=cursor, .settermprop=property, .sb_pushline=scrollback, .sb_clear=clear_history};
     vterm_screen_set_callbacks(t->screen, &callbacks, t); vterm_screen_reset(t->screen, 1);
@@ -72,6 +104,9 @@ TioNativeTerminal *tio_terminal_new(TioTerminalOutput callback, gpointer data)
     gtk_text_buffer_set_enable_undo(gtk_text_view_get_buffer(t->view), FALSE);
     gtk_widget_add_css_class(GTK_WIDGET(t->view), "highlight-view");
     t->tags = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+    t->buffer_handler = g_signal_connect(t->view, "notify::buffer", G_CALLBACK(buffer_changed), t);
+    buffer_changed(NULL, NULL, t);
+    g_object_set_data(G_OBJECT(t->view), "tio-terminal-owner", t);
     return t;
 }
 GtkTextView *tio_terminal_view(TioNativeTerminal *t) { return t->view; }
@@ -88,7 +123,16 @@ static GtkTextTag *cell_tag(TioNativeTerminal *t, VTermScreenCell *cell, gboolea
     g_autofree gchar *key = g_strdup_printf("%02x%02x%02x-%02x%02x%02x-%u%u%u", fg.rgb.red, fg.rgb.green, fg.rgb.blue,
         bg.rgb.red, bg.rgb.green, bg.rgb.blue, cell->attrs.bold, cell->attrs.italic, cell->attrs.underline);
     GtkTextTag *tag = g_hash_table_lookup(t->tags, key);
-    if (!tag && g_hash_table_size(t->tags) < 1024) {
+    if (!tag && g_hash_table_size(t->tags) >= 1008) {
+        /* Reserve sixteen bounded styles so emphasis and cursor survive churn. */
+        g_free(key);
+        key = g_strdup_printf("fallback-%u%u%u%u", cell->attrs.bold, cell->attrs.italic,
+                              !!cell->attrs.underline, cell->attrs.reverse != cursor_);
+        vterm_color_rgb(&fg, 232, 235, 240); vterm_color_rgb(&bg, 15, 17, 20);
+        if (cell->attrs.reverse != cursor_) { VTermColor swap = fg; fg = bg; bg = swap; }
+        tag = g_hash_table_lookup(t->tags, key);
+    }
+    if (!tag) {
         GdkRGBA foreground = {fg.rgb.red/255.f, fg.rgb.green/255.f, fg.rgb.blue/255.f, 1};
         GdkRGBA background = {bg.rgb.red/255.f, bg.rgb.green/255.f, bg.rgb.blue/255.f, 1};
         tag = gtk_text_buffer_create_tag(gtk_text_view_get_buffer(t->view), NULL,
@@ -181,14 +225,57 @@ gboolean tio_terminal_key(TioNativeTerminal *t, guint key, GdkModifierType modif
     if (c && !(modifiers & (GDK_META_MASK | GDK_SUPER_MASK))) { vterm_keyboard_unichar(t->parser, c, mod); return TRUE; }
     return FALSE;
 }
-void tio_terminal_paste(TioNativeTerminal *t, const char *text)
+static gboolean paste_valid(const char *text)
+{
+    if (!text || !g_utf8_validate(text, -1, NULL)) return FALSE;
+    for (const char *p = text; *p; p = g_utf8_next_char(p)) {
+        gunichar c = g_utf8_get_char(p);
+        if (g_unichar_iscntrl(c) && c != '\t' && c != '\n' && c != '\r') return FALSE;
+    }
+    return TRUE;
+}
+static void paste_send(TioNativeTerminal *t, const char *text)
 {
     vterm_keyboard_start_paste(t->parser);
     t->output(text, strlen(text), t->data); vterm_keyboard_end_paste(t->parser);
+}
+typedef struct { GWeakRef view; gchar *text; } PasteRequest;
+static void paste_chosen(GObject *dialog, GAsyncResult *result, gpointer data)
+{
+    PasteRequest *request = data;
+    g_autoptr(GObject) view = g_weak_ref_get(&request->view);
+    int choice = gtk_alert_dialog_choose_finish(GTK_ALERT_DIALOG(dialog), result, NULL);
+    TioNativeTerminal *t = view ? g_object_get_data(view, "tio-terminal-owner") : NULL;
+    if (t && choice == 1) paste_send(t, request->text);
+    g_weak_ref_clear(&request->view); g_free(request->text); g_free(request);
+}
+void tio_terminal_paste(TioNativeTerminal *t, const char *text)
+{
+    if (!paste_valid(text)) return;
+    t->paste_probe = TRUE; t->bracketed_paste = FALSE;
+    vterm_keyboard_start_paste(t->parser); vterm_keyboard_end_paste(t->parser);
+    t->paste_probe = FALSE;
+    if (!t->bracketed_paste && strpbrk(text, "\r\n")) {
+        GtkRoot *root = gtk_widget_get_root(GTK_WIDGET(t->view));
+        if (!GTK_IS_WINDOW(root)) return;
+        g_autoptr(GtkAlertDialog) dialog = gtk_alert_dialog_new("%s", _("Paste multiple lines to the terminal?"));
+        const char *buttons[] = {_("Cancel"), _("Paste"), NULL};
+        gtk_alert_dialog_set_buttons(dialog, buttons);
+        gtk_alert_dialog_set_cancel_button(dialog, 0); gtk_alert_dialog_set_default_button(dialog, 0);
+        PasteRequest *request = g_new0(PasteRequest, 1);
+        g_weak_ref_init(&request->view, t->view); request->text = g_strdup(text);
+        gtk_alert_dialog_choose(dialog, GTK_WINDOW(root), NULL, paste_chosen, request);
+        return;
+    }
+    paste_send(t, text);
 }
 void tio_terminal_clear(TioNativeTerminal *t) { clear_history(t); vterm_screen_reset(t->screen, 1); t->dirty=TRUE; }
 void tio_terminal_free(TioNativeTerminal *t)
 {
     if (!t) return;
+    g_object_set_data(G_OBJECT(t->view), "tio-terminal-owner", NULL);
+    g_signal_handler_disconnect(t->view, t->buffer_handler);
+    g_signal_handler_disconnect(t->tag_table, t->removed_handler);
+    g_clear_object(&t->tag_table);
     vterm_free(t->parser); clear_history(t); g_hash_table_unref(t->tags); g_object_unref(t->view); g_free(t);
 }
