@@ -200,15 +200,18 @@ static void tio_adaptive_bar_measure(GtkWidget *widget, GtkOrientation orientati
         TioBarItem *item = g_ptr_array_index(self->items, i);
         if (!gtk_widget_get_visible(item->widget)) continue;
         width += item->width + (count++ ? (gint64)self->spacing : 0);
-        height = MAX(height, item->height);
+        if (gtk_widget_get_parent(item->widget) == widget)
+            height = MAX(height, item->height);
     }
     if (orientation == GTK_ORIENTATION_HORIZONTAL) {
         *natural = (int)MIN(width, G_MAXINT);
         *minimum = count ? MIN(*natural, self->button_width) : 0;
     } else {
-        /* A single-row priority bar has a constant height. It must not grow
-         * taller as width increases and another control returns inline. */
-        *minimum = *natural = count ? MAX(height, self->button_height) : 0;
+        /* A reparent is a GTK child-tree change and sync_parents queues a new
+         * requisition. Only the actual inline children and visible trigger
+         * consume row height. A closed menu has its own native allocation. */
+        if (gtk_widget_get_child_visible(self->button)) height = MAX(height, self->button_height);
+        *minimum = *natural = height;
     }
     if (min_baseline) *min_baseline = -1;
     if (nat_baseline) *nat_baseline = -1;

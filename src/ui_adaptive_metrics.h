@@ -11,6 +11,7 @@ typedef struct {
     double scale;
     int line_h, ascent_pad, descent_pad, cap_guard, pad_v;
     int ctrl_min_h, tab_min_h, chip_min_h, row_gap, card_pad;
+    double compact_line_height; /* Unitless Pango leading for single-row chrome. */
 } TioUiAdaptiveMetrics;
 
 /* GTK main thread only. Measures the effective CSS/Pango font, mixed-script
