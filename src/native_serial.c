@@ -28,29 +28,7 @@
 #define QUEUE_LIMIT (8 * 1024 * 1024)
 #define EVENT_LIMIT 4096
 #define SEND_LIMIT (1024 * 1024)
-typedef struct { GBytes *bytes; guint line; gboolean high; guint pulse_ms; gint64 pulse_due; } Command;
-struct _TioNativeSerial {
-    TioNativeConfig config;
-    gchar *device, *device_id;
-    GRegex *exclude;
-    GStrv initial_devices;
-    GThread *thread;
-    GAsyncQueue *events, *commands;
-    GMutex mutex;
-    gboolean stop, connected;
-    gsize queued, sending;
-    guint event_count;
-#ifdef G_OS_WIN32
-    GHashTable *arrivals;
-    guint scan;
-#endif
-#ifdef G_OS_WIN32
-    HANDLE port;
-#else
-    int port;
-    gboolean exclusive;
-#endif
-};
+#include "native_serial_lines_private.h"
 static void command_free(Command *c) { if (c) { g_clear_pointer(&c->bytes, g_bytes_unref); g_free(c); } }
 void tio_native_event_free(TioNativeEvent *e) { if (e) { g_clear_pointer(&e->bytes, g_bytes_unref); g_free(e->message); g_free(e->device); g_free(e); } }
 static gchar *os_error(void)
@@ -65,6 +43,7 @@ static gboolean stopped(TioNativeSerial *s) { g_mutex_lock(&s->mutex); gboolean 
 static void status(TioNativeSerial *s, gboolean connected, const char *message)
 {
     g_mutex_lock(&s->mutex); s->connected = connected;
+    if (!connected) memset(&s->lines, 0, sizeof s->lines);
     /* Reserve the last slot for DONE. Stop if the consumer cannot keep up. */
     if (s->event_count >= EVENT_LIMIT - 2) {
         s->stop = TRUE; s->connected = FALSE; connected = FALSE;
@@ -83,7 +62,9 @@ static gboolean emit_bytes(TioNativeSerial *s, TioNativeEventKind kind, const gu
     gboolean room = length <= QUEUE_LIMIT - s->queued && s->event_count < EVENT_LIMIT - 2;
     if (room) {
         s->queued += length; ++s->event_count;
+        if (kind == TIO_NATIVE_RX) ++s->rx_events;
         TioNativeEvent *e = g_new0(TioNativeEvent, 1);
+        e->arrival_us = g_get_monotonic_time();
         e->kind = kind; e->bytes = g_bytes_new(data, length);
         g_async_queue_push(s->events, e);
     }
@@ -137,13 +118,9 @@ static gboolean open_port(TioNativeSerial *s)
     dcb.fBinary = TRUE; dcb.fParity = c->parity != 0;
     dcb.fOutxCtsFlow = c->flow == 1; dcb.fOutxDsrFlow = FALSE;
     if (c->dtr_default) dcb.fDtrControl = c->dtr_default == 2 ? DTR_CONTROL_ENABLE : DTR_CONTROL_DISABLE;
-    else if (dcb.fDtrControl == DTR_CONTROL_HANDSHAKE) { SetLastError(ERROR_INVALID_PARAMETER); goto failed; }
     dcb.fDsrSensitivity = FALSE;
     if (c->flow == 1) dcb.fRtsControl = RTS_CONTROL_HANDSHAKE;
     else if (c->rts_default) dcb.fRtsControl = c->rts_default == 2 ? RTS_CONTROL_ENABLE : RTS_CONTROL_DISABLE;
-    else if (dcb.fRtsControl != RTS_CONTROL_ENABLE && dcb.fRtsControl != RTS_CONTROL_DISABLE) {
-        SetLastError(ERROR_INVALID_PARAMETER); goto failed;
-    }
     dcb.fOutX = dcb.fInX = c->flow == 2;
     dcb.fTXContinueOnXoff = FALSE; dcb.fErrorChar = FALSE;
     dcb.fNull = FALSE; dcb.fAbortOnError = FALSE;
@@ -243,28 +220,6 @@ static gssize write_port(TioNativeSerial *s, const guint8 *data, gsize length)
     return count < 0 && (errno == EAGAIN || errno == EINTR) ? 0 : count;
 #endif
 }
-static gboolean set_line(TioNativeSerial *s, guint line, gboolean high)
-{
-    if (line == 2) {
-#ifdef G_OS_WIN32
-        if (!SetCommBreak(s->port)) return FALSE;
-#else
-        if (ioctl(s->port, TIOCSBRK) < 0) return FALSE;
-#endif
-        for (guint i = 0; i < 25 && !stopped(s); i++) g_usleep(10000);
-#ifdef G_OS_WIN32
-        return ClearCommBreak(s->port);
-#else
-        return ioctl(s->port, TIOCCBRK) == 0;
-#endif
-    }
-#ifdef G_OS_WIN32
-    return EscapeCommFunction(s->port, line == 0 ? (high ? SETDTR : CLRDTR) : (high ? SETRTS : CLRRTS));
-#else
-    int bit = line == 0 ? TIOCM_DTR : TIOCM_RTS;
-    return ioctl(s->port, high ? TIOCMBIS : TIOCMBIC, &bit) == 0;
-#endif
-}
 static void discard_commands(TioNativeSerial *s)
 {
     Command *c;
@@ -336,18 +291,22 @@ static gpointer worker(gpointer data)
             continue;
         }
 #ifndef G_OS_WIN32
-        if ((s->config.dtr_default && !set_line(s, 0, s->config.dtr_default == 2)) ||
-            (s->config.rts_default && s->config.flow != 1 && !set_line(s, 1, s->config.rts_default == 2))) {
+        if ((s->config.dtr_default && !tio_native_lines_set(s, 0, s->config.dtr_default == 2)) ||
+            (s->config.rts_default && s->config.flow != 1 && !tio_native_lines_set(s, 1, s->config.rts_default == 2))) {
             g_autofree gchar *error = os_error(); status(s, FALSE, error); close_port(s);
             if (!s->config.reconnect) break;
             continue;
         }
 #endif
+        tio_native_lines_refresh(s);
         status(s, TRUE, "Connected");
         Command *pending = NULL; gsize offset = 0;
         gint64 write_deadline = 0, write_due = 0;
-        gboolean overflow = FALSE;
+        gboolean overflow = FALSE; gint64 lines_due = 0;
         while (!stopped(s)) {
+            if (g_get_monotonic_time() >= lines_due) {
+                tio_native_lines_refresh(s); lines_due = g_get_monotonic_time() + 100000;
+            }
             guint8 buffer[16384];
             gssize count = read_port(s, buffer, sizeof buffer);
             if (count < 0) break;
@@ -357,14 +316,16 @@ static gpointer worker(gpointer data)
                 if (!pending->bytes) {
                     if (pending->pulse_ms) {
                         if (!pending->pulse_due) {
-                            if (!set_line(s, pending->line, TRUE)) {
+                            if (!tio_native_lines_pulse_start(s, pending->line, &pending->high)) {
                                 g_autofree gchar *error = os_error(); status(s, TRUE, error);
-                                pending->pulse_due = 1;
+                                command_free(pending); pending = NULL;
+                                g_mutex_lock(&s->mutex); s->sending--; g_mutex_unlock(&s->mutex);
+                                continue;
                             } else pending->pulse_due = g_get_monotonic_time() + (gint64)pending->pulse_ms * 1000;
                         }
                         if (g_get_monotonic_time() < pending->pulse_due) { g_usleep(1000); continue; }
-                        if (!set_line(s, pending->line, FALSE)) { g_autofree gchar *error = os_error(); status(s, TRUE, error); }
-                    } else if (!set_line(s, pending->line, pending->high)) {
+                        if (!tio_native_lines_set(s, pending->line, pending->high)) { g_autofree gchar *error = os_error(); status(s, TRUE, error); }
+                    } else if (!tio_native_lines_set(s, pending->line, pending->high)) {
                         g_autofree gchar *error = os_error(); status(s, TRUE, error);
                     }
                     command_free(pending); pending = NULL;
@@ -400,7 +361,7 @@ static gpointer worker(gpointer data)
         }
         g_autofree gchar *error = overflow ? g_strdup("Receive queue full; disconnected to avoid silently losing data") : os_error();
         status(s, FALSE, stopped(s) ? "Disconnected" : error);
-        if (pending && pending->pulse_due) set_line(s, pending->line, FALSE);
+        if (pending && pending->pulse_due) tio_native_lines_set(s, pending->line, pending->high);
         close_port(s); command_free(pending); discard_commands(s);
         if (!s->config.reconnect || overflow) break;
     }
@@ -440,26 +401,42 @@ TioNativeSerial *tio_native_start(const TioNativeConfig *c, GError **error)
 #endif
     s->thread = g_thread_new("serial", worker, s); return s;
 }
-gboolean tio_native_send(TioNativeSerial *s, GBytes *bytes, GError **error)
+/* Caller holds mutex: TX confirmations precede publishing sending == 0;
+ * connection transitions enqueue STATUS under this same lock. RX is independent. */
+static gboolean send_ready_locked(TioNativeSerial *s)
+{ return s->connected && !s->stop && !s->sending && s->event_count == s->rx_events; }
+gboolean tio_native_send_ready(TioNativeSerial *s)
+{
+    if (!s) return FALSE;
+    g_mutex_lock(&s->mutex); gboolean ready = send_ready_locked(s); g_mutex_unlock(&s->mutex);
+    return ready;
+}
+static gboolean send_bytes(TioNativeSerial *s, GBytes *bytes, gboolean exclusive, GError **error)
 {
     gsize size = g_bytes_get_size(bytes);
-    if (!size) return TRUE;
+    if (!size && !exclusive) return TRUE;
     if (s) {
         g_mutex_lock(&s->mutex);
-        if (s->connected && size <= SEND_LIMIT && s->sending + size <= SEND_LIMIT) {
+        if (s->connected && (!exclusive || send_ready_locked(s)) && size <= SEND_LIMIT && s->sending + size <= SEND_LIMIT) {
+            if (!size) { g_mutex_unlock(&s->mutex); return TRUE; }
             s->sending += size;
             Command *c = g_new0(Command, 1); c->bytes = g_bytes_ref(bytes);
             g_async_queue_push(s->commands, c); g_mutex_unlock(&s->mutex); return TRUE;
         }
         g_mutex_unlock(&s->mutex);
     }
-    g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_FAILED, "Not connected or send queue full"); return FALSE;
+    g_set_error_literal(error, G_IO_ERROR, exclusive ? G_IO_ERROR_BUSY : G_IO_ERROR_FAILED,
+        exclusive ? "Serial data channel is not ready" : "Not connected or send queue full"); return FALSE;
 }
+gboolean tio_native_send(TioNativeSerial *s, GBytes *bytes, GError **error)
+{ return send_bytes(s, bytes, FALSE, error); }
+gboolean tio_native_send_exclusive(TioNativeSerial *s, GBytes *bytes, GError **error)
+{ return send_bytes(s, bytes, TRUE, error); }
 gboolean tio_native_line(TioNativeSerial *s, guint line, gboolean high, GError **error)
 {
     if (s && line <= 2 && !(line == 1 && s->config.flow == 1)) {
         g_mutex_lock(&s->mutex);
-        if (s->connected && s->sending < SEND_LIMIT) {
+        if (s->connected && (line == 2 || (s->lines.supported & (1u << line))) && s->sending < SEND_LIMIT) {
             Command *c = g_new0(Command, 1); c->line = line; c->high = high;
             s->sending++; g_async_queue_push(s->commands, c); g_mutex_unlock(&s->mutex); return TRUE;
         }
@@ -471,7 +448,11 @@ TioNativeEvent *tio_native_poll(TioNativeSerial *s)
 {
     g_mutex_lock(&s->mutex);
     TioNativeEvent *e = g_async_queue_try_pop(s->events);
-    if (e) { --s->event_count; if (e->bytes) s->queued -= g_bytes_get_size(e->bytes); }
+    if (e) {
+        --s->event_count;
+        if (e->kind == TIO_NATIVE_RX) --s->rx_events;
+        if (e->bytes) s->queued -= g_bytes_get_size(e->bytes);
+    }
     g_mutex_unlock(&s->mutex);
     return e;
 }
@@ -537,7 +518,7 @@ gboolean tio_native_pulse(TioNativeSerial *s, guint line, guint milliseconds, GE
 {
     if (s && line <= 1 && milliseconds >= 1 && milliseconds <= 10000 && !(line == 1 && s->config.flow == 1)) {
         g_mutex_lock(&s->mutex);
-        if (s->connected && s->sending < SEND_LIMIT) {
+        if (s->connected && (line == 2 || (s->lines.supported & (1u << line))) && s->sending < SEND_LIMIT) {
             Command *c = g_new0(Command, 1); c->line = line; c->high = TRUE; c->pulse_ms = milliseconds;
             s->sending++; g_async_queue_push(s->commands, c); g_mutex_unlock(&s->mutex); return TRUE;
         }

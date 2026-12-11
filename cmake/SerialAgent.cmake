@@ -4,7 +4,7 @@ include(CTest)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(AGENT_GIO REQUIRED IMPORTED_TARGET gio-2.0>=2.66)
 pkg_check_modules(AGENT_JSON REQUIRED IMPORTED_TARGET json-glib-1.0>=1.6)
-add_executable(tio-serial-agent src/serial_agent.c src/native_serial.c)
+add_executable(tio-serial-agent src/serial_agent.c src/native_serial.c src/native_serial_lines.c)
 target_link_libraries(tio-serial-agent PRIVATE PkgConfig::AGENT_GIO PkgConfig::AGENT_JSON)
 target_compile_definitions(tio-serial-agent PRIVATE TIO_GUI_VERSION="${PROJECT_VERSION}")
 target_compile_options(tio-serial-agent PRIVATE
