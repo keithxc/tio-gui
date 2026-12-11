@@ -15,7 +15,8 @@ import importlib.util
 sys.dont_write_bytecode = True
 from macos_runtime import system_library_for
 from macos_macho import load_commands, runpaths, resolve
-from package_safety import atomic_bytes, copy_tree as safe_copy_tree, lock
+from package_safety import (atomic_bytes, copy_tree as safe_copy_tree, lock,
+                            complete_macos_stage, remove_private_stage, retain_macos_stages)
 import atexit
 
 # Nix also provides xcrun/otool shims for its SDK. Distribution tools must use
@@ -49,6 +50,8 @@ if build_info.get("CFBundleShortVersionString") != version or build_info.get("CF
 # Each packaging attempt gets a fresh workspace. macOS can protect a previously
 # signed/launched bundle against in-place changes through App Management.
 stage = Path(tempfile.mkdtemp(prefix=f"dmg-stage-{version}-", suffix=".noindex", dir=build))
+stage_info = stage.stat()
+stage_identity = (stage_info.st_dev, stage_info.st_ino)
 # Failed attempts own only these private directories. Successful app stages
 # remain addressable by the pointer; retention never deletes caller-owned paths.
 completed = False
@@ -57,9 +60,9 @@ def cleanup():
     if private_output is not None:
         private_output.cleanup()
     if not completed:
-        if 'writable_tree' in globals():
-            writable_tree(stage)
-        shutil.rmtree(stage)
+        # This attempt knows its own allocation; discovery/retention requires
+        # the completed marker instead. Never chmod through superseded trees.
+        remove_private_stage(stage, stage_identity)
 atexit.register(cleanup)
 private_output = tempfile.TemporaryDirectory(prefix='.macos-package-', dir=output)
 release_output = output
@@ -309,7 +312,10 @@ subprocess.run(["ditto", "-c", "-k", "--keepParent", str(app), str(zip_path)], c
 with lock(release_output / '.macos-publish.lock'):
     for artifact in output.iterdir():
         os.replace(artifact, release_output / artifact.name)
+    # All validation and both archives precede this unshipped owner marker.
+    complete_macos_stage(repo, build, release_output, stage, [dmg, zip_path])
     atomic_bytes(release_output / 'app-bundle-path.txt', (str(app) + '\n').encode())
-completed = True
+    completed = True
+    retain_macos_stages(repo, build, release_output, stage)
 print(release_output / dmg.name)
 print(release_output / zip_path.name)
