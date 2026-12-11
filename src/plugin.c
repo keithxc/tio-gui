@@ -59,6 +59,18 @@ static void worker(GTask *task, gpointer source_object, gpointer task_data, GCan
     if (resolved_runtime) { g_free(runtime); runtime = resolved_runtime; }
     g_autofree gchar *directory = g_dir_make_tmp("tio-plugin-XXXXXX", &error);
     if (!directory) { g_task_return_error(task, g_steal_pointer(&error)); return; }
+    /* A caller may use a short /proc/<pid>/fd alias for TMPDIR. Bubblewrap
+     * cannot follow another process's fd directory after changing namespaces;
+     * resolve our newly created private directory before constructing binds. */
+    gchar *physical_directory = realpath(directory, NULL);
+    if (!physical_directory) {
+        int saved = errno;
+        (void)g_rmdir(directory);
+        g_task_return_new_error(task, G_IO_ERROR, (gint)g_io_error_from_errno(saved),
+                                "Could not resolve plugin work directory: %s", g_strerror(saved));
+        return;
+    }
+    g_free(directory); directory = physical_directory;
     g_autofree gchar *source = g_build_filename(directory, "source", NULL);
     g_autofree gchar *input = g_build_filename(directory, "input", NULL);
     g_autofree gchar *wrapper = g_build_filename(directory, "wrapper", NULL);
