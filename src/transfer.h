@@ -7,6 +7,7 @@ typedef struct _TioTransfer TioTransfer;
 TioTransfer *tio_transfer_start(const char *socket_path, const char *path,
                               guint protocol, gboolean receive, guint timeout_seconds,
                               GError **error);
+/* Calls and status inspection belong to the initiating thread/context. */
 void tio_transfer_cancel(TioTransfer *transfer);
 void tio_transfer_free(TioTransfer *transfer);
 gboolean tio_transfer_active(const TioTransfer *transfer);
