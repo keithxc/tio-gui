@@ -27,9 +27,12 @@ static void fullscreen_changed(GObject *object, GParamSpec *pspec, gpointer data
 gboolean tio_macos_unified_titlebar(GtkWindow *window)
 {
 #ifdef __APPLE__
-    g_signal_connect_after(window, "realize", G_CALLBACK(surface_mapped), NULL);
-    g_signal_connect_after(window, "map", G_CALLBACK(surface_mapped), NULL);
-    g_signal_connect(window, "notify::fullscreened", G_CALLBACK(fullscreen_changed), NULL);
+    if (!g_object_get_data(G_OBJECT(window), "tio-unified-titlebar-bound")) {
+        g_signal_connect_after(window, "realize", G_CALLBACK(surface_mapped), NULL);
+        g_signal_connect_after(window, "map", G_CALLBACK(surface_mapped), NULL);
+        g_signal_connect(window, "notify::fullscreened", G_CALLBACK(fullscreen_changed), NULL);
+        g_object_set_data(G_OBJECT(window), "tio-unified-titlebar-bound", GINT_TO_POINTER(1));
+    }
     if (gtk_widget_get_realized(GTK_WIDGET(window))) unify_titlebar(GTK_WIDGET(window));
     return TRUE;
 #else

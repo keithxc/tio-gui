@@ -2,11 +2,24 @@
 #include "serial_options.h"
 #include <string.h>
 
+/* Five short RS-485 options fit comfortably in 1 KiB, including whitespace.
+ * Bound supplied strings before splitting to limit temporary allocations. */
+#define RS485_CONFIG_MAX_BYTES 1024
+
+static gboolean rs485_config_within_limit(const char *text)
+{
+    if (!text) return TRUE;
+    for (gsize i = 0; i <= RS485_CONFIG_MAX_BYTES; ++i)
+        if (!text[i]) return TRUE;
+    return FALSE;
+}
+
 gboolean tio_serial_options_validate(const TioSessionConfig *config, GError **error)
 {
     g_auto(GStrv) parts = NULL;
+    if (!config || !rs485_config_within_limit(config->rs485_config)) goto invalid;
     if (config->auto_connect > 2 || config->dtr_default > 2 || config->rts_default > 2 || config->line_pulse_ms > 10000) goto invalid;
-    if (!config->rs485 || !*config->rs485_config) return TRUE;
+    if (!config->rs485 || !config->rs485_config || !*config->rs485_config) return TRUE;
     parts = g_strsplit(config->rs485_config, ",", -1);
     const char *flags[] = {"RX_DURING_TX", NULL};
     for (guint i = 0; parts[i]; ++i) {
@@ -32,7 +45,7 @@ gboolean tio_serial_options_validate(const TioSessionConfig *config, GError **er
 invalid:
     g_set_error_literal(error, G_OPTION_ERROR, G_OPTION_ERROR_BAD_VALUE,
         "Invalid serial line options. RS-485 accepts RTS_ON_SEND=0|1, RTS_AFTER_SEND=0|1, "
-        "RTS_DELAY_BEFORE_SEND=ms, RTS_DELAY_AFTER_SEND=ms and RX_DURING_TX (comma-separated).");
+        "RTS_DELAY_BEFORE_SEND=ms, RTS_DELAY_AFTER_SEND=ms and RX_DURING_TX (comma-separated, at most 1024 bytes).");
     return FALSE;
 }
 
@@ -44,6 +57,8 @@ gchar *tio_line_script(guint line, gboolean high)
 
 void tio_serial_options_append(GPtrArray *arguments, const TioSessionConfig *config)
 {
+    g_return_if_fail(config != NULL);
+    g_return_if_fail(rs485_config_within_limit(config->rs485_config));
     const char *strategies[] = {"direct", "new", "latest"};
     g_ptr_array_add(arguments, g_strdup("--auto-connect"));
     g_ptr_array_add(arguments, g_strdup(strategies[MIN(config->auto_connect, 2u)]));
@@ -65,7 +80,7 @@ void tio_serial_options_append(GPtrArray *arguments, const TioSessionConfig *con
     g_ptr_array_add(arguments, g_strdup_printf("DTR=%u,RTS=%u", config->line_pulse_ms, config->line_pulse_ms));
     if (config->rs485) {
         g_ptr_array_add(arguments, g_strdup("--rs-485"));
-        if (*config->rs485_config) {
+        if (config->rs485_config && *config->rs485_config) {
             g_ptr_array_add(arguments, g_strdup("--rs-485-config"));
             g_auto(GStrv) parts = g_strsplit(config->rs485_config, ",", -1);
             for (guint i = 0; parts[i]; ++i) g_strstrip(parts[i]);
