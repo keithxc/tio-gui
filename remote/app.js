@@ -2,7 +2,7 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const client = Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2, "0")).join("");
-let token = "", active = false, connected = false, session = false, cursor = 0;
+let token = "", lease = "", active = false, connected = false, session = false, cursor = 0;
 let rx = 0, tx = 0, received = new Uint8Array(0), generation = 0;
 let viewBytes = received, followOutput = true, pendingRx = 0, viewMode = "text";
 let panelEpoch = 0, connectIntent = null, activeDevice = "", faulted = false;
@@ -44,7 +44,7 @@ function state(isConnected, hasSession = session) {
 }
 async function api(path, body = {}) {
   const response = await fetch(path, {method: "POST", credentials: "omit", cache: "no-store",
-    headers: {"Authorization": `Bearer ${token}`, "X-Tio-Client": client, "Content-Type": "application/json"},
+    headers: {"Authorization": `Bearer ${token}`, "X-Tio-Client": client, "X-Tio-Lease": lease, "Content-Type": "application/json"},
     body: JSON.stringify(body), signal: AbortSignal.timeout(20000)});
   const result = await response.json();
   if (!response.ok || !result.ok) throw new Error(result.error || `Gateway error ${response.status}`);
@@ -126,7 +126,7 @@ async function refresh() {
   notice(`${result.devices.length} remote serial ports found. You can also enter a device path.`);
 }
 function forget(message, error = false) {
-  active = false; generation++; token = ""; connectIntent = null; activeDevice = ""; faulted = false;
+  active = false; generation++; token = ""; lease = ""; connectIntent = null; activeDevice = ""; faulted = false;
   state(false, false); document.body.classList.remove("authenticated");
   closeDialog("connection-panel"); closeDialog("tools-panel");
   $("workspace").hidden = true; $("access").hidden = false;
@@ -162,7 +162,7 @@ $("access-form").addEventListener("submit", async event => {
   event.preventDefault(); if (claiming) return;
   claiming = true; token = $("token").value.trim(); $("token").value = "";
   try {
-    await api("/api/claim"); active = true; cursor = 0; generation++;
+    const claimed = await api("/api/claim"); lease = claimed.lease; active = true; cursor = 0; generation++;
     faulted = false; activeDevice = ""; rx = tx = 0; received = viewBytes = new Uint8Array(0);
     pendingRx = 0; followOutput = true; $("pause").checked = false;
     if (terminalSelected()) window.getSelection().removeAllRanges();
@@ -308,7 +308,7 @@ if (window.visualViewport) window.visualViewport.addEventListener("resize", view
 window.addEventListener("pagehide", () => {
   if (active && token) {
     fetch("/api/release", {method: "POST", keepalive: true, credentials: "omit",
-      headers: {"Authorization": `Bearer ${token}`, "X-Tio-Client": client, "Content-Type": "application/json"}, body: "{}"}).catch(() => {});
+      headers: {"Authorization": `Bearer ${token}`, "X-Tio-Client": client, "X-Tio-Lease": lease, "Content-Type": "application/json"}, body: "{}"}).catch(() => {});
   }
 });
 state(false, false);

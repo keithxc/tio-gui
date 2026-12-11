@@ -21,6 +21,8 @@ BODY_LIMIT = 96 * 1024
 EVENT_LIMIT = 4 * 1024 * 1024
 EVENT_COUNT = 8192
 AGENT_LINE_LIMIT = 128 * 1024
+EVENT_ITEM_LIMIT = AGENT_LINE_LIMIT * 6 + 1024
+REQUEST_TIMEOUT = 15
 STATIC = Path(__file__).resolve().parent
 
 
@@ -42,18 +44,25 @@ class Agent:
         self.pending = None
         self.reply = None
         self.dead = False
+        self.teardown = None
         self.reader = threading.Thread(target=self._read, daemon=True)
         self.writer = threading.Thread(target=self._write, daemon=True)
-        self.reader.start()
-        self.writer.start()
+        # An agent may exit immediately. Publish both workers before teardown
+        # can join either of them.
+        with self.condition:
+            self.reader.start()
+            self.writer.start()
 
     def _failed(self):
         with self.condition:
             first = not self.dead
             self.dead = True
+            if first:
+                self.teardown = threading.Thread(target=self._terminate, daemon=True)
+                self.teardown.start()
             self.condition.notify_all()
         if first:
-            self.callback({"event": "gateway-error", "message": "Serial agent stopped; session closed"})
+            self.callback({"event": "gateway-error", "message": "Serial agent stopped; gateway unavailable"})
 
     def _read(self):
         try:
@@ -75,8 +84,6 @@ class Agent:
             pass
         finally:
             self._failed()
-            if self.process.poll() is None:
-                self.process.terminate()
 
     def _write(self):
         try:
@@ -117,23 +124,29 @@ class Agent:
         finally:
             self.call_lock.release()
 
-    def stop(self):
-        self._failed()
-        if self.process.poll() is None:
-            self.process.terminate()
+    def _terminate(self):
+        # One worker owns process teardown, even when both pipes fail together.
+        try:
+            if self.process.poll() is None:
+                self.process.terminate()
             try:
                 self.process.wait(timeout=2)
             except subprocess.TimeoutExpired:
                 self.process.kill()
-                self.process.wait(timeout=2)
-        for worker in (self.reader, self.writer):
-            if worker is not threading.current_thread():
+                self.process.wait()
+        finally:
+            for worker in (self.reader, self.writer):
                 worker.join(timeout=1)
-        for stream in (self.process.stdin, self.process.stdout):
-            try:
-                stream.close()
-            except OSError:
-                pass
+            for stream in (self.process.stdin, self.process.stdout):
+                try:
+                    stream.close()
+                except OSError:
+                    pass
+
+    def stop(self):
+        self._failed()
+        if threading.current_thread() not in (self.reader, self.writer, self.teardown):
+            self.teardown.join()
 
 
 class Gateway:
@@ -151,6 +164,9 @@ class Gateway:
         self.sequence = self.acknowledged = self.delivered = 0
         self.polling = False
         self.lease = 0
+        self.nonce = None
+        self.closing = False
+        self.unavailable = False
         self.fault = None
         self.needs_close = False
         self.stopping = threading.Event()
@@ -160,12 +176,15 @@ class Gateway:
 
     def event(self, value):
         with self.condition:
-            if not self.owner or self.fault:
+            if value.get("event") == "gateway-error":
+                self.unavailable = True
+                self.fault = value.get("message", "Serial agent failed")
+                self.condition.notify_all()
+                return
+            if not self.owner or self.fault or self.closing:
                 return
             size = len(json.dumps(value).encode())
-            if value.get("event") == "gateway-error":
-                self.fault = value.get("message", "Serial agent failed")
-            elif self.event_bytes + size > self.event_limit or len(self.events) >= EVENT_COUNT:
+            if size > EVENT_ITEM_LIMIT or self.event_bytes + size > self.event_limit or len(self.events) >= EVENT_COUNT:
                 self.fault = "Receive buffer overflow: data was lost and the serial session was closed. Release control before reconnecting."
                 self.needs_close = True
             else:
@@ -174,24 +193,57 @@ class Gateway:
                 self.event_bytes += size
             self.condition.notify_all()
 
-    def _check_owner(self, client):
-        if self.owner != client:
-            raise Failure(409, "Another browser owns control, or your control lease expired")
+    def _expire(self):
+        if self.owner and not self.closing and time.monotonic() - self.last_seen >= self.idle_timeout:
+            self._begin_close()
+            self.needs_close = True
+        return self.closing
+
+    def _begin_close(self):
+        self.closing = True
+        self.lease += 1
+        self.condition.notify_all()
+
+    def _check_owner(self, client, nonce):
+        self._expire()
+        if self.closing or self.owner != client or not nonce or nonce != self.nonce:
+            raise Failure(409, "Control lease ended or restarted; claim control again")
         self.last_seen = time.monotonic()
+
+    def _healthy(self):
+        if self.unavailable or getattr(self.agent, "dead", False):
+            raise Failure(503, "Serial agent unavailable; restart the gateway")
+
+    def _close_agent(self):
+        try:
+            result = self.agent.call({"op": "close"})
+            if result.get("ok") is not True:
+                raise Failure(503, "Serial close was not confirmed; restart the gateway")
+            return result
+        except Exception:
+            with self.condition:
+                self.unavailable = True
+                self.fault = "Serial close was not confirmed; restart the gateway"
+                self.needs_close = False
+                self.condition.notify_all()
+            self.agent.stop()
+            raise Failure(503, "Serial close was not confirmed; restart the gateway") from None
 
     def _reset(self):
         self.lease += 1
         self.polling = False
         self.owner = None
+        self.nonce = None
+        self.closing = False
         self.events.clear()
         self.event_bytes = self.sequence = self.acknowledged = self.delivered = 0
         self.fault = None
         self.needs_close = False
         self.condition.notify_all()
 
-    def perform(self, client, path, body):
+    def perform(self, client, path, body, nonce=None):
         if path == "/api/events":
-            return self._poll(client, body)
+            return self._poll(client, body, nonce)
         if not self.operation.acquire(timeout=1):
             raise Failure(429, "Another serial operation is still running")
         try:
@@ -199,27 +251,34 @@ class Gateway:
                 if body:
                     raise Failure(400, "Claim does not accept options")
                 with self.condition:
+                    self._healthy()
+                    if self._expire():
+                        raise Failure(409, "Serial session is closing")
                     if self.owner and self.owner != client:
                         raise Failure(409, "Another browser already owns this gateway")
                     previous = self.owner is not None
+                    if previous:
+                        self._begin_close()
                 if previous:
                     # A manual re-entry starts fresh; it never resumes unknown queued writes.
-                    self.agent.call({"op": "close"})
+                    self._close_agent()
                 with self.condition:
+                    self._healthy()
                     self._reset()
                     self.owner = client
+                    self.nonce = secrets.token_hex(32)
                     self.last_seen = time.monotonic()
-                    return {"ok": True, "idleTimeout": self.idle_timeout}
+                    return {"ok": True, "idleTimeout": self.idle_timeout, "lease": self.nonce}
             with self.condition:
-                self._check_owner(client)
+                self._check_owner(client, nonce)
             if path == "/api/release":
                 if body:
                     raise Failure(400, "Release does not accept options")
-                try:
-                    result = self.agent.call({"op": "close"})
-                finally:
-                    with self.condition:
-                        self._reset()
+                with self.condition:
+                    self._begin_close()
+                result = self._close_agent()
+                with self.condition:
+                    self._reset()
                 return result
             if path != "/api/request":
                 raise Failure(404, "Unknown endpoint")
@@ -234,16 +293,18 @@ class Gateway:
             with self.condition:
                 if self.fault and op not in ("close", "devices"):
                     raise Failure(409, self.fault)
+            if op == "close":
+                return self._close_agent()
             return self.agent.call(body)
         finally:
             self.operation.release()
 
-    def _poll(self, client, body):
+    def _poll(self, client, body, nonce):
         after = body.get("after", 0)
         if set(body) - {"after"} or type(after) is not int:
             raise Failure(400, "Expected an integer event cursor")
         with self.condition:
-            self._check_owner(client)
+            self._check_owner(client, nonce)
             if self.polling:
                 raise Failure(409, "Only one event poll is allowed")
             if not self.acknowledged <= after <= self.delivered:
@@ -258,10 +319,10 @@ class Gateway:
                                         timeout=min(10, self.idle_timeout / 3))
                 if self.lease != lease:
                     raise Failure(409, "Control lease ended or restarted")
-                self._check_owner(client)
+                self._check_owner(client, nonce)
                 values, size = [], 0
                 for seq, value, count in self.events:
-                    if len(values) >= 256 or size + count > 256 * 1024:
+                    if len(values) >= 256 or (values and size + count > 256 * 1024):
                         break
                     values.append(dict(value, seq=seq))
                     size += count
@@ -278,16 +339,16 @@ class Gateway:
                 continue
             try:
                 with self.condition:
-                    expired = self.owner and time.monotonic() - self.last_seen > self.idle_timeout
-                    close = self.needs_close or expired
-                    self.needs_close = False
+                    self._expire()
+                    close = self.needs_close
                 if close:
                     try:
-                        self.agent.call({"op": "close"})
+                        self._close_agent()
                     except Failure:
-                        pass
-                    if expired:
-                        with self.condition:
+                        continue  # Quarantined until the gateway is restarted.
+                    with self.condition:
+                        self.needs_close = False
+                        if self.closing:
                             self._reset()
             finally:
                 self.operation.release()
@@ -307,6 +368,7 @@ class Server(ThreadingHTTPServer):
         self.slots = threading.BoundedSemaphore(16)
         self.rate_lock = threading.Lock()
         self.rate = collections.deque()
+        self.unauthenticated_rate = collections.deque()
         super().__init__(address, Handler)
 
     def process_request(self, request, client_address):
@@ -321,14 +383,15 @@ class Server(ThreadingHTTPServer):
         finally:
             self.slots.release()
 
-    def allow_request(self):
+    def allow_request(self, authenticated=True):
         with self.rate_lock:
             now = time.monotonic()
-            while self.rate and self.rate[0] <= now - 60:
-                self.rate.popleft()
-            if len(self.rate) >= 600:
+            rate = self.rate if authenticated else self.unauthenticated_rate
+            while rate and rate[0] <= now - 60:
+                rate.popleft()
+            if len(rate) >= 600:
                 return False
-            self.rate.append(now)
+            rate.append(now)
             return True
 
 
@@ -338,7 +401,21 @@ class Handler(BaseHTTPRequestHandler):
 
     def setup(self):
         super().setup()
-        self.connection.settimeout(15)
+        self.connection.settimeout(REQUEST_TIMEOUT)
+        # A total receive deadline also covers progressing reads and TLS setup.
+        self.receive_timer = threading.Timer(REQUEST_TIMEOUT, self._receive_expired)
+        self.receive_timer.daemon = True
+        self.receive_timer.start()
+
+    def _receive_expired(self):
+        try:
+            self.connection.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+
+    def finish(self):
+        self.receive_timer.cancel()
+        super().finish()
 
     def log_message(self, format, *args):
         # Never log URLs, headers, tokens, or device data.
@@ -373,6 +450,7 @@ class Handler(BaseHTTPRequestHandler):
             raise Failure(403, "Cross-site requests are not allowed")
 
     def do_GET(self):
+        self.receive_timer.cancel()
         try:
             self._same_origin()
             entry = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -389,11 +467,13 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         try:
             self._same_origin()
-            if not self.server.allow_request():
-                raise Failure(429, "Gateway request limit reached; retry later")
             auth = self.headers.get_all("Authorization", [])
             if len(auth) != 1 or not hmac.compare_digest(auth[0].encode("utf-8"), ("Bearer " + self.server.gateway.token).encode("utf-8")):
+                if not self.server.allow_request(authenticated=False):
+                    raise Failure(429, "Gateway authentication limit reached; retry later")
                 raise Failure(401, "Enter the gateway access token")
+            if not self.server.allow_request():
+                raise Failure(429, "Gateway request limit reached; retry later")
             client = self.headers.get("X-Tio-Client", "")
             if not re.fullmatch(r"[a-f0-9]{64}", client):
                 raise Failure(400, "Expected a random 256-bit client identifier")
@@ -408,6 +488,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.headers.get("Content-Type", "").split(";")[0].strip() != "application/json":
                 raise Failure(415, "Expected application/json")
             payload = self.rfile.read(length)
+            self.receive_timer.cancel()
             if len(payload) != length:
                 raise Failure(400, "Incomplete request")
             try:
@@ -416,7 +497,9 @@ class Handler(BaseHTTPRequestHandler):
                 raise Failure(400, "Invalid JSON") from None
             if not isinstance(body, dict):
                 raise Failure(400, "Expected a JSON object")
-            result = self.server.gateway.perform(client, self.path, body)
+            leases = self.headers.get_all("X-Tio-Lease", [])
+            nonce = leases[0] if len(leases) == 1 else None
+            result = self.server.gateway.perform(client, self.path, body, nonce)
             self._json(200, result)
         except Failure as error:
             self._json(error.status, {"ok": False, "error": str(error)})

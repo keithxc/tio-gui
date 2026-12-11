@@ -28,6 +28,8 @@ if(BUILD_TESTING)
   set_tests_properties(serial-agent PROPERTIES TIMEOUT 40)
   add_test(NAME remote-gateway COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/remote_gateway_test.py)
+  add_test(NAME remote-gateway-unit COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/remote_gateway_unit_test.py)
   add_test(NAME remote-serial-integration COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/remote_serial_integration_test.py $<TARGET_FILE:tio-serial-agent>)
   set_tests_properties(remote-gateway remote-serial-integration PROPERTIES TIMEOUT 60)

@@ -61,6 +61,7 @@ class GatewayTests(unittest.TestCase):
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
         self.client = secrets.token_hex(32)
+        self.lease = ""
         self.base = f"http://127.0.0.1:{self.server.server_port}"
 
     def tearDown(self):
@@ -72,7 +73,7 @@ class GatewayTests(unittest.TestCase):
     def request(self, path, body=None, headers=None, method="POST"):
         connection = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
         fields = {"Authorization": "Bearer " + self.gateway.token, "X-Tio-Client": self.client,
-                  "Content-Type": "application/json", "Origin": self.base}
+                  "Content-Type": "application/json", "Origin": self.base, "X-Tio-Lease": self.lease}
         fields.update(headers or {})
         payload = json.dumps(body if body is not None else {}).encode()
         connection.request(method, path, body=payload if method == "POST" else None, headers=fields)
@@ -84,7 +85,9 @@ class GatewayTests(unittest.TestCase):
         return status, result, response_headers
 
     def claim(self):
-        self.assertEqual(self.request("/api/claim")[0], 200)
+        status, result, _ = self.request("/api/claim")
+        self.assertEqual(status, 200)
+        self.lease = result["lease"]
 
     def test_static_and_no_token_disclosure(self):
         status, body, headers = self.request("/", method="GET")

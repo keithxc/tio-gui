@@ -152,14 +152,16 @@ The gateway owns that process and exposes these same-origin HTTP endpoints:
 
 | Endpoint | Body | Result |
 | --- | --- | --- |
-| `POST /api/claim` | `{}` | Take exclusive control |
+| `POST /api/claim` | `{}` | Take exclusive control and return the new `lease` |
 | `POST /api/request` | Agent request without `id` | Agent response without `id` |
 | `POST /api/events` | `{"after": 0}` | Long-poll events with `seq`, plus optional `fault` |
 | `POST /api/release` | `{}` | Close the session and release control |
 
 Every POST needs `Authorization: Bearer <token>`, `X-Tio-Client: <64 lowercase
 hex characters>`, and `Content-Type: application/json`. Generate the client ID
-from 32 random bytes and keep it only for that page/client instance. The event
+from 32 random bytes and keep it only for that page/client instance. Include
+the returned lease in the `X-Tio-Lease` header on every subsequent request.
+Reclaiming control issues a fresh lease. The event
 cursor is the last event successfully consumed; acknowledging a cursor removes
 older buffered events. Only acknowledge events after processing them. Do not
 retry serial send or line-control requests automatically: a lost HTTP response

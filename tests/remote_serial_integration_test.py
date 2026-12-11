@@ -35,6 +35,7 @@ class RemoteTransportTests(unittest.TestCase):
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
         self.client = secrets.token_hex(32)
+        self.lease = ""
         self.cursor = 0
         self.buffer = []
 
@@ -52,11 +53,14 @@ class RemoteTransportTests(unittest.TestCase):
             "Authorization": "Bearer " + self.bridge.token,
             "Content-Type": "application/json",
             "X-Tio-Client": client or self.client,
+            "X-Tio-Lease": self.lease,
             "Origin": f"http://127.0.0.1:{self.server.server_port}",
         })
         response = conn.getresponse()
         status, result = response.status, json.loads(response.read())
         conn.close()
+        if path == "/api/claim" and status == 200:
+            self.lease = result["lease"]
         return status, result
 
     def request(self, op, **fields):
