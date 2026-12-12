@@ -115,6 +115,15 @@ static gboolean select_inline(TioAdaptiveBar *self, int width)
     return TRUE;
 }
 
+/* GTK child requisition caches are separate from the bar's saved sizes. */
+static void queue_resize_subtree(GtkWidget *widget)
+{
+    for (GtkWidget *child = gtk_widget_get_first_child(widget); child;
+         child = gtk_widget_get_next_sibling(child))
+        queue_resize_subtree(child);
+    gtk_widget_queue_resize(widget);
+}
+
 static gboolean sync_parents(gpointer data)
 {
     TioAdaptiveBar *self = data;
@@ -136,7 +145,8 @@ static gboolean sync_parents(gpointer data)
         TioBarItem *item = g_ptr_array_index(self->items, i);
         GtkWidget *control = item->widget;
         GtkWidget *parent = item->overflow ? self->overflow_box : GTK_WIDGET(self);
-        if (gtk_widget_get_parent(control) != parent) {
+        gboolean parent_changed = gtk_widget_get_parent(control) != parent;
+        if (parent_changed) {
             if (focus && (control == focus || gtk_widget_is_ancestor(focus, control)))
                 moved_focus = TRUE;
             if (gtk_widget_get_parent(control) == self->overflow_box)
@@ -153,6 +163,7 @@ static gboolean sync_parents(gpointer data)
             gtk_widget_insert_after(control, parent, previous_inline);
         }
         gtk_widget_set_child_visible(control, TRUE);
+        if (parent_changed) queue_resize_subtree(control);
         if (item->overflow) previous_overflow = control;
         else previous_inline = control;
     }
