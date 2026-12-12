@@ -3,7 +3,7 @@
 # Usage: sh tests/acceptance.sh [--no-build] [build-directory [native-directory]]
 # Supply already resolved MYGIT_* task paths; CI supplies them under RUNNER_TEMP.
 set -u
-export LC_ALL=C GTK_IM_MODULE=simple GTK_A11Y=none PYTHONDONTWRITEBYTECODE=1
+export LC_ALL=C GTK_IM_MODULE=simple GTK_A11Y=none PYTHONDONTWRITEBYTECODE=1 TIO_GUI_HEADLESS=1
 repo=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
 cd "$repo" || exit 1
 system=$(uname -s)
@@ -192,7 +192,7 @@ if [ "$vte_ready" -eq 1 ] || [ "$native_ready" -eq 1 ]; then
     [ "$vte_ready" -eq 0 ] || shell_build=$build
     run "$system/shell-edit" python3 tests/shell_edit_acceptance.py "$shell_build/highlighter-test" || :
 fi
-for language in zh_CN zh_TW ja de; do
+for language in zh_CN zh_TW ja de ko; do
     optional "translations/$language" plain msgfmt msgfmt --check --statistics -o /dev/null "po/$language.po"
 done
 printf '\nAcceptance: %s PASS, %s FAIL, %s SKIP\n' "$passed" "$failed" "$skipped"

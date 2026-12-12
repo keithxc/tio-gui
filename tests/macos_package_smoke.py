@@ -21,6 +21,7 @@ app=Path(sys.argv[1]).resolve(); root=Path(tempfile.mkdtemp(prefix='tio-bundle-s
 master,slave=pty.openpty();path=os.ttyname(slave);log=root/'received.log'
 (root/'config/tio-gui/serial.ini').write_text(f'[general]\nlanguage=en\nnative-tools-version=1\nrestore-tabs=false\n[defaults]\ndevice={path}\nbaud=115200\nreconnect=false\nlogging=true\nlog-file={log}\nlog-append=true\nlog-strip=false\n')
 env={'HOME':str(Path.home()),'PATH':'/usr/bin:/bin:/usr/sbin:/sbin','TMPDIR':os.environ.get('TMPDIR','/tmp'),'XDG_CONFIG_HOME':str(root/'config'),'XDG_CACHE_HOME':str(root/'cache'),'LANG':'en_US.UTF-8'}
+env['TIO_GUI_HEADLESS'] = '1'
 stdout=(root/'app.log').open('w')
 # Deny development roots even when they exist on the test Mac. This catches
 # implicit dlopen/resource fallbacks that a system-only PATH cannot detect.

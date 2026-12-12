@@ -2655,3 +2655,91 @@ msgstr "%s · %u サンプル · 拒否 %lu"
 #, c-format
 msgid "%s · %u samples · %llu rejected"
 msgstr "%s · %u サンプル · 拒否 %llu"
+
+#. Software update status, notice, or control.
+msgid "Security / critical update"
+msgstr "セキュリティ／重要な更新"
+
+#. Software update status, notice, or control.
+msgid "Recommended update"
+msgstr "推奨される更新"
+
+#. Software update status, notice, or control.
+msgid "Optional update"
+msgstr "任意の更新"
+
+#. Software update status, notice, or control.
+msgid "No release notice is available."
+msgstr "リリースのお知らせはありません。"
+
+#. Software update status, notice, or control.
+msgid "Check for updates…"
+msgstr "更新を確認…"
+
+#. Software update status, notice, or control.
+msgid "Open Release Page"
+msgstr "リリースページを開く"
+
+#. Software update status, notice, or control.
+msgid "Software updates"
+msgstr "ソフトウェアの更新"
+
+#. Software update status, notice, or control.
+msgid "Checks GitHub Releases (keithxc/tio-gui) for the latest version; no telemetry is sent."
+msgstr "GitHub Releases（keithxc/tio-gui）で最新バージョンを確認します。テレメトリは送信しません。"
+
+#. Software update status, notice, or control.
+msgid "Current version"
+msgstr "現在のバージョン"
+
+#. Software update status, notice, or control.
+msgid "Latest version"
+msgstr "最新バージョン"
+
+#. Software update status, notice, or control.
+msgid "Published"
+msgstr "公開日"
+
+#. Software update status, notice, or control.
+msgid "Not checked yet"
+msgstr "未確認"
+
+#. Software update status, notice, or control.
+msgid "Update using your original installation method (package manager, installer or app bundle)."
+msgstr "最初に使用した方法（パッケージマネージャー、インストーラー、アプリバンドル）で更新してください。"
+
+#. Software update status, notice, or control.
+msgid "Critical updates cannot be ignored."
+msgstr "重要な更新は無視できません。"
+
+#. Software update status, notice, or control.
+msgid "Automatically check for updates"
+msgstr "更新を自動的に確認"
+
+#. Software update status, notice, or control.
+msgid "Checking for updates…"
+msgstr "更新を確認中…"
+
+#. Software update status, notice, or control.
+msgid "Could not check for updates. Try again later."
+msgstr "更新を確認できませんでした。後でもう一度お試しください。"
+
+#. Software update status, notice, or control.
+msgid "A new version is available."
+msgstr "新しいバージョンがあります。"
+
+#. Software update status, notice, or control.
+msgid "You are up to date."
+msgstr "最新バージョンです。"
+
+#. Software update status, notice, or control.
+msgid "Check Now"
+msgstr "今すぐ確認"
+
+#. Software update status, notice, or control.
+msgid "Restore Ignored Notice"
+msgstr "無視したお知らせを再表示"
+
+#. Software update status, notice, or control.
+msgid "Ignore This Version"
+msgstr "このバージョンを無視"

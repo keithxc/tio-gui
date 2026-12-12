@@ -185,7 +185,7 @@ void build_session_settings(TioTab *tab)
 /* A read-only view follows stable session IDs, never notebook positions. */
 GtkWidget *build_settings_popover(TioApp *app)
 {
-    const char *language_names[] = {_("System default"), "简体中文", "繁體中文", "English", "日本語", "Deutsch", NULL};
+    const char *language_names[] = {_("System default"), "简体中文", "繁體中文", "English", "日本語", "Deutsch", "한국어", NULL};
     TioAppearanceUi appearance = tio_appearance_ui_new(language_names,
         value_index(language_values, app->settings.language, 0), value_index(theme_values, app->settings.theme, 0));
     GtkWidget *root = appearance.root;
@@ -275,19 +275,6 @@ GtkWidget *build_settings_popover(TioApp *app)
     tio_dialog_wrap(app->about_description_label);
     gtk_widget_add_css_class(GTK_WIDGET(app->about_description_label), "settings-hint");
     gtk_box_append(GTK_BOX(about_card), GTK_WIDGET(app->about_description_label));
-    GtkWidget *update_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
-    app->update_available_label = GTK_LABEL(make_label(""));
-    tio_dialog_wrap(app->update_available_label);
-    gtk_widget_add_css_class(GTK_WIDGET(app->update_available_label), "settings-hint");
-    gtk_widget_set_hexpand(GTK_WIDGET(app->update_available_label), TRUE);
-    app->download_update_button =
-        GTK_BUTTON(gtk_button_new_with_label(_("Download update")));
-    gtk_widget_add_css_class(GTK_WIDGET(app->download_update_button), "suggested-action");
-    gtk_widget_set_visible(GTK_WIDGET(app->update_available_label), FALSE);
-    gtk_widget_set_visible(GTK_WIDGET(app->download_update_button), FALSE);
-    gtk_box_append(GTK_BOX(update_row), GTK_WIDGET(app->update_available_label));
-    gtk_box_append(GTK_BOX(update_row), GTK_WIDGET(app->download_update_button));
-    gtk_box_append(GTK_BOX(about_card), update_row);
     gtk_box_append(GTK_BOX(root), about_card);
 
     g_signal_connect(app->theme_dropdown,
@@ -299,10 +286,6 @@ GtkWidget *build_settings_popover(TioApp *app)
                      G_CALLBACK(on_language_changed),
                      app);
     g_signal_connect(app->github_button, "clicked", G_CALLBACK(on_github_clicked), app);
-    g_signal_connect(app->download_update_button,
-                     "clicked",
-                     G_CALLBACK(on_download_update_clicked),
-                     app);
     g_signal_connect(app->export_settings_button,
                      "clicked",
                      G_CALLBACK(on_export_settings_clicked),

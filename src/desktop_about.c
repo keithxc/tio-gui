@@ -2,7 +2,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "desktop_internal.h"
 #include "dialog_layout.h"
-#include <libsoup/soup.h>
 #include <sys/utsname.h>
 
 typedef struct {
@@ -10,11 +9,6 @@ typedef struct {
     GSubprocess *process;
     guint timeout;
 } AboutVersion;
-
-typedef struct {
-    GtkWidget *window;
-    SoupMessage *message;
-} UpdateCheck;
 
 void on_github_clicked(GtkButton *button, gpointer user_data)
 {
@@ -27,125 +21,6 @@ void on_github_clicked(GtkButton *button, gpointer user_data)
     g_object_unref(launcher);
 }
 
-gint compare_versions(const char *left, const char *right)
-{
-    while (*left == 'v' || *left == 'V') {
-        ++left;
-    }
-    while (*right == 'v' || *right == 'V') {
-        ++right;
-    }
-    g_auto(GStrv) left_parts = g_strsplit(left, ".", 4);
-    g_auto(GStrv) right_parts = g_strsplit(right, ".", 4);
-    guint left_len = g_strv_length(left_parts), right_len = g_strv_length(right_parts);
-    for (guint index = 0; index < 3; ++index) {
-        guint64 left_value = index < left_len
-                                 ? g_ascii_strtoull(left_parts[index], NULL, 10)
-                                 : 0;
-        guint64 right_value = index < right_len
-                                  ? g_ascii_strtoull(right_parts[index], NULL, 10)
-                                  : 0;
-        if (left_value != right_value) {
-            return left_value > right_value ? 1 : -1;
-        }
-    }
-    return 0;
-}
-
-static void update_check_free(UpdateCheck *check)
-{
-    g_object_unref(check->message);
-    g_object_unref(check->window);
-    g_free(check);
-}
-
-static void on_update_check_finished(GObject *source,
-                                     GAsyncResult *result,
-                                     gpointer user_data)
-{
-    UpdateCheck *check = user_data;
-    TioApp *app = g_object_get_data(G_OBJECT(check->window), "tio-gui");
-    g_autoptr(GError) error = NULL;
-    g_autoptr(GBytes) body =
-        soup_session_send_and_read_finish(SOUP_SESSION(source), result, &error);
-    if (app == NULL || !gtk_widget_get_visible(check->window) || body == NULL ||
-        soup_message_get_status(check->message) != SOUP_STATUS_OK) {
-        update_check_free(check);
-        return;
-    }
-
-    gsize length = 0;
-    const gchar *data = g_bytes_get_data(body, &length);
-    g_autoptr(JsonParser) parser = json_parser_new();
-    if (!json_parser_load_from_data(parser, data, (gssize)length, NULL)) {
-        update_check_free(check);
-        return;
-    }
-    JsonNode *root = json_parser_get_root(parser);
-    if (!JSON_NODE_HOLDS_OBJECT(root)) {
-        update_check_free(check);
-        return;
-    }
-
-    JsonObject *object = json_node_get_object(root);
-    const char *tag = json_object_get_string_member_with_default(object, "tag_name", NULL);
-    const char *url = json_object_get_string_member_with_default(object, "html_url", NULL);
-    if (tag != NULL && url != NULL && g_str_has_prefix(url, "https://github.com/keithxc/tio-gui/releases/") && compare_versions(tag, TIO_GUI_VERSION) > 0) {
-        g_free(app->latest_version);
-        app->latest_version = g_strdup(tag);
-        g_free(app->update_url);
-        app->update_url = g_strdup(url);
-        g_autofree gchar *message = g_strdup_printf(_("Version %s is available"), tag);
-        gtk_label_set_text(app->update_available_label, message);
-        gtk_widget_set_visible(GTK_WIDGET(app->update_available_label), TRUE);
-        gtk_widget_set_visible(GTK_WIDGET(app->download_update_button), TRUE);
-    }
-    update_check_free(check);
-}
-
-void on_settings_popover_visible(GObject *object,
-                                        GParamSpec *pspec,
-                                        gpointer user_data)
-{
-    (void)pspec;
-    TioApp *app = user_data;
-    TioTab *tab = app->active;
-    if (!tab || !gtk_widget_get_visible(GTK_WIDGET(object)) || app->update_check_started) {
-        return;
-    }
-    tab->app->update_check_started = TRUE;
-    SoupSession *session = soup_session_new_with_options("timeout", 15u, NULL);
-    SoupMessage *message = soup_message_new(
-        "GET", "https://api.github.com/repos/keithxc/tio-gui/releases/latest");
-    SoupMessageHeaders *headers = soup_message_get_request_headers(message);
-    soup_message_headers_append(headers, "Accept", "application/vnd.github+json");
-    soup_message_headers_append(headers, "User-Agent", "tio-gui");
-    soup_message_headers_append(headers, "X-GitHub-Api-Version", "2022-11-28");
-    UpdateCheck *check = g_new0(UpdateCheck, 1);
-    check->window = g_object_ref(tab->app->window);
-    check->message = g_object_ref(message);
-    soup_session_send_and_read_async(session,
-                                     message,
-                                     G_PRIORITY_DEFAULT,
-                                     NULL,
-                                     on_update_check_finished,
-                                     check);
-    g_object_unref(message);
-    g_object_unref(session);
-}
-
-void on_download_update_clicked(GtkButton *button, gpointer user_data)
-{
-    (void)button;
-    TioApp *app = user_data;
-    TioTab *tab = app->active;
-    if (tab->app->update_url == NULL) {
-        return;
-    }
-    GtkUriLauncher *launcher = gtk_uri_launcher_new(tab->app->update_url);
-    gtk_uri_launcher_launch(launcher, GTK_WINDOW(tab->app->window), NULL, NULL, NULL);
-    g_object_unref(launcher);
-}
 /* -------------------------------------------------------------- diagnostics */
 static gchar *build_diagnostics(const char *tio_version)
 {

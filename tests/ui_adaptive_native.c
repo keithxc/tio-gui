@@ -35,6 +35,7 @@ gpointer matrix_workspace_new(const char *locale, const char *theme)
     f->app.settings_path = g_build_filename(f->directory, "serial.ini", NULL);
     f->app.application = matrix_application();
     tio_native_console_activate(f->app.application, &f->app); matrix_mapped(GTK_WIDGET(f->app.window));
+    matrix_update_reset(f->app.window);
     g_assert_cmpuint(f->app.tabs->len, ==, 1); f->tab = g_ptr_array_index(f->app.tabs, 0);
     tio_native_console_text(f->tab->device, ptsname(f->master));
     gtk_check_button_set_active(f->tab->reconnect, FALSE);
@@ -146,6 +147,7 @@ void matrix_workspace_dialogs(gpointer workspace, MatrixInspect inspect, gpointe
     matrix_inspect(preferences, "about", inspect, data); gtk_widget_set_visible(preferences, FALSE);
     matrix_tools(window, GTK_WIDGET(tab->title), "rename", inspect, data);
     matrix_deck(tab->page, window, inspect, data);
+    matrix_updates(window, matrix_workspace_terminal(f), f->app.settings.language, inspect, data);
     g_assert_true(tab->connected); matrix_mapped(matrix_workspace_terminal(f));
 }
 void matrix_workspace_free(gpointer workspace)

@@ -28,6 +28,7 @@ gpointer matrix_workspace_new(const char *locale, const char *theme)
     f->app = g_object_get_data(G_OBJECT(window), "tio-gui"); g_assert_nonnull(f->app);
     g_assert_cmpuint(f->app->tabs->len, ==, 1); f->tab = f->app->active; g_assert_nonnull(f->tab);
     matrix_mapped(window);
+    matrix_update_reset(GTK_WINDOW(window));
     /* Append the owned PTY to the application's actual model, as its real CLI
      * device argument does. Every transport/control below is production. */
     GtkStringList *devices = GTK_STRING_LIST(gtk_drop_down_get_model(f->tab->device_dropdown));
@@ -146,6 +147,7 @@ void matrix_workspace_dialogs(gpointer workspace, MatrixInspect inspect, gpointe
     GtkWidget *profile = matrix_transient(window, "profile-dialog");
     matrix_dialog(profile, window, "profile-name", inspect, data); matrix_close_popup(profile);
     matrix_deck(tab->content, window, inspect, data);
+    matrix_updates(window, matrix_workspace_terminal(f), f->app->settings.language, inspect, data);
     g_assert_true(tab->observed_connected); matrix_mapped(GTK_WIDGET(tab->terminal));
 }
 void matrix_workspace_free(gpointer workspace)

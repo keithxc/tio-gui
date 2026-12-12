@@ -361,3 +361,4 @@ static void matrix_plugin(GtkWidget *analyzer, GtkWindow *window, MatrixInspect 
     matrix_close_popup(plugin);
 }
 #include "ui_adaptive_telemetry.h"
+#include "ui_adaptive_update.h"

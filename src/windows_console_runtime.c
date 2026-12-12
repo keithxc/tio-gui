@@ -9,6 +9,7 @@
 #include <windows.h>
 #endif
 #include "native_i18n.h"
+#include "release_ui.h"
 #include "win_wave.h"
 
 gchar *windows_console_native_font_path;
@@ -156,6 +157,7 @@ static void preferences_changed(GtkDropDown *dropdown, GParamSpec *pspec, gpoint
                 gtk_window_set_title(window, translated_label(GTK_WIDGET(window), "i18n-title", gtk_window_get_title(window)));
             }
         }
+        tio_release_ui_set_language(app->window, app->settings.language);
         app->translating = FALSE;
     }
     g_autoptr(GError) error = NULL;
@@ -169,6 +171,7 @@ GtkWidget *windows_console_preferences(App *app)
     TioAppearanceUi ui = tio_appearance_ui_new(native_language_names(), native_language_index(app->settings.language),
         !g_strcmp0(app->settings.theme, "dark") ? 2 : !g_strcmp0(app->settings.theme, "light") ? 1 : 0);
     append(ui.root, win_wave_mouse_preference(app));
+    append(ui.root, tio_release_ui_menu_button(app->window));
     win_bench_menu(ui.root, app);
     app->theme = ui.theme; app->language = ui.language;
     tio_adaptive_dropdown_configure(app->theme, FALSE);

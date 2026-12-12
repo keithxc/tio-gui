@@ -4,6 +4,7 @@
 #include "desktop_display.h"
 #include "serial_composer.h"
 #include "ui_adaptive_metrics.h"
+#include "release_ui.h"
 
 gboolean apply_language(const char *language)
 {
@@ -100,12 +101,6 @@ static void retranslate_tab(TioTab *tab)
     gtk_button_set_label(tab->app->import_settings_button, _("Import settings…"));
     gtk_label_set_text(tab->app->about_description_label,
                        _("A lightweight, reliable GUI for tio"));
-    if (tab->app->latest_version != NULL) {
-        g_autofree gchar *update =
-            g_strdup_printf(_("Version %s is available"), tab->app->latest_version);
-        gtk_label_set_text(tab->app->update_available_label, update);
-    }
-    gtk_button_set_label(tab->app->download_update_button, _("Download update"));
     g_autofree gchar *version = g_strdup_printf(_("Version %s"), TIO_GUI_VERSION);
     gtk_label_set_text(tab->app->version_label, version);
     gtk_label_set_text(tab->baud_label, _("Baud"));
@@ -202,6 +197,7 @@ void retranslate_ui(TioTab *tab)
        selection or tab creation is needed to update an inactive session. */
     if (app->active) retranslate_tab(app->active);
     retranslate_serial_controls(gtk_notebook_get_action_widget(app->notebook, GTK_PACK_START));
+    tio_release_ui_set_language(GTK_WINDOW(app->window), ui_language_current());
     app->retranslating = retranslating;
 }
 

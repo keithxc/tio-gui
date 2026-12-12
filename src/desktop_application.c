@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #define _POSIX_C_SOURCE 200809L
 #include "desktop_internal.h"
+#include "release_ui.h"
 
 void activate(GtkApplication *application, gpointer user_data)
 {
@@ -60,10 +61,6 @@ void activate(GtkApplication *application, gpointer user_data)
     gtk_widget_set_halign(GTK_WIDGET(app->settings_popover), GTK_ALIGN_START);
     gtk_popover_set_offset(app->settings_popover, 12, 0);
     gtk_popover_set_child(app->settings_popover, build_settings_popover(app));
-    g_signal_connect(app->settings_popover,
-                     "notify::visible",
-                     G_CALLBACK(on_settings_popover_visible),
-                     app);
     gtk_menu_button_set_popover(app->settings_button, GTK_WIDGET(app->settings_popover));
 
     app->new_tab_button = GTK_BUTTON(gtk_button_new_from_icon_name("list-add-symbolic"));
@@ -75,6 +72,8 @@ void activate(GtkApplication *application, gpointer user_data)
     GtkWidget *chrome = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
     GtkWidget *actions = tio_adaptive_bar_new(2);
     gtk_widget_add_css_class(actions, "tio-header-actions");
+    tio_release_ui_attach(GTK_WINDOW(app->window), GTK_WIDGET(app->notebook), actions,
+                          ui_language_current(), ui_translate);
     GtkWidget *tools = gtk_menu_button_new();
     gtk_menu_button_set_label(GTK_MENU_BUTTON(tools), _("Tools"));
     GtkWidget *tools_popover = gtk_popover_new();

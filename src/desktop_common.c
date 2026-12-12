@@ -34,7 +34,7 @@ void focus_log_view(TioTab *tab)
     gtk_widget_grab_focus(view ? GTK_WIDGET(view) : GTK_WIDGET(tab->terminal));
 }
 
-const char *const language_values[7] = {"system", "zh_CN", "zh_TW", "en", "ja", "de", NULL};
+const char *const language_values[8] = {"system", "zh_CN", "zh_TW", "en", "ja", "de", "ko", NULL};
 const char *const theme_values[4] = {"system", "light", "dark", NULL};
 const char *const timestamp_format_values[6] = {
     "24hour", "24hour-start", "24hour-delta", "iso8601", "epoch", NULL,

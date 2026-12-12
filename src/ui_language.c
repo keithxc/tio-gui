@@ -33,6 +33,7 @@ static const char *supported_language(const char *name)
     if (!g_ascii_strncasecmp(name, "zh", 2)) return "zh_CN";
     if (!g_ascii_strncasecmp(name, "ja", 2)) return "ja";
     if (!g_ascii_strncasecmp(name, "de", 2)) return "de";
+    if (!g_ascii_strncasecmp(name, "ko", 2)) return "ko";
     if (!g_ascii_strncasecmp(name, "en", 2) || !strcmp(name, "C") || !strcmp(name, "POSIX")) return "en";
     return NULL;
 }
@@ -208,6 +209,23 @@ gboolean ui_language_select(const char *language)
     g_atomic_pointer_set(&selected, catalog);
     g_mutex_unlock(&catalog_lock);
     return TRUE;
+}
+
+const char *ui_language_current(void)
+{
+    const char *language = "en";
+    g_mutex_lock(&catalog_lock);
+    Catalog *catalog = g_atomic_pointer_get(&selected);
+    if (catalog && catalogs) {
+        GHashTableIter iterator;
+        gpointer key, value;
+        g_hash_table_iter_init(&iterator, catalogs);
+        while (g_hash_table_iter_next(&iterator, &key, &value)) {
+            if (value == catalog) { language = key; break; }
+        }
+    }
+    g_mutex_unlock(&catalog_lock);
+    return language;
 }
 
 const char *ui_translate(const char *id)

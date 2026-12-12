@@ -4,6 +4,7 @@
 #include "serial_tools.h"
 #include "native_i18n.h"
 #include "ui_adaptive_metrics.h"
+#include "release_ui.h"
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
 #include <CoreFoundation/CoreFoundation.h>
@@ -162,6 +163,7 @@ static void preferences_changed(GtkDropDown *dropdown, GParamSpec *pspec, gpoint
                 tio_native_console_translate_widgets(GTK_WIDGET(window)); gtk_window_set_title(window, translated_label(GTK_WIDGET(window), "i18n-title", gtk_window_get_title(window)));
             }
         }
+        tio_release_ui_set_language(app->window, app->settings.language);
         app->translating = FALSE;
     }
     g_autoptr(GError) error = NULL;
@@ -308,6 +310,8 @@ void tio_native_console_activate(GtkApplication *application, gpointer data)
     tio_ui_attach_unified_chrome(app->window, root, GTK_WIDGET(app->notebook), actions);
     GtkWidget *header_actions = tio_adaptive_bar_new(2);
     gtk_widget_add_css_class(header_actions, "tio-header-actions");
+    tio_release_ui_attach(app->window, GTK_WIDGET(app->notebook), header_actions,
+                          app->settings.language, native_translate);
     gtk_box_append(GTK_BOX(actions), header_actions);
     GtkWidget *tools = gtk_menu_button_new(); gtk_menu_button_set_label(GTK_MENU_BUTTON(tools), _("Tools"));
     tio_ui_message(tools, "i18n-label", "Tools");

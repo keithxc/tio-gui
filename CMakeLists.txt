@@ -67,6 +67,7 @@ target_compile_options(tio-adaptive-ui PRIVATE
   $<$<C_COMPILER_ID:GNU,Clang,AppleClang>:-Wall;-Wextra;-Wpedantic>)
 
 include(cmake/AdaptiveComponents.cmake)
+include(cmake/ReleaseUpdate.cmake)
 if(TIO_GUI_SERIAL_ONLY)
   include(cmake/SerialOnly.cmake)
   include(cmake/SerialWorkspaceTests.cmake)
@@ -84,8 +85,6 @@ pkg_check_modules(VTE REQUIRED IMPORTED_TARGET vte-2.91-gtk4>=0.74)
 pkg_check_modules(PCRE2 REQUIRED IMPORTED_TARGET libpcre2-8)
 include(cmake/ConsoleSearch.cmake)
 pkg_check_modules(GIO_UNIX REQUIRED IMPORTED_TARGET gio-unix-2.0)
-pkg_check_modules(SOUP REQUIRED IMPORTED_TARGET libsoup-3.0>=3.0)
-pkg_check_modules(JSON_GLIB REQUIRED IMPORTED_TARGET json-glib-1.0>=1.6)
 
 include(cmake/Catalogs.cmake)
 
@@ -115,6 +114,7 @@ set(TIO_GUI_DESKTOP_SOURCES
 )
 
 add_library(tio-gui-desktop STATIC
+  src/release_ui.c
   src/log_io.c
   src/console_search.c
   ${TIO_GUI_DESKTOP_SOURCES}
@@ -136,6 +136,7 @@ add_library(tio-gui-desktop STATIC
 add_dependencies(tio-gui-desktop native-catalog)
 target_include_directories(tio-gui-desktop PUBLIC src PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 target_link_libraries(tio-gui-desktop PUBLIC
+  tio-release-checker
   tio-adaptive-ui
   m
   tio-ui-language
@@ -143,7 +144,6 @@ target_link_libraries(tio-gui-desktop PUBLIC
   PkgConfig::GTK4
   PkgConfig::VTE
   PkgConfig::PCRE2
-  PkgConfig::SOUP
   PkgConfig::JSON_GLIB
 )
 target_compile_definitions(tio-gui-desktop PUBLIC

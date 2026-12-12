@@ -233,8 +233,6 @@ struct _TioApp {
     GtkLabel *about_section_label;
     GtkLabel *theme_label;
     GtkLabel *about_description_label;
-    GtkLabel *update_available_label;
-    GtkButton *download_update_button;
     GtkLabel *version_label;
     GtkButton *github_button;
     GtkButton *export_settings_button;
@@ -252,9 +250,6 @@ struct _TioApp {
 
     /* Status. */
     gboolean retranslating;
-    gboolean update_check_started;
-    gchar *update_url;
-    gchar *latest_version;
 
     /* Quick buttons. */
     guint settings_preview_timer;

@@ -258,6 +258,8 @@ subprocess.run(["iconutil", "-c", "icns", "-o", str(resources / "tio-gui.icns"),
 info_path = contents / "Info.plist"
 with info_path.open("rb") as f: info = plistlib.load(f)
 info.update({"CFBundleIconFile": "tio-gui.icns", "NSHighResolutionCapable": True,
+             "CFBundleDevelopmentRegion": "en",
+             "CFBundleLocalizations": ["en", "zh-Hans", "zh-Hant", "ja", "de", "ko"],
              "LSMinimumSystemVersion": "26.0", "NSHumanReadableCopyright": "GPL-3.0-only"})
 info_path.chmod(0o644)
 with info_path.open("wb") as f: plistlib.dump(info, f)

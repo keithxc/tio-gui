@@ -48,7 +48,7 @@ if command[0].endswith('.AppImage'):
 (root / 'config/tio-gui/config.ini').write_text(
     f'[general]\nlanguage={args.language}\n[defaults]\nlogging=true\n'
     f'log-directory={root}\nlog-file=received.log\n')
-env = {**os.environ, 'TIO_GUI_NON_UNIQUE': '1', 'XDG_CONFIG_HOME': str(root / 'config'),
+env = {**os.environ, 'TIO_GUI_NON_UNIQUE': '1', 'TIO_GUI_HEADLESS': '1', 'XDG_CONFIG_HOME': str(root / 'config'),
        'XDG_CACHE_HOME': str(root / 'cache'), 'XDG_RUNTIME_DIR': str(root / 'runtime'),
        'LANG': 'C', 'LC_ALL': 'C', 'LANGUAGE': 'en', 'GTK_A11Y': 'none'}
 version = subprocess.check_output(command + ['--version'], env=env, text=True, timeout=30)

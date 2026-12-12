@@ -11,7 +11,7 @@
 typedef struct {
     const char *locale, *theme, *proof_dir;
     int font, width, height, inset_width, inset_height;
-    guint dialogs, popups, defects, inspectors, plotters, replays, transfer_modes;
+    guint dialogs, popups, defects, inspectors, plotters, replays, transfer_modes, updates;
     gboolean proof;
     GtkWindow *window;
     GtkWidget *terminal;
@@ -144,13 +144,15 @@ static void capture(Matrix *m, GtkWidget *target, const char *state)
     gboolean inspector = !strcmp(state, "analyzer-binary-inspector");
     gboolean plotter = !strcmp(state, "telemetry-plotter");
     gboolean replay = !strcmp(state, "offline-replay");
-    gboolean save = m->proof && (inspector || plotter || replay || (m->height == 760 && (!strcmp(state, "collapsed") ||
+    gboolean update = g_str_has_prefix(state, "update-");
+    gboolean save = m->proof && (update || inspector || plotter || replay || (m->height == 760 && (!strcmp(state, "collapsed") ||
         (m->width == 680 && (!strcmp(state, "quick-deck") || strstr(state, "overflow"))))));
     guint offenders = tio_ui_audit_capture(target, save ? m->proof_dir : NULL, name);
     m->defects += offenders;
     if (inspector) ++m->inspectors;
     if (plotter) ++m->plotters;
     if (replay) ++m->replays;
+    if (update) ++m->updates;
     if (g_str_has_prefix(state, "advanced-transfer-mode-")) ++m->transfer_modes;
 }
 
@@ -262,12 +264,16 @@ static void workspace_case(Matrix *m, gpointer workspace)
     guint inspectors_before = m->inspectors;
     guint plotters_before = m->plotters, replays_before = m->replays;
     guint modes_before = m->transfer_modes;
+    guint updates_before = m->updates;
     matrix_workspace_dialogs(workspace, inspect_dialog, m);
     if (m->dialogs == before) g_error("MATRIX backend supplied no dialog combinations");
     g_assert_cmpuint(m->inspectors, ==, inspectors_before + 1);
     g_assert_cmpuint(m->plotters, ==, plotters_before + 1);
     g_assert_cmpuint(m->replays, ==, replays_before + 1);
     g_assert_cmpuint(m->transfer_modes, ==, modes_before + 3);
+    /* Both production backends must enumerate updater states at every cell.
+     * A missing fixture call must fail even when every captured tree fits. */
+    g_assert_cmpuint(m->updates, >=, updates_before + 23);
 }
 
 static guint run_axes(const char *locale, const char *theme, int font, int width, const char *proof_dir)

@@ -329,9 +329,6 @@ static void check_session_tools(void)
     g_assert_nonnull(strstr(text, "Session closed"));
     gtk_window_destroy(comparison); g_object_unref(comparison);
     gtk_window_close(GTK_WINDOW(window));
-    g_assert_cmpint(compare_versions("1", "1.0.1"), <, 0);
-    g_assert_cmpint(compare_versions("v0.10.0", "0.9.9"), >, 0);
-    g_assert_cmpint(compare_versions("0.3", "0.3.0"), ==, 0);
 }
 
 #include "quick_editor_appearance_cases.h"

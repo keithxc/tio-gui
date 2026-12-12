@@ -42,15 +42,47 @@ static gpointer translate_worker(gpointer unused)
     (void)unused;
     while (!g_atomic_int_get(&stop_reading)) {
         const char *text = ui_translate("Connect");
-        g_assert_true(!strcmp(text, "Connect") || !strcmp(text, "External Connect") || !strcmp(text, "连接"));
+        const char *valid[] = {"Connect", "External Connect", "连接", "連線", "接続", "연결"};
+        gboolean found = FALSE;
+        for (guint i = 0; i < G_N_ELEMENTS(valid); i++) found |= !strcmp(text, valid[i]);
+        g_assert_true(found);
         g_assert_nonnull(ui_ntranslate("Found %u serial device", "Found %u serial devices", 2));
     }
     return NULL;
 }
 
+/* Fresh processes exercise GLib's cached system-locale discovery independently
+ * from the catalog switching and malformed override fixtures in the parent. */
+static void check_system_cases(const char *program)
+{
+    const char *cases[][2] = {
+        {"ko", "연결"}, {"ko_KR.UTF-8", "연결"}, {"ko-KR", "연결"}, {"KO_kr", "연결"},
+        {"fr_FR:ko_KR", "연결"}, {"ko_KR:de", "연결"}, {"en_US:ko_KR", "Connect"},
+        {"de_DE.UTF-8", "Verbinden"}, {"ja_JP.UTF-8", "接続"},
+        {"zh_CN.UTF-8", "连接"}, {"zh_HK.UTF-8", "連線"},
+        {"fr_FR", "Connect"}, {"C", "Connect"}, {"POSIX", "Connect"},
+    };
+    for (guint i = 0; i < G_N_ELEMENTS(cases); i++) {
+        gchar *args[] = {(gchar *)program, "--system-case", (gchar *)cases[i][0], (gchar *)cases[i][1], NULL};
+        g_autofree gchar *output = NULL, *error = NULL;
+        gint status = 0;
+        g_assert_true(g_spawn_sync(NULL, args, NULL, 0, NULL, NULL, &output, &error, &status, NULL));
+        if (!g_spawn_check_wait_status(status, NULL))
+            g_error("System locale %s failed: %s%s", cases[i][0], output, error);
+    }
+}
+
 int main(int argc, char **argv)
 {
+    if (argc == 4 && !strcmp(argv[1], "--system-case")) {
+        g_setenv("LANGUAGE", argv[2], TRUE);
+        ui_language_init(NULL);
+        g_assert_true(ui_language_select("system"));
+        g_assert_cmpstr(ui_translate("Connect"), ==, argv[3]);
+        return 0;
+    }
     g_test_init(&argc, &argv, NULL);
+    check_system_cases(argv[0]);
     /* Set the fixture before initialization or worker creation; language
      * selection must preserve it, including the development override. */
     g_setenv("LANGUAGE", "de", TRUE);
@@ -100,10 +132,27 @@ int main(int argc, char **argv)
         g_autofree gchar *file = g_build_filename(folder, "tio-gui.mo", NULL);
         g_assert_cmpint(g_remove(file), ==, 0); g_assert_cmpint(g_rmdir(folder), ==, 0); g_assert_cmpint(g_rmdir(base), ==, 0);
     }
-    g_assert_true(ui_language_select("zh_CN"));
+    const char *matrix[][2] = {
+        {"en", "Connect"}, {"zh_CN", "连接"}, {"zh_TW", "連線"},
+        {"ja", "接続"}, {"de", "External Connect"}, {"ko", "연결"},
+    };
+    for (guint i = 0; i < G_N_ELEMENTS(matrix); i++) {
+        g_assert_true(ui_language_select(matrix[i][0]));
+        g_assert_cmpstr(ui_translate("Connect"), ==, matrix[i][1]);
+    }
+    g_assert_true(ui_language_select("ko"));
+    g_assert_cmpstr(ui_translate("Check Now"), ==, "지금 확인");
+    const gulong counts[] = {0, 1, 2, 100, G_MAXULONG};
+    for (guint i = 0; i < G_N_ELEMENTS(counts); i++)
+        g_assert_cmpstr(ui_ntranslate("Found %u serial device", "Found %u serial devices", counts[i]),
+                       ==, "직렬 장치 %u개를 찾았습니다");
+    /* Only canonical persisted IDs are accepted; failed selection preserves Korean. */
+    g_assert_false(ui_language_select("ko_KR"));
+    g_assert_false(ui_language_select("ko-KR"));
+    g_assert_cmpstr(ui_translate("Connect"), ==, "연결");
     GThread *worker = g_thread_new("translate", translate_worker, NULL);
-    const char *languages[] = {"en", "zh_CN", "de"};
-    for (guint i = 0; i < 6000; i++) g_assert_true(ui_language_select(languages[i % 3]));
+    for (guint i = 0; i < 6000; i++)
+        g_assert_true(ui_language_select(matrix[i % G_N_ELEMENTS(matrix)][0]));
     g_atomic_int_set(&stop_reading, TRUE); g_thread_join(worker);
     g_assert_true(ui_language_select("en"));
     g_assert_cmpstr(ui_translate("Connect"), ==, "Connect");

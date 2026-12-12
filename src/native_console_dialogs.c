@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "compare_layout.h"
 #include "native_console_private.h"
+#include "release_ui.h"
 #include "serial_tools.h"
 #include "dialog_layout.h"
 #include "ui_vertical_layout.h"
@@ -194,5 +195,6 @@ GtkWidget *tio_native_console_tools_menu(App *app)
         gtk_widget_add_css_class(b, "flat"); gtk_widget_add_css_class(b, "menu-item");
         gtk_label_set_xalign(GTK_LABEL(gtk_button_get_child(GTK_BUTTON(b))), 0);
     }
+    gtk_box_append(GTK_BOX(box), tio_release_ui_menu_button(app->window));
     return box;
 }

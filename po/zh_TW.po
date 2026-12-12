@@ -2653,3 +2653,91 @@ msgstr "%s · %u 筆取樣 · 拒絕 %lu"
 #, c-format
 msgid "%s · %u samples · %llu rejected"
 msgstr "%s · %u 筆取樣 · 拒絕 %llu"
+
+#. Software update status, notice, or control.
+msgid "Security / critical update"
+msgstr "安全／重大更新"
+
+#. Software update status, notice, or control.
+msgid "Recommended update"
+msgstr "建議更新"
+
+#. Software update status, notice, or control.
+msgid "Optional update"
+msgstr "選用更新"
+
+#. Software update status, notice, or control.
+msgid "No release notice is available."
+msgstr "暫無版本公告。"
+
+#. Software update status, notice, or control.
+msgid "Check for updates…"
+msgstr "檢查更新…"
+
+#. Software update status, notice, or control.
+msgid "Open Release Page"
+msgstr "開啟版本頁面"
+
+#. Software update status, notice, or control.
+msgid "Software updates"
+msgstr "軟體更新"
+
+#. Software update status, notice, or control.
+msgid "Checks GitHub Releases (keithxc/tio-gui) for the latest version; no telemetry is sent."
+msgstr "從 GitHub Releases（keithxc/tio-gui）檢查最新版本；不會傳送遙測資料。"
+
+#. Software update status, notice, or control.
+msgid "Current version"
+msgstr "目前版本"
+
+#. Software update status, notice, or control.
+msgid "Latest version"
+msgstr "最新版本"
+
+#. Software update status, notice, or control.
+msgid "Published"
+msgstr "發佈時間"
+
+#. Software update status, notice, or control.
+msgid "Not checked yet"
+msgstr "尚未檢查"
+
+#. Software update status, notice, or control.
+msgid "Update using your original installation method (package manager, installer or app bundle)."
+msgstr "請透過原本的安裝方式更新（套件管理員、安裝程式或應用程式套件）。"
+
+#. Software update status, notice, or control.
+msgid "Critical updates cannot be ignored."
+msgstr "重大更新無法忽略。"
+
+#. Software update status, notice, or control.
+msgid "Automatically check for updates"
+msgstr "自動檢查更新"
+
+#. Software update status, notice, or control.
+msgid "Checking for updates…"
+msgstr "正在檢查更新…"
+
+#. Software update status, notice, or control.
+msgid "Could not check for updates. Try again later."
+msgstr "無法檢查更新，請稍後再試。"
+
+#. Software update status, notice, or control.
+msgid "A new version is available."
+msgstr "有新版本可用。"
+
+#. Software update status, notice, or control.
+msgid "You are up to date."
+msgstr "已是最新版本。"
+
+#. Software update status, notice, or control.
+msgid "Check Now"
+msgstr "立即檢查"
+
+#. Software update status, notice, or control.
+msgid "Restore Ignored Notice"
+msgstr "恢復已忽略的公告"
+
+#. Software update status, notice, or control.
+msgid "Ignore This Version"
+msgstr "忽略此版本"

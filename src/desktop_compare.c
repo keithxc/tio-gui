@@ -2,6 +2,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "compare_layout.h"
 #include "desktop_internal.h"
+#include "release_ui.h"
 
 gboolean compare_refresh(gpointer data)
 {
@@ -133,5 +134,6 @@ GtkWidget *build_tools_popover(TioApp *app)
         g_signal_connect(button, "clicked", items[i].callback, app);
         gtk_box_append(GTK_BOX(root), button);
     }
+    gtk_box_append(GTK_BOX(root), tio_release_ui_menu_button(GTK_WINDOW(app->window)));
     return root;
 }

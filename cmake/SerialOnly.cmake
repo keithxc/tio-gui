@@ -9,7 +9,6 @@ include(cmake/UiTextAuditTest.cmake)
 include(cmake/LogWriterTests.cmake)
 pkg_check_modules(PCRE2 REQUIRED IMPORTED_TARGET libpcre2-8)
 include(cmake/ConsoleSearch.cmake)
-pkg_check_modules(JSON_GLIB REQUIRED IMPORTED_TARGET json-glib-1.0>=1.6)
 if(WIN32)
   set(NATIVE_MAIN
     src/serial_windows_main.c src/capture.c src/xmodem.c
@@ -46,13 +45,13 @@ else()
   link_libraries(PkgConfig::JSON_GLIB)
 endif()
 if(WIN32)
-  add_executable(tio-gui WIN32 ${NATIVE_MAIN} src/console_search.c src/log_io.c src/native_i18n.c
+  add_executable(tio-gui WIN32 ${NATIVE_MAIN} src/release_ui.c src/console_search.c src/log_io.c src/native_i18n.c
     ${TIO_SERIAL_WORKSPACE_SOURCES} src/native_serial.c src/native_serial_lines.c src/highlighter.c ${TIO_SETTINGS_SOURCES})
 else()
-  add_library(native-console STATIC ${NATIVE_TOOLS} ${NATIVE_CONSOLE_SOURCES} src/console_search.c src/log_io.c
+  add_library(native-console STATIC ${NATIVE_TOOLS} ${NATIVE_CONSOLE_SOURCES} src/release_ui.c src/console_search.c src/log_io.c
     ${TIO_SERIAL_WORKSPACE_SOURCES} src/native_serial.c src/native_serial_lines.c src/highlighter.c ${TIO_SETTINGS_SOURCES})
   target_include_directories(native-console PUBLIC src)
-  target_link_libraries(native-console PUBLIC tio-adaptive-ui PkgConfig::GTK4 PkgConfig::PCRE2
+  target_link_libraries(native-console PUBLIC tio-release-checker tio-adaptive-ui PkgConfig::GTK4 PkgConfig::PCRE2
     Intl::Intl PkgConfig::VTERM PkgConfig::JSON_GLIB PRIVATE m)
   target_compile_definitions(native-console PUBLIC TIO_NATIVE_I18N TIO_GUI_VERSION="${PROJECT_VERSION}")
   target_compile_options(native-console PRIVATE
@@ -63,7 +62,7 @@ endif()
 target_link_libraries(tio-gui PRIVATE PkgConfig::GTK4 PkgConfig::PCRE2 )
 if(WIN32)
   pkg_check_modules(NATIVE_PANGO REQUIRED IMPORTED_TARGET pango>=1.56)
-  target_link_libraries(tio-gui PRIVATE tio-adaptive-ui advapi32 PkgConfig::NATIVE_PANGO PkgConfig::JSON_GLIB)
+  target_link_libraries(tio-gui PRIVATE tio-release-checker tio-adaptive-ui advapi32 PkgConfig::NATIVE_PANGO PkgConfig::JSON_GLIB)
   if(TIO_GUI_WINDOWS_ICON_RC)
     enable_language(RC)
     target_sources(tio-gui PRIVATE "${TIO_GUI_WINDOWS_ICON_RC}")

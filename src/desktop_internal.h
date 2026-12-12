@@ -8,7 +8,7 @@
 #define TIO_GUI_CUSTOM_BAUD_INDEX TIO_UI_CUSTOM_BAUD
 #define TIO_GUI_CUSTOM_LOG_FILENAME_INDEX 3
 
-extern const char *const language_values[7];
+extern const char *const language_values[8];
 extern const char *const theme_values[4];
 extern const char *const timestamp_format_values[6];
 extern const char *const log_filename_templates[4];
@@ -141,9 +141,6 @@ void on_window_destroy(GtkWidget *window, gpointer user_data);
 void tio_tab_free(TioTab *tab);
 void tio_app_free(gpointer data);
 void on_github_clicked(GtkButton *button, gpointer user_data);
-gint compare_versions(const char *left, const char *right);
-void on_settings_popover_visible(GObject *object, GParamSpec *pspec, gpointer user_data);
-void on_download_update_clicked(GtkButton *button, gpointer user_data);
 void on_about_clicked(GtkButton *button, gpointer data);
 void on_export_settings_clicked(GtkButton *button, gpointer user_data);
 void on_import_settings_clicked(GtkButton *button, gpointer user_data);

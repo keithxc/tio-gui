@@ -227,8 +227,6 @@ void tio_app_free(gpointer data)
         g_clear_pointer(&app->tabs, g_ptr_array_unref);
     }
     app->active = NULL;
-    g_clear_pointer(&app->update_url, g_free);
-    g_clear_pointer(&app->latest_version, g_free);
     tio_settings_clear(&app->settings);
     g_free(app);
 }

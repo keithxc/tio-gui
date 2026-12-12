@@ -161,9 +161,14 @@ limits are recorded in [the acceptance report](docs/acceptance.md).
 - Select any timestamp format supported by `tio`: 24-hour clock, time since start,
   delta since the previous line, ISO 8601, or Unix epoch, with a live preview
 - Open the GitHub project and inspect the application version directly from the settings menu
-- Check the latest GitHub Release asynchronously the first time settings are opened; when a newer
-  semantic version exists, show a compact notice linking to its release download page
-- Choose system default, Simplified Chinese, Traditional Chinese, English, Japanese or German.
+- Open **Tools → Check for updates…** to compare your version with the latest stable GitHub
+  release, read the advisory and open the release page. A small header button announces
+  optional and recommended updates. You can ignore a version and restore its notice here.
+  Critical advisories stay visible below the header until you update.
+- Automatic checks are enabled by default. Turn them off in the update dialog or choose
+  **Check Now** for a manual check. Only the public GitHub Releases endpoint is contacted.
+  The last successful result stays available offline.
+- Choose system default, Simplified Chinese, Traditional Chinese, English, Japanese, Korean or German.
   Core controls update immediately; reopen tools or restart to refresh all existing controls.
 - Keyboard shortcuts: `Ctrl+Shift+L` clear, `Ctrl+Shift+C`/`Ctrl+Shift+V` copy and paste,
   `Ctrl+Shift+F` search, `F5` connect, `F6` disconnect. Plain control characters such as
@@ -272,6 +277,11 @@ on first start. Session logs default to the user's `Documents/tio-gui` directory
 The Linux desktop refreshes its complete tab snapshot on normal window close.
 The two-file store protects saved snapshots; unsaved edits still require a
 normal save, and there is no general autosave timer.
+
+The same configuration directory holds `update-cache.json`. It records the
+last successful release check, its ETag and advisory, the ignored tag and the
+automatic-check preference. The updater sends the ETag on subsequent requests.
+Serial data, device names and session settings stay on the machine.
 
 Settings are split by what they belong to. The window menu holds what there is one of per window:
 theme, language, update checks, configuration backup, the device filter and the log size warning.

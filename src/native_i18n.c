@@ -3,8 +3,8 @@
 #include <string.h>
 #include "native_catalog.h"
 
-static const char *const language_ids[] = {"zh_CN", "en", "zh_TW", "ja", "de"};
-static const char *const language_names[] = {"简体中文", "English", "繁體中文", "日本語", "Deutsch", NULL};
+static const char *const language_ids[] = {"zh_CN", "en", "zh_TW", "ja", "de", "ko"};
+static const char *const language_names[] = {"简体中文", "English", "繁體中文", "日本語", "Deutsch", "한국어", NULL};
 static const NativeCatalogLanguage *selected = &native_catalog_languages[0];
 
 const char *const *native_language_names(void) { return language_names; }

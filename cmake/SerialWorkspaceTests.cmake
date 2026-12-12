@@ -58,7 +58,7 @@ target_link_libraries(ui-adaptive-matrix-test PRIVATE ${workspace_test_library})
 add_test(NAME ui-adaptive-matrix COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui_adaptive_runner.py
   $<TARGET_FILE:ui-adaptive-matrix-test> ${adaptive_locales})
-set_tests_properties(ui-adaptive-matrix PROPERTIES TIMEOUT 900
+set_tests_properties(ui-adaptive-matrix PROPERTIES TIMEOUT 1800
   ENVIRONMENT "GSK_RENDERER=cairo;GTK_A11Y=none;GSETTINGS_BACKEND=memory")
 foreach(component groups groups_gtk composer composer_ui sequence_runner
                   display_frames display_ui instrument_lines instrument_mouse ${workspace_backend_tests})

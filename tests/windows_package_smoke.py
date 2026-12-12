@@ -26,7 +26,7 @@ _setup_build_environment()
 for purpose in ['tests', 'logs', 'evidence']:
     Path(paths[purpose]).mkdir(parents=True, exist_ok=True)
 prefix = Path(tempfile.mkdtemp(prefix="wine-gui-", dir=paths['tests']))
-environment = dict(os.environ, WINEPREFIX=str(prefix), WINEDEBUG="-all", GSK_RENDERER="cairo", GDK_BACKEND="win32", WINEDLLOVERRIDES="mscoree,mshtml=")
+environment = dict(os.environ, WINEPREFIX=str(prefix), WINEDEBUG="-all", GSK_RENDERER="cairo", GDK_BACKEND="win32", WINEDLLOVERRIDES="mscoree,mshtml=", TIO_GUI_HEADLESS="1")
 directory = prefix / "drive_c/users" / getpass.getuser() / "AppData/Local/Programs/tio-gui-serial"
 relocated = prefix / "drive_c/tio package test"
 win_directory = r"C:\tio package test"

@@ -1,5 +1,5 @@
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
-set(TIO_GUI_TRANSLATIONS zh_CN zh_TW ja de)
+set(TIO_GUI_TRANSLATIONS zh_CN zh_TW ja de ko)
 set(TIO_GUI_MO_FILES)
 set(extra_catalogs)
 foreach(TIO_GUI_LANGUAGE IN LISTS TIO_GUI_TRANSLATIONS)
@@ -58,7 +58,7 @@ if(TIO_GUI_XGETTEXT)
   add_custom_target(update-pot
     COMMAND ${TIO_GUI_XGETTEXT} --join-existing --from-code=UTF-8 --language=C
       --keyword=_ --keyword=N_ --keyword=ngettext:1,2 --keyword=ui_ntranslate:1,2
-      --keyword=tio_ui_message:3 --keyword=native_ptranslate:1c,2
+      --keyword=tio_ui_message:3 --keyword=native_ptranslate:1c,2 --keyword=tr:2
       --package-name=tio-gui --package-version=${PROJECT_VERSION}
       "--copyright-holder=tio-gui contributors"
       --msgid-bugs-address=https://github.com/keithxc/tio-gui/issues --no-location

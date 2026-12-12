@@ -4,6 +4,7 @@
 #include "log_io_ui.h"
 #include "windows_console_runtime.h"
 #include "native_i18n.h"
+#include "release_ui.h"
 #include "windows_console_session.h"
 #include "windows_console_input.h"
 #include "windows_console_tabs.h"
@@ -131,6 +132,8 @@ static void activate(GtkApplication *application, gpointer data)
     GtkWidget *chrome = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
     GtkWidget *actions = tio_adaptive_bar_new(2);
     gtk_widget_add_css_class(actions, "tio-header-actions");
+    tio_release_ui_attach(app->window, GTK_WIDGET(app->notebook), actions,
+                          app->settings.language, native_translate);
     gtk_box_append(GTK_BOX(chrome), actions);
     tio_ui_attach_unified_chrome(app->window, root, GTK_WIDGET(app->notebook), chrome);
     GtkWidget *settings = gtk_menu_button_new(); gtk_menu_button_set_label(GTK_MENU_BUTTON(settings), _("Tools"));

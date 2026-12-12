@@ -20,7 +20,7 @@ try:
     display = server.stdout.readline().strip()
     if not display.isdigit():
         raise RuntimeError("Private X server returned no display number")
-    env = {**os.environ, "DISPLAY": ":" + display, "GDK_BACKEND": "x11",
+    env = {**os.environ, "DISPLAY": ":" + display, "GDK_BACKEND": "x11", "TIO_GUI_HEADLESS": "1",
            "GTK_A11Y": "none", "GTK_IM_MODULE": "simple", "GSK_RENDERER": "cairo"}
     # Keep the pointer outside test windows between clients, including GTK tooltip popups.
     xdotool = shutil.which("xdotool")

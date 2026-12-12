@@ -2,7 +2,7 @@
 """Embed gettext catalogs, independently of host locales and bundle paths.
 
 The legacy invocation MO HEADER embeds zh_CN. Additional catalogs use
---catalog LANGUAGE=MO (zh_TW, ja, de). Only the plural rules used by the
+--catalog LANGUAGE=MO (zh_TW, ja, de, ko). Only the plural rules used by the
 shipped catalogs are supported; unknown rules fail instead of losing forms.
 """
 import argparse
@@ -12,7 +12,7 @@ from pathlib import Path
 import re
 import tempfile
 
-LANGUAGES = {"zh_CN", "zh_TW", "ja", "de"}
+LANGUAGES = {"zh_CN", "zh_TW", "ja", "de", "ko"}
 
 
 def c_literal(value):
@@ -64,8 +64,8 @@ def render_catalogs(catalogs):
         name = 'native_catalog' if language == 'zh_CN' else 'native_catalog_' + language
         lines.append(f'static const NativeCatalogEntry {name}[] = {{')
         rows = ['{' + c_literal(k) + ', ' + c_literal(v) + '},' for k, v in entries]
-        # Six entries per physical line keeps generated headers compact too.
-        lines.extend('    ' + ' '.join(rows[i:i+6]) for i in range(0, len(rows), 6))
+        # Twelve entries per physical line keeps generated headers compact too.
+        lines.extend('    ' + ' '.join(rows[i:i+12]) for i in range(0, len(rows), 12))
         if not entries:
             lines.append('    {0, 0},')
         lines.append('};')
