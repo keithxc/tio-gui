@@ -27,6 +27,8 @@
 
 原生串口日志队列与大日志搜索已完成验证，见[验收记录](docs/acceptance.md#wave-5a-native-logs-and-console-search)。
 
+- [x] Wave 12C 已修复 Linux 中文大字号下的折叠视口高度和主窗口首次显示时的布局跳动，绘图窗口的操作键增加了内边距。XMODEM 超时后可排空最后的取消字节，慢速 PTY 回归通过 60/60 次。wmn 的 Native 55/55、VTE 49/49、acceptance 32/32 和 ASan+UBSan 22/22 全部通过。macOS Release 与 ASan+UBSan 各通过 58/58。Windows UCRT64 编译、导入表与安装包载荷已核验，19 项 Windows CTest 的原生执行及实体串口仍待验收。[Wave 12C 本地预检](docs/releases/v1.1.0-draft.md#wave-12c-local-preflight)
+
 - [x] 串口解析器、Expect 状态机、快捷命令配置恢复、十万行滚屏搜索及二进制帧校验器已通过压力测试。macOS 的 ASan+UBSan 通过 55/55 项，pk4 的 Linux Native 通过 52/52 项、VTE 通过 45/45 项、acceptance 通过 32/32 项。Windows UCRT64 交叉编译与包内容已核验，原生运行仍待验收。[Wave 9B 预检](docs/releases/v1.1.0-draft.md#local-packaging-preflight)
 - [x] 三端测试、打包、产物校验和提交溯源已接入[发布工作流](.github/workflows/release.yml)。手动触发生成 Actions artifacts。推送与 `VERSION` 完全匹配的标签后，全部检查通过才可创建草稿。已本地通过 actionlint 和 17 项门禁测试。
   - 首次 GitHub 托管端运行仍待验收。Windows 交叉打包需要仓库变量 `TIO_MINGW_DB_SHA256` 提供与 UCRT64 仓库快照匹配的可信摘要。
