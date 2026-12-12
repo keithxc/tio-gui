@@ -2393,3 +2393,272 @@ msgstr ""
 #: src/analyzer_frames.h
 msgid "CRC BAD"
 msgstr ""
+
+#: src/serial_plotter.c:76
+msgid "Live"
+msgstr ""
+
+#: src/serial_plotter.c:197 src/serial_plotter_draw.c:259
+msgid "Telemetry Plotter"
+msgstr ""
+
+#: src/serial_plotter.c:204
+msgid "Freeze"
+msgstr ""
+
+#: src/serial_plotter.c:207
+msgid "Export CSV…"
+msgstr ""
+
+#: src/serial_plotter.c:225
+msgid "Auto Y"
+msgstr ""
+
+#: src/serial_plotter.c:232
+msgid "Y min"
+msgstr ""
+
+#: src/serial_plotter.c:233
+msgid "Y max"
+msgstr ""
+
+#: src/serial_plotter.c:239
+msgid "Inspect samples with the pointer or Left/Right, Home/End keys. Escape clears the crosshair."
+msgstr ""
+
+#: src/serial_plotter.c:240
+msgid "Telemetry curves"
+msgstr ""
+
+#. G_GUINT64_FORMAT runtime expansion.
+#: src/serial_plotter_draw.c:146
+#, c-format
+msgid "Sample %llu · %.3f s"
+msgstr ""
+
+#: src/serial_plotter_draw.c:165
+msgid "Y min must be less than Y max."
+msgstr ""
+
+#: src/serial_plotter_export.c:37
+msgid "Plot export saved."
+msgstr ""
+
+#: src/serial_plotter_export.c:63
+msgid "Export plot samples"
+msgstr ""
+
+#: src/analyzer_frames.h:184 src/win_bench.c:87
+msgid "Telemetry Plotter…"
+msgstr ""
+
+#: src/analyzer_frames.h:187
+msgid "Plot received telemetry from this source, including recording playback"
+msgstr ""
+
+#: src/analyzer_replay.h:65
+msgid "Read-only event preview"
+msgstr ""
+
+#: src/analyzer_replay.h:142 src/win_bench_replay.c:105
+msgid "Step"
+msgstr ""
+
+#: src/analyzer_replay.h:142
+msgid "1×"
+msgstr ""
+
+#: src/analyzer_replay.h:142
+msgid "5×"
+msgstr ""
+
+#: src/transfer_controls.h:32
+msgid "Enter a whole receive size from 0 to 1073741824 bytes, or leave it empty"
+msgstr ""
+
+#: src/transfer_controls.h:49
+msgid "Transfer protocol"
+msgstr ""
+
+#: src/transfer_controls.h:50
+msgid "XMODEM receive size (optional)"
+msgstr ""
+
+#: src/transfer_controls.h:56
+msgid "All bytes"
+msgstr ""
+
+#: src/transfer_controls.h:57 src/transfer_controls.h:61
+msgid "Expected receive size (bytes)"
+msgstr ""
+
+#: src/transfer_controls.h:64
+msgid "Empty keeps all bytes, including padding. 0 means an empty file. Maximum: 1 GiB. XMODEM only; agree the size with the peer."
+msgstr ""
+
+#: src/win_bench.c:21
+msgid "Capture failed; finalizing…"
+msgstr ""
+
+#: src/win_bench.c:54
+msgid "Could not start capture"
+msgstr ""
+
+#: src/win_bench.c:60
+msgid "Capture recording started"
+msgstr ""
+
+#: src/win_bench.c:61
+msgid "Capture recording started; automatic cleanup unavailable, old parts will be kept"
+msgstr ""
+
+#: src/win_bench.c:68
+msgid "Finalizing capture…"
+msgstr ""
+
+#: src/win_bench.c:71
+msgid "Connect this session before recording"
+msgstr ""
+
+#: src/win_bench.c:74
+msgid "Start capture"
+msgstr ""
+
+#: src/win_bench.c:136
+msgid "Capture saved"
+msgstr ""
+
+#: src/win_bench.c:87
+msgid "Start / stop capture…"
+msgstr ""
+
+#: src/win_bench.c:87
+msgid "Open capture replay…"
+msgstr ""
+
+#: src/win_bench.c:87
+msgid "XMODEM file transfer…"
+msgstr ""
+
+#: src/win_bench_replay.c:69
+msgid "Could not load capture"
+msgstr ""
+
+#: src/win_bench_replay.c:72
+#, c-format
+msgid "Loaded %u events. Press Play or Step.\n"
+msgstr ""
+
+#: src/win_bench_replay.c:97
+msgid "Capture replay — read only"
+msgstr ""
+
+#: src/win_bench_replay.c:105
+msgid "Play"
+msgstr ""
+
+#: src/win_bench_replay.c:117
+msgid "Loading capture…\n"
+msgstr ""
+
+#: src/win_bench_replay.c:143
+msgid "Open capture replay"
+msgstr ""
+
+#: src/win_bench_transfer.c:56 src/win_bench_transfer.c:226
+msgid "Cancelling transfer…"
+msgstr ""
+
+#: src/win_bench_transfer.c:108 src/win_bench_transfer.c:130
+msgid "Connect and stop all other sends before transferring"
+msgstr ""
+
+#: src/win_bench_transfer.c:111 src/win_bench_transfer.c:137
+msgid "Expected size must be 0–67108864 bytes, or empty"
+msgstr ""
+
+#: src/win_bench_transfer.c:122
+msgid "Preparing XMODEM file…"
+msgstr ""
+
+#: src/win_bench_transfer.c:133
+msgid "XMODEM requires 8 data bits and hardware or no flow control"
+msgstr ""
+
+#: src/win_bench_transfer.c:139
+msgid "Receive XMODEM — choose a new file"
+msgstr ""
+
+#: src/win_bench_transfer.c:139
+msgid "Send XMODEM file"
+msgstr ""
+
+#: src/win_bench_transfer.c:163
+msgid "XMODEM file transfer"
+msgstr ""
+
+#: src/win_bench_transfer.c:170
+msgid "Send file"
+msgstr ""
+
+#: src/win_bench_transfer.c:170
+msgid "Receive file"
+msgstr ""
+
+#: src/win_bench_transfer.c:177
+msgid "Receive size (optional, bytes)"
+msgstr ""
+
+#: src/win_bench_transfer.c:180
+msgid "Up to 64 MiB. Receive creates a new file. Empty size preserves trailing SUB bytes; only supply a size agreed with the sender."
+msgstr ""
+
+#: src/win_bench_transfer.c:182
+msgid "Transfer progress"
+msgstr ""
+
+#: src/win_bench_transfer.c:185
+msgid "Choose file and start…"
+msgstr ""
+
+#. G_GUINT64_FORMAT runtime expansion.
+#: src/win_bench_transfer.c:224
+#, c-format
+msgid "XMODEM: %llu bytes, %llu blocks"
+msgstr ""
+
+#: src/win_bench_transfer.c:234 src/win_bench_transfer.c:235
+msgid "XMODEM stopped"
+msgstr ""
+
+#. G_GUINT64_FORMAT runtime expansion.
+#: src/serial_plotter_draw.c:146
+#, c-format
+msgid "Sample %lu · %.3f s"
+msgstr ""
+
+#. G_GUINT64_FORMAT runtime expansion.
+#: src/win_bench_transfer.c:224
+#, c-format
+msgid "XMODEM: %lu bytes, %lu blocks"
+msgstr ""
+
+#: src/serial_plotter.c:76
+msgid "Frozen"
+msgstr ""
+
+#: src/serial_plotter_draw.c:194
+msgid "Sample index"
+msgstr ""
+
+#. G_GUINT64_FORMAT runtime expansion.
+#: src/serial_plotter.c:75
+#, c-format
+msgid "%s · %u samples · %lu rejected"
+msgstr ""
+
+#. G_GUINT64_FORMAT runtime expansion.
+#: src/serial_plotter.c:75
+#, c-format
+msgid "%s · %u samples · %llu rejected"
+msgstr ""

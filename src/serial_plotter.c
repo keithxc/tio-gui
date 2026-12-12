@@ -64,18 +64,16 @@ static void refresh(TioPlotterView *v)
     TioPlotterStats stats = tio_plotter_model_stats(v->model);
     for (guint c = 0; c < TIO_PLOTTER_CHANNELS; ++c) {
         const char *name = tio_plotter_model_name(v->model, c);
-        char fallback[32];
-        g_snprintf(fallback, sizeof fallback, _("Channel %u"), c + 1);
-        const char *caption = *name ? name : fallback;
+        const char *caption = name;
         if (g_strcmp0(gtk_check_button_get_label(v->channel[c]), caption))
             gtk_check_button_set_label(v->channel[c], caption);
         GtkWidget *label = gtk_check_button_get_child(v->channel[c]);
         if (GTK_IS_LABEL(label)) tio_adaptive_label_configure(GTK_LABEL(label));
         gtk_widget_set_tooltip_text(GTK_WIDGET(v->channel[c]), caption);
-        gtk_widget_set_visible(gtk_widget_get_parent(GTK_WIDGET(v->channel[c])), !stats.channels || c < stats.channels);
+        gtk_widget_set_visible(gtk_widget_get_parent(GTK_WIDGET(v->channel[c])), c < stats.channels);
     }
-    g_autofree char *text = g_strdup_printf(_("%s · %u retained · %" G_GUINT64_FORMAT " accepted · %" G_GUINT64_FORMAT " rejected"),
-        stats.frozen ? _("Frozen (serial RX continues)") : _("Live"), stats.count, stats.accepted, stats.rejected);
+    g_autofree char *text = g_strdup_printf(_("%s · %u samples · %" G_GUINT64_FORMAT " rejected"),
+        stats.frozen ? _("Frozen") : _("Live"), stats.count, stats.rejected);
     gtk_label_set_text(v->status, text);
     tio_plotter_readout(v);
     gtk_widget_queue_draw(v->plot);
@@ -101,7 +99,7 @@ static void changed(GtkWidget *widget, gpointer data)
     v->mask = 0;
     for (guint c = 0; c < TIO_PLOTTER_CHANNELS; ++c)
         if (gtk_check_button_get_active(v->channel[c])) v->mask |= 1u << c;
-    v->limit = (guint)gtk_spin_button_get_value_as_int(v->span);
+    v->limit = TIO_PLOTTER_MAX_POINTS;
     v->auto_y = gtk_check_button_get_active(v->automatic);
     v->low = gtk_spin_button_get_value(v->minimum);
     v->high = gtk_spin_button_get_value(v->maximum);
@@ -123,8 +121,7 @@ static void cleared(GtkButton *button, gpointer data)
     refresh(v);
 }
 
-static void csv_clicked(GtkButton *b, gpointer data) { (void)b; tio_plotter_export(data, FALSE); }
-static void png_clicked(GtkButton *b, gpointer data) { (void)b; tio_plotter_export(data, TRUE); }
+static void csv_clicked(GtkButton *b, gpointer data) { (void)b; tio_plotter_export(data); }
 
 static void motion(GtkEventControllerMotion *controller, double x, double y, gpointer data)
 {
@@ -203,22 +200,11 @@ GtkWindow *tio_plotter_open(GtkWidget *host, GtkWindow *parent)
     gtk_widget_set_margin_start(root, 12); gtk_widget_set_margin_end(root, 12);
     gtk_widget_set_margin_top(root, 10); gtk_widget_set_margin_bottom(root, 10);
     gtk_window_set_child(v->window, root);
-    GtkWidget *help = gtk_label_new(_("One sample per line: 1,2,3 or temp:23.5 humidity:48. Up to six channels; CSV, spaces and tabs supported. Freeze pauses plot capture only."));
-    tio_adaptive_label_configure(GTK_LABEL(help));
-    gtk_label_set_xalign(GTK_LABEL(help), 0);
-    GtkWidget *formats = gtk_expander_new(_("Input formats"));
-    gtk_expander_set_child(GTK_EXPANDER(formats), help);
-    gtk_box_append(GTK_BOX(root), formats);
-
     GtkWidget *tools = tio_adaptive_bar_new(6);
     v->freeze = GTK_CHECK_BUTTON(gtk_check_button_new_with_label(_("Freeze")));
-    v->span = GTK_SPIN_BUTTON(gtk_spin_button_new_with_range(16, TIO_PLOTTER_MAX_POINTS, 16));
-    gtk_spin_button_set_value(v->span, 256);
     tio_adaptive_bar_append(tools, GTK_WIDGET(v->freeze), 100);
-    tio_adaptive_bar_append(tools, captioned(_("Visible samples"), GTK_WIDGET(v->span)), 80);
     tio_adaptive_bar_append(tools, button(_("Clear"), G_CALLBACK(cleared), v), 60);
     tio_adaptive_bar_append(tools, button(_("Export CSV…"), G_CALLBACK(csv_clicked), v), 30);
-    tio_adaptive_bar_append(tools, button(_("Export PNG…"), G_CALLBACK(png_clicked), v), 20);
     gtk_box_append(GTK_BOX(root), tools);
 
     GtkWidget *legend = tio_adaptive_wrap_box_new(8);
@@ -266,7 +252,6 @@ GtkWindow *tio_plotter_open(GtkWidget *host, GtkWindow *parent)
         g_signal_connect(v->channel[c], "toggled", G_CALLBACK(changed), v);
     g_signal_connect(v->automatic, "toggled", G_CALLBACK(changed), v);
     g_signal_connect(v->freeze, "toggled", G_CALLBACK(changed), v);
-    g_signal_connect(v->span, "value-changed", G_CALLBACK(changed), v);
     g_signal_connect(v->minimum, "value-changed", G_CALLBACK(changed), v);
     g_signal_connect(v->maximum, "value-changed", G_CALLBACK(changed), v);
     GtkEventController *controller = gtk_event_controller_motion_new();

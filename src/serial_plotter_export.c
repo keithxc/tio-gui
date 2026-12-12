@@ -53,24 +53,14 @@ static void chosen(GObject *source, GAsyncResult *result, gpointer data)
         G_FILE_CREATE_REPLACE_DESTINATION, NULL, written, r);
 }
 
-void tio_plotter_export(TioPlotterView *v, gboolean png)
+void tio_plotter_export(TioPlotterView *v)
 {
-    g_autoptr(GError) error = NULL;
-    GBytes *bytes;
-    if (png) bytes = tio_plotter_png(v, &error);
-    else {
-        char *csv = tio_plotter_model_csv(v->model);
-        bytes = g_bytes_new_take(csv, strlen(csv));
-    }
-    if (!bytes) {
-        GtkAlertDialog *alert = gtk_alert_dialog_new("%s", error->message);
-        gtk_alert_dialog_show(alert, v->window); g_object_unref(alert);
-        return;
-    }
+    char *csv = tio_plotter_model_csv(v->model);
+    GBytes *bytes = g_bytes_new_take(csv, strlen(csv));
     PlotExport *r = g_new0(PlotExport, 1);
     g_weak_ref_init(&r->window, v->window); r->bytes = bytes;
     g_autoptr(GtkFileDialog) dialog = gtk_file_dialog_new();
-    gtk_file_dialog_set_title(dialog, png ? _("Export plot image") : _("Export plot samples"));
-    gtk_file_dialog_set_initial_name(dialog, png ? "telemetry-plot.png" : "telemetry-plot.csv");
+    gtk_file_dialog_set_title(dialog, _("Export plot samples"));
+    gtk_file_dialog_set_initial_name(dialog, "telemetry-plot.csv");
     gtk_file_dialog_save(dialog, v->window, NULL, chosen, r);
 }

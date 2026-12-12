@@ -37,8 +37,10 @@ static uint8_t request(const TioXmodem *x)
 }
 static uint32_t control_timeout(const TioXmodem *x)
 {
-    /* EOT/ACK is two control bytes, not another whole data frame. */
-    return x->options.timeout_ms < 500 ? x->options.timeout_ms : 500;
+    /* rz waits for one second of quiet before ACKing EOT. An earlier retry
+     * restarts that timer, so allow two seconds while retaining short explicit
+     * timeouts for callers. Receiver linger spans two retries for margin. */
+    return x->options.timeout_ms < 2000 ? x->options.timeout_ms : 2000;
 }
 static void deadline(TioXmodem *x, uint64_t now)
 {

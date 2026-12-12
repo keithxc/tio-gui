@@ -51,7 +51,12 @@ void tio_plotter_model_clear(TioPlotterModel *m)
 void tio_plotter_model_freeze(TioPlotterModel *m, gboolean frozen)
 {
     g_return_if_fail(m != NULL);
-    if (m->frozen != !!frozen) tio_plotter_model_discard_pending(m);
+    /* Preserve record alignment across a pause. Frozen RX still tracks line
+     * boundaries so a suffix on resume cannot become a new numeric sample. */
+    if (frozen && !m->frozen) {
+        m->dropping |= m->used != 0;
+        m->used = 0;
+    }
     m->frozen = !!frozen;
 }
 
@@ -70,10 +75,11 @@ static gboolean number(const char *p, char **end, double *value)
     const char *s = p;
     if (*s == '+' || *s == '-') ++s;
     gboolean digits = FALSE;
-    while (g_ascii_isdigit(*s)) { digits = TRUE; ++s; }
+    gboolean nonzero = FALSE;
+    while (g_ascii_isdigit(*s)) { digits = TRUE; nonzero |= *s != '0'; ++s; }
     if (*s == '.') {
         ++s;
-        while (g_ascii_isdigit(*s)) { digits = TRUE; ++s; }
+        while (g_ascii_isdigit(*s)) { digits = TRUE; nonzero |= *s != '0'; ++s; }
     }
     if (!digits) return FALSE;
     if (*s == 'e' || *s == 'E') {
@@ -84,7 +90,9 @@ static gboolean number(const char *p, char **end, double *value)
         if (s == exponent) return FALSE;
     }
     *value = g_ascii_strtod(p, end);
-    return *end == s && isfinite(*value);
+    /* Keep representable subnormals, but reject nonzero literals rounded to
+     * zero rather than silently plotting an invented zero measurement. */
+    return *end == s && isfinite(*value) && (*value != 0 || !nonzero);
 }
 
 /* Parse into scratch first: neither names nor samples change on failure. */
@@ -113,6 +121,12 @@ static gboolean parse(TioPlotterModel *m, gint64 arrival_us)
             if (!size || size >= TIO_PLOTTER_NAME_BYTES || !g_utf8_validate(start, (gssize)size, NULL)) return FALSE;
             char label[TIO_PLOTTER_NAME_BYTES] = {0};
             memcpy(label, start, size);
+            gboolean visible = FALSE;
+            for (const char *q = label; *q; q = g_utf8_next_char(q)) {
+                gunichar ch = g_utf8_get_char(q);
+                visible |= g_unichar_isgraph(ch) && g_unichar_type(ch) != G_UNICODE_FORMAT;
+            }
+            if (!visible) return FALSE;
             for (slot = 0; slot < channels; ++slot)
                 if (!strcmp(names[slot], label)) break;
             if (slot == channels) {
@@ -156,7 +170,11 @@ static gboolean parse(TioPlotterModel *m, gint64 arrival_us)
 guint tio_plotter_model_feed(TioPlotterModel *m, const guint8 *data, gsize len, gint64 arrival_us)
 {
     g_return_val_if_fail(m != NULL && (data != NULL || !len), 0);
-    if (m->frozen) return 0;
+    if (m->frozen) {
+        for (gsize i = 0; i < len; ++i)
+            m->dropping = data[i] != '\r' && data[i] != '\n';
+        return 0;
+    }
     guint added = 0;
     for (gsize i = 0; i < len; ++i) {
         guint8 c = data[i];
@@ -233,8 +251,13 @@ gboolean tio_plotter_model_range(const TioPlotterModel *m, guint mask, guint lim
 double tio_plotter_fraction(double value, double low, double high)
 {
     if (!isfinite(value) || !isfinite(low) || !isfinite(high) || low >= high) return .5;
-    double scale = MAX(1.0, MAX(fabs(low), fabs(high)));
-    return CLAMP((value / scale - low / scale) / (high / scale - low / scale), 0.0, 1.0);
+    if (value <= low) return 0;
+    if (value >= high) return 1;
+    double span = high - low;
+    /* Direct subtraction retains subnormals and adjacent finite values. Only
+     * halve when opposite extremes overflow; no wider long double required. */
+    if (isfinite(span)) return (value - low) / span;
+    return (value * .5 - low * .5) / (high * .5 - low * .5);
 }
 
 static void csv_number(GString *csv, double value)
@@ -249,7 +272,13 @@ gchar *tio_plotter_model_csv(const TioPlotterModel *m)
     GString *csv = g_string_new("sample,time_s");
     for (guint c = 0; c < m->channels; ++c) {
         g_string_append(csv, ",\"");
-        if (strchr("=+-@", m->names[c][0])) g_string_append_c(csv, '\'');
+        const char *heading = m->names[c];
+        /* Importers may trim Unicode spaces or a BOM before interpreting a
+         * formula. Prefix the original heading, including those characters. */
+        while (*heading && (g_unichar_isspace(g_utf8_get_char(heading)) ||
+                            g_unichar_type(g_utf8_get_char(heading)) == G_UNICODE_FORMAT))
+            heading = g_utf8_next_char(heading);
+        if (*heading && strchr("=+-@", *heading)) g_string_append_c(csv, '\'');
         for (const char *p = m->names[c]; *p; ++p) {
             if (*p == '"') g_string_append_c(csv, '"');
             g_string_append_c(csv, *p);

@@ -2386,3 +2386,272 @@ msgstr "CRC 正常"
 #: src/analyzer_frames.h
 msgid "CRC BAD"
 msgstr "CRC 異常"
+
+#: src/serial_plotter.c:76
+msgid "Live"
+msgstr "リアルタイム"
+
+#: src/serial_plotter.c:197 src/serial_plotter_draw.c:259
+msgid "Telemetry Plotter"
+msgstr "テレメトリプロッター"
+
+#: src/serial_plotter.c:204
+msgid "Freeze"
+msgstr "固定"
+
+#: src/serial_plotter.c:207
+msgid "Export CSV…"
+msgstr "CSV をエクスポート…"
+
+#: src/serial_plotter.c:225
+msgid "Auto Y"
+msgstr "Y軸自動"
+
+#: src/serial_plotter.c:232
+msgid "Y min"
+msgstr "Y軸最小値"
+
+#: src/serial_plotter.c:233
+msgid "Y max"
+msgstr "Y軸最大値"
+
+#: src/serial_plotter.c:239
+msgid "Inspect samples with the pointer or Left/Right, Home/End keys. Escape clears the crosshair."
+msgstr "ポインターまたは左右矢印、Home/End キーでサンプルを確認できます。Escape で十字カーソルを消去します。"
+
+#: src/serial_plotter.c:240
+msgid "Telemetry curves"
+msgstr "テレメトリ曲線"
+
+#. G_GUINT64_FORMAT runtime expansion.
+#: src/serial_plotter_draw.c:146
+#, c-format
+msgid "Sample %llu · %.3f s"
+msgstr "サンプル %llu · %.3f 秒"
+
+#: src/serial_plotter_draw.c:165
+msgid "Y min must be less than Y max."
+msgstr "Y軸最小値は最大値より小さくしてください。"
+
+#: src/serial_plotter_export.c:37
+msgid "Plot export saved."
+msgstr "プロットをエクスポートしました。"
+
+#: src/serial_plotter_export.c:63
+msgid "Export plot samples"
+msgstr "プロットのサンプルをエクスポート"
+
+#: src/analyzer_frames.h:184 src/win_bench.c:87
+msgid "Telemetry Plotter…"
+msgstr "テレメトリプロッター…"
+
+#: src/analyzer_frames.h:187
+msgid "Plot received telemetry from this source, including recording playback"
+msgstr "記録の再生を含め、このソースから受信したテレメトリをプロットします"
+
+#: src/analyzer_replay.h:65
+msgid "Read-only event preview"
+msgstr "イベントプレビュー（読み取り専用）"
+
+#: src/analyzer_replay.h:142 src/win_bench_replay.c:105
+msgid "Step"
+msgstr "ステップ"
+
+#: src/analyzer_replay.h:142
+msgid "1×"
+msgstr "1×"
+
+#: src/analyzer_replay.h:142
+msgid "5×"
+msgstr "5×"
+
+#: src/transfer_controls.h:32
+msgid "Enter a whole receive size from 0 to 1073741824 bytes, or leave it empty"
+msgstr "受信サイズを0～1073741824バイトの整数で入力するか、空欄にしてください"
+
+#: src/transfer_controls.h:49
+msgid "Transfer protocol"
+msgstr "転送プロトコル"
+
+#: src/transfer_controls.h:50
+msgid "XMODEM receive size (optional)"
+msgstr "XMODEM受信サイズ（任意）"
+
+#: src/transfer_controls.h:56
+msgid "All bytes"
+msgstr "全バイト"
+
+#: src/transfer_controls.h:57 src/transfer_controls.h:61
+msgid "Expected receive size (bytes)"
+msgstr "想定受信サイズ（バイト）"
+
+#: src/transfer_controls.h:64
+msgid "Empty keeps all bytes, including padding. 0 means an empty file. Maximum: 1 GiB. XMODEM only; agree the size with the peer."
+msgstr "空欄ではパディングを含む全バイトを保持します。0は空ファイルを意味します。最大1 GiB。XMODEM専用。相手とサイズを合わせてください。"
+
+#: src/win_bench.c:21
+msgid "Capture failed; finalizing…"
+msgstr "記録に失敗しました。終了処理中…"
+
+#: src/win_bench.c:54
+msgid "Could not start capture"
+msgstr "記録を開始できませんでした"
+
+#: src/win_bench.c:60
+msgid "Capture recording started"
+msgstr "記録を開始しました"
+
+#: src/win_bench.c:61
+msgid "Capture recording started; automatic cleanup unavailable, old parts will be kept"
+msgstr "記録を開始しました。自動削除が利用できないため、古い分割ファイルを保持します"
+
+#: src/win_bench.c:68
+msgid "Finalizing capture…"
+msgstr "記録の終了処理中…"
+
+#: src/win_bench.c:71
+msgid "Connect this session before recording"
+msgstr "記録前にこのセッションを接続してください"
+
+#: src/win_bench.c:74
+msgid "Start capture"
+msgstr "記録を開始"
+
+#: src/win_bench.c:136
+msgid "Capture saved"
+msgstr "記録を保存しました"
+
+#: src/win_bench.c:87
+msgid "Start / stop capture…"
+msgstr "記録を開始／停止…"
+
+#: src/win_bench.c:87
+msgid "Open capture replay…"
+msgstr "記録を開いて再生…"
+
+#: src/win_bench.c:87
+msgid "XMODEM file transfer…"
+msgstr "XMODEMファイル転送…"
+
+#: src/win_bench_replay.c:69
+msgid "Could not load capture"
+msgstr "記録を読み込めませんでした"
+
+#: src/win_bench_replay.c:72
+#, c-format
+msgid "Loaded %u events. Press Play or Step.\n"
+msgstr "%u 件のイベントを読み込みました。「再生」または「ステップ」を押してください。\n"
+
+#: src/win_bench_replay.c:97
+msgid "Capture replay — read only"
+msgstr "記録の再生 — 読み取り専用"
+
+#: src/win_bench_replay.c:105
+msgid "Play"
+msgstr "再生"
+
+#: src/win_bench_replay.c:117
+msgid "Loading capture…\n"
+msgstr "記録を読み込み中…\n"
+
+#: src/win_bench_replay.c:143
+msgid "Open capture replay"
+msgstr "記録を開いて再生"
+
+#: src/win_bench_transfer.c:56 src/win_bench_transfer.c:226
+msgid "Cancelling transfer…"
+msgstr "転送をキャンセル中…"
+
+#: src/win_bench_transfer.c:108 src/win_bench_transfer.c:130
+msgid "Connect and stop all other sends before transferring"
+msgstr "接続して他の送信をすべて停止してから転送してください"
+
+#: src/win_bench_transfer.c:111 src/win_bench_transfer.c:137
+msgid "Expected size must be 0–67108864 bytes, or empty"
+msgstr "想定サイズは0～67108864バイト、または空欄にしてください"
+
+#: src/win_bench_transfer.c:122
+msgid "Preparing XMODEM file…"
+msgstr "XMODEMファイルを準備中…"
+
+#: src/win_bench_transfer.c:133
+msgid "XMODEM requires 8 data bits and hardware or no flow control"
+msgstr "XMODEMには8データビットと、ハードウェアフロー制御またはフロー制御なしの設定が必要です"
+
+#: src/win_bench_transfer.c:139
+msgid "Receive XMODEM — choose a new file"
+msgstr "XMODEM受信 — 新規ファイルを選択"
+
+#: src/win_bench_transfer.c:139
+msgid "Send XMODEM file"
+msgstr "XMODEMファイルを送信"
+
+#: src/win_bench_transfer.c:163
+msgid "XMODEM file transfer"
+msgstr "XMODEMファイル転送"
+
+#: src/win_bench_transfer.c:170
+msgid "Send file"
+msgstr "ファイルを送信"
+
+#: src/win_bench_transfer.c:170
+msgid "Receive file"
+msgstr "ファイルを受信"
+
+#: src/win_bench_transfer.c:177
+msgid "Receive size (optional, bytes)"
+msgstr "受信サイズ（任意、バイト）"
+
+#: src/win_bench_transfer.c:180
+msgid "Up to 64 MiB. Receive creates a new file. Empty size preserves trailing SUB bytes; only supply a size agreed with the sender."
+msgstr "最大64 MiB。受信時に新規ファイルを作成します。サイズが空欄の場合、末尾のSUBバイトを保持します。送信側と合意したサイズのみ指定してください。"
+
+#: src/win_bench_transfer.c:182
+msgid "Transfer progress"
+msgstr "転送状況"
+
+#: src/win_bench_transfer.c:185
+msgid "Choose file and start…"
+msgstr "ファイルを選択して開始…"
+
+#. G_GUINT64_FORMAT runtime expansion.
+#: src/win_bench_transfer.c:224
+#, c-format
+msgid "XMODEM: %llu bytes, %llu blocks"
+msgstr "XMODEM：%llu バイト、%llu ブロック"
+
+#: src/win_bench_transfer.c:234 src/win_bench_transfer.c:235
+msgid "XMODEM stopped"
+msgstr "XMODEM停止"
+
+#. G_GUINT64_FORMAT runtime expansion.
+#: src/serial_plotter_draw.c:146
+#, c-format
+msgid "Sample %lu · %.3f s"
+msgstr "サンプル %lu · %.3f 秒"
+
+#. G_GUINT64_FORMAT runtime expansion.
+#: src/win_bench_transfer.c:224
+#, c-format
+msgid "XMODEM: %lu bytes, %lu blocks"
+msgstr "XMODEM：%lu バイト、%lu ブロック"
+
+#: src/serial_plotter.c:76
+msgid "Frozen"
+msgstr "固定中"
+
+#: src/serial_plotter_draw.c:194
+msgid "Sample index"
+msgstr "サンプル番号"
+
+#. G_GUINT64_FORMAT runtime expansion.
+#: src/serial_plotter.c:75
+#, c-format
+msgid "%s · %u samples · %lu rejected"
+msgstr "%s · %u サンプル · 拒否 %lu"
+
+#. G_GUINT64_FORMAT runtime expansion.
+#: src/serial_plotter.c:75
+#, c-format
+msgid "%s · %u samples · %llu rejected"
+msgstr "%s · %u サンプル · 拒否 %llu"

@@ -4,9 +4,13 @@
 
 /* Fixed channel-slot palette: visibility and arrival order never recolor a
  * retained series. Numeric readouts and legend names also identify channels. */
-static const double palette[TIO_PLOTTER_CHANNELS][3] = {
-    {.16, .48, .84}, {.85, .40, .12}, {.07, .59, .46},
-    {.65, .40, .83}, {.85, .29, .43}, {.65, .53, .07}
+static const guint32 palette[TIO_PLOTTER_CHANNELS] = {
+    0xF06936, /* warm orange */
+    0xD69D37, /* amber */
+    0x79917A, /* sage green */
+    0x70899B, /* slate blue */
+    0xAB8848, /* ochre */
+    0xD77B68  /* coral */
 };
 typedef struct {
     double x, y, width, height, low, high;
@@ -17,8 +21,9 @@ typedef struct {
 
 static void color(cairo_t *cr, guint channel)
 {
-    const double *p = palette[channel % TIO_PLOTTER_CHANNELS];
-    cairo_set_source_rgb(cr, p[0], p[1], p[2]);
+    guint32 p = palette[channel % TIO_PLOTTER_CHANNELS];
+    cairo_set_source_rgb(cr, ((p >> 16) & 255) / 255.0,
+                        ((p >> 8) & 255) / 255.0, (p & 255) / 255.0);
 }
 
 void tio_plotter_swatch(GtkDrawingArea *area, cairo_t *cr, int width, int height, gpointer data)
@@ -46,6 +51,7 @@ static void theme(GtkWidget *widget, GdkRGBA *fg, GdkRGBA *bg)
      * this compatibility call local; Cairo follows the same live theme. */
     G_GNUC_BEGIN_IGNORE_DEPRECATIONS
     GtkStyleContext *context = gtk_widget_get_style_context(widget);
+    gtk_style_context_lookup_color(context, "tio_ink", fg);
     /* Use the application's real live theme tokens before GTK fallbacks. */
     if (gtk_style_context_lookup_color(context, "tio_card", bg) ||
         gtk_style_context_lookup_color(context, "view_bg_color", bg) ||
@@ -75,20 +81,27 @@ static PlotRect geometry(TioPlotterView *v, int width, int height)
     pango_layout_get_pixel_size(layout, &second, NULL);
     g_object_unref(layout);
     r.text_height = MAX(1, h);
-    r.x = MAX(w, second) + 14; r.y = h / 2.0 + 8;
-    r.width = width - r.x - 14; r.height = height - r.y - h * 2 - 14;
+    r.x = MAX(w, second) + 20; r.y = h / 2.0 + 12;
+    r.width = width - r.x - 18; r.height = height - r.y - h * 2 - 22;
     return r;
+}
+
+double tio_plotter_point_y(double value, double low, double high, double y, double height)
+{
+    /* Keep off-scale segments outside the clip; do not flatten them onto the
+     * axis boundary. Scaling first prevents overflow for extreme finite input. */
+    if (value >= low && value <= high)
+        return y + height * (1 - tio_plotter_fraction(value, low, high));
+    double scale = MAX(fabs(value), MAX(fabs(low), fabs(high)));
+    double denominator = high / scale - low / scale;
+    double f = denominator > 0 ? (value / scale - low / scale) / denominator :
+        (value < low ? -10 : 11);
+    return y + height * (1 - CLAMP(f, -10.0, 11.0));
 }
 
 static double point_y(const PlotRect *r, double value)
 {
-    /* Keep off-scale segments outside the clip; do not flatten them onto the
-     * axis boundary. Scaling first prevents overflow for extreme finite input. */
-    double scale = MAX(1.0, MAX(fabs(value), MAX(fabs(r->low), fabs(r->high))));
-    double denominator = r->high / scale - r->low / scale;
-    double f = denominator > 0 ? (value / scale - r->low / scale) / denominator :
-        (value < r->low ? -10 : 11);
-    return r->y + r->height * (1 - CLAMP(f, -10.0, 11.0));
+    return tio_plotter_point_y(value, r->low, r->high, r->y, r->height);
 }
 
 static double point_x(const PlotRect *r, guint i)
@@ -100,6 +113,76 @@ static guint selected(const PlotRect *r, double x)
 {
     if (r->count <= 1 || r->width <= 0) return 0;
     return (guint)llround(CLAMP((x - r->x) / r->width, 0.0, 1.0) * (r->count - 1));
+}
+
+static void rounded(cairo_t *cr, double x, double y, double w, double h, double radius)
+{
+    cairo_new_sub_path(cr);
+    cairo_arc(cr, x + w - radius, y + radius, radius, -G_PI / 2, 0);
+    cairo_arc(cr, x + w - radius, y + h - radius, radius, 0, G_PI / 2);
+    cairo_arc(cr, x + radius, y + h - radius, radius, G_PI / 2, G_PI);
+    cairo_arc(cr, x + radius, y + radius, radius, G_PI, G_PI * 1.5);
+    cairo_close_path(cr);
+}
+
+static void surface(cairo_t *cr, const PlotRect *r, gboolean dark)
+{
+    /* A recessed ceramic/anodized well, with a shadow at its upper lip and a
+     * thin reflected highlight below. GTK retains its normal control metrics. */
+    double x = r->x - 6, y = r->y - 6, w = r->width + 12, h = r->height + 12;
+    rounded(cr, x, y + 1, w, h, 5);
+    cairo_set_source_rgba(cr, 1, .97, .90, dark ? .12 : .85); cairo_fill(cr);
+    rounded(cr, x, y - 1, w, h, 5);
+    cairo_set_source_rgba(cr, .08, .07, .05, dark ? .85 : .35); cairo_fill(cr);
+    rounded(cr, x + 1, y + 1, w - 2, h - 2, 4);
+    cairo_pattern_t *well = cairo_pattern_create_linear(0, y, 0, y + h);
+    if (dark) {
+        cairo_pattern_add_color_stop_rgb(well, 0, .10, .11, .095);
+        cairo_pattern_add_color_stop_rgb(well, 1, .14, .15, .13);
+    } else {
+        cairo_pattern_add_color_stop_rgb(well, 0, .94, .92, .87);
+        cairo_pattern_add_color_stop_rgb(well, 1, .985, .976, .95);
+    }
+    cairo_set_source(cr, well); cairo_fill(cr); cairo_pattern_destroy(well);
+    cairo_set_source_rgba(cr, 0, 0, 0, dark ? .45 : .12);
+    cairo_set_line_width(cr, 2);
+    cairo_move_to(cr, x + 4, y + 2); cairo_line_to(cr, x + w - 4, y + 2); cairo_stroke(cr);
+}
+
+static void graticule(cairo_t *cr, const PlotRect *r, const GdkRGBA *fg)
+{
+    guint columns = (guint)CLAMP((int)(r->width / 70), 2, 10);
+    guint rows = (guint)CLAMP((int)(r->height / 55), 2, 8);
+    cairo_set_line_width(cr, 1);
+    for (guint minor = 0; minor < 2; ++minor) {
+        guint subdivisions = minor ? 5 : 1;
+        cairo_set_source_rgba(cr, fg->red, fg->green, fg->blue, minor ? .045 : .14);
+        for (guint i = 0; i <= columns * subdivisions; ++i) {
+            if (minor && i % subdivisions == 0) continue;
+            double x = r->x + r->width * i / (columns * subdivisions);
+            cairo_move_to(cr, x, r->y); cairo_line_to(cr, x, r->y + r->height);
+        }
+        for (guint i = 0; i <= rows * subdivisions; ++i) {
+            if (minor && i % subdivisions == 0) continue;
+            double y = r->y + r->height * i / (rows * subdivisions);
+            cairo_move_to(cr, r->x, y); cairo_line_to(cr, r->x + r->width, y);
+        }
+        cairo_stroke(cr);
+    }
+    /* Central scope axes and small calibration ticks. */
+    double cx = r->x + r->width / 2, cy = r->y + r->height / 2;
+    cairo_set_source_rgba(cr, fg->red, fg->green, fg->blue, .26);
+    cairo_move_to(cr, cx, r->y); cairo_line_to(cr, cx, r->y + r->height);
+    cairo_move_to(cr, r->x, cy); cairo_line_to(cr, r->x + r->width, cy);
+    for (guint i = 1; i < columns * 5; ++i) {
+        double x = r->x + r->width * i / (columns * 5);
+        cairo_move_to(cr, x, cy - 2); cairo_line_to(cr, x, cy + 2);
+    }
+    for (guint i = 1; i < rows * 5; ++i) {
+        double y = r->y + r->height * i / (rows * 5);
+        cairo_move_to(cr, cx - 2, y); cairo_line_to(cr, cx + 2, y);
+    }
+    cairo_stroke(cr);
 }
 
 gboolean tio_plotter_key_pressed(GtkEventControllerKey *controller, guint keyval,
@@ -128,7 +211,7 @@ void tio_plotter_readout(TioPlotterView *v)
 {
     PlotRect r = geometry(v, gtk_widget_get_width(v->plot), gtk_widget_get_height(v->plot));
     if (!r.count || !r.data) {
-        gtk_label_set_text(v->readout, _("Waiting for numeric samples on visible channels."));
+        gtk_label_set_text(v->readout, "—");
         return;
     }
     guint i = v->pointer ? selected(&r, v->pointer_x) : r.count - 1;
@@ -154,9 +237,11 @@ void tio_plotter_render(TioPlotterView *v, cairo_t *cr, int width, int height, g
     PlotRect r = geometry(v, width, height);
     gdk_cairo_set_source_rgba(cr, &fg);
     if (!r.valid || r.width < 35 || r.height < r.text_height) {
-        text(v->plot, cr, 8, 8, !r.valid ? _("Y min must be less than Y max.") : _("Enlarge the window to view the plot."), width - 16);
+        if (!r.valid) text(v->plot, cr, 8, 8, _("Y min must be less than Y max."), width - 16);
         return;
     }
+    surface(cr, &r, bg.red + bg.green + bg.blue < 1.5);
+    graticule(cr, &r, &fg);
     char label[64];
     TioPlotterSample first = {0}, last = {0};
     if (r.count) {
@@ -168,9 +253,6 @@ void tio_plotter_render(TioPlotterView *v, cairo_t *cr, int width, int height, g
         double fraction = (double)i / divisions;
         double y = r.y + r.height * fraction;
         double value = r.high * (1 - fraction) + r.low * fraction;
-        cairo_set_source_rgba(cr, fg.red, fg.green, fg.blue, .14);
-        cairo_set_line_width(cr, 1);
-        cairo_move_to(cr, r.x, y); cairo_line_to(cr, r.x + r.width, y); cairo_stroke(cr);
         gdk_cairo_set_source_rgba(cr, &fg);
         g_snprintf(label, sizeof label, "%.4g", value);
         text(v->plot, cr, 4, y - r.text_height / 2.0, label, MAX(1, (int)r.x - 8));
@@ -183,16 +265,15 @@ void tio_plotter_render(TioPlotterView *v, cairo_t *cr, int width, int height, g
         int w; pango_layout_get_pixel_size(layout, &w, NULL); g_object_unref(layout);
         if (r.width > w * 3) text(v->plot, cr, r.x + r.width - w, r.y + r.height + 3, label, w + 1);
     }
-    text(v->plot, cr, r.x, height - r.text_height - 2, _("Sample"), (int)r.width);
+    text(v->plot, cr, r.x, height - r.text_height - 2, _("Sample index"), (int)r.width);
     if (!r.data) {
-        text(v->plot, cr, r.x + 8, r.y + 8, _("Waiting for numeric samples on visible channels."), (int)r.width - 16);
         return;
     }
     cairo_save(cr);
     cairo_rectangle(cr, r.x, r.y, r.width, r.height); cairo_clip(cr);
     for (guint c = 0; c < TIO_PLOTTER_CHANNELS; ++c) {
         if (!(v->mask & (1u << c))) continue;
-        color(cr, c); cairo_set_line_width(cr, 1.8);
+        color(cr, c); cairo_set_line_width(cr, 2.2);
         gboolean pen = FALSE;
         for (guint i = 0; i < r.count; ++i) {
             TioPlotterSample s;
@@ -237,56 +318,4 @@ void tio_plotter_draw(GtkDrawingArea *area, cairo_t *cr, int width, int height, 
 {
     (void)area;
     tio_plotter_render(data, cr, width, height, TRUE);
-}
-
-static cairo_status_t png_write(void *data, const unsigned char *bytes, unsigned int length)
-{
-    g_byte_array_append(data, bytes, length);
-    return CAIRO_STATUS_SUCCESS;
-}
-
-GBytes *tio_plotter_png(TioPlotterView *v, GError **error)
-{
-    int width = CLAMP(gtk_widget_get_width(v->plot), 640, 1600);
-    int height = CLAMP(gtk_widget_get_height(v->plot), 320, 1000);
-    GString *heading = g_string_new(_("Telemetry Plotter"));
-    g_string_append_c(heading, '\n');
-    for (guint c = 0; c < TIO_PLOTTER_CHANNELS; ++c) {
-        if (!(v->mask & (1u << c)) || !*tio_plotter_model_name(v->model, c)) continue;
-        g_string_append_printf(heading, "  %u: %s", c + 1, tio_plotter_model_name(v->model, c));
-    }
-    PangoLayout *layout = gtk_widget_create_pango_layout(v->plot, heading->str);
-    pango_layout_set_width(layout, (width - 24) * PANGO_SCALE);
-    pango_layout_set_wrap(layout, PANGO_WRAP_WORD_CHAR);
-    int heading_height;
-    pango_layout_get_pixel_size(layout, NULL, &heading_height);
-    heading_height += 20;
-    cairo_surface_t *surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, width, height + heading_height);
-    cairo_t *cr = cairo_create(surface);
-    GdkRGBA fg, bg; theme(v->plot, &fg, &bg);
-    gdk_cairo_set_source_rgba(cr, &bg); cairo_paint(cr);
-    gdk_cairo_set_source_rgba(cr, &fg);
-    cairo_move_to(cr, 12, 8); pango_cairo_show_layout(cr, layout);
-    g_object_unref(layout); g_string_free(heading, TRUE);
-    /* A colored key accompanies names in the standalone exported artifact. */
-    for (guint c = 0; c < TIO_PLOTTER_CHANNELS; ++c) {
-        color(cr, c); cairo_rectangle(cr, 12 + c * 20, heading_height - 7, 15, 3); cairo_fill(cr);
-    }
-    cairo_save(cr);
-    cairo_rectangle(cr, 0, heading_height, width, height); cairo_clip(cr);
-    cairo_translate(cr, 0, heading_height);
-    tio_plotter_render(v, cr, width, height, FALSE);
-    cairo_restore(cr);
-    cairo_status_t status = cairo_status(cr);
-    cairo_destroy(cr);
-    if (status == CAIRO_STATUS_SUCCESS) status = cairo_surface_status(surface);
-    GByteArray *bytes = g_byte_array_new();
-    if (status == CAIRO_STATUS_SUCCESS) status = cairo_surface_write_to_png_stream(surface, png_write, bytes);
-    cairo_surface_destroy(surface);
-    if (status != CAIRO_STATUS_SUCCESS) {
-        g_set_error(error, G_IO_ERROR, G_IO_ERROR_FAILED, "%s", cairo_status_to_string(status));
-        g_byte_array_unref(bytes);
-        return NULL;
-    }
-    return g_byte_array_free_to_bytes(bytes);
 }

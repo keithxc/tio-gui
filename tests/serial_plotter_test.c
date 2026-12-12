@@ -6,6 +6,7 @@
 #include <locale.h>
 #ifdef TIO_PLOTTER_TEST_UI
 #include "serial_plotter_private.h"
+#include "retro_theme.h"
 #endif
 
 static guint feed(TioPlotterModel *m, const char *s, gint64 now)
@@ -67,7 +68,8 @@ static void rejected_lines(void)
         "1e\n", "1e+\n", "+\n", ".\n", "1,\n", ",1\n", "1,,2\n",
         "1; ;2\n", "1,2,3,4,5,6,7\n", "temp:1 temp:2\n", "new:1 2\n",
         "1 new:2\n", "new=1 another=no\n", "DEBUG temp:25\n", "a=1b=2\n",
-        "=3\n", "name:\n", "new=1 :2\n", "new=1\xff:2\n"
+        "=3\n", "name:\n", "new=1 :2\n", "new=1\xff:2\n",
+        "\xc2\xa0:1\n", "\xef\xbb\xbf:1\n"
     };
     g_autoptr(TioPlotterModel) m = tio_plotter_model_new(16);
     feed(m, "existing:3\n", 0);
@@ -201,6 +203,59 @@ static void freeze_clear_and_sessions(void)
     g_assert_cmpuint(tio_plotter_model_stats(b).count, ==, 1);
 }
 
+static void freeze_mid_record(void)
+{
+    g_autoptr(TioPlotterModel) m = tio_plotter_model_new(16);
+    feed(m, "a:1\na:12", 0);
+    tio_plotter_model_freeze(m, TRUE);
+    tio_plotter_model_freeze(m, FALSE);
+    g_assert_cmpuint(feed(m, "34\na:2\n", 1), ==, 1);
+    g_assert_cmpfloat(sample(m, 1).value[0], ==, 2);
+
+    tio_plotter_model_freeze(m, TRUE);
+    feed(m, "a:999\na:56", 2);
+    tio_plotter_model_freeze(m, FALSE);
+    g_assert_cmpuint(feed(m, "78\r\na:3\n", 3), ==, 1);
+    g_assert_cmpfloat(sample(m, 2).value[0], ==, 3);
+
+    /* A delimiter received while frozen allows the very next full record. */
+    feed(m, "a:4", 4);
+    tio_plotter_model_freeze(m, TRUE);
+    feed(m, "2\r", 5);
+    feed(m, "\n", 6);
+    tio_plotter_model_freeze(m, FALSE);
+    g_assert_cmpuint(feed(m, "a:5\n", 7), ==, 1);
+    /* Repeated freeze notifications must not lose partial-record alignment. */
+    tio_plotter_model_freeze(m, TRUE);
+    feed(m, "123", 8);
+    tio_plotter_model_freeze(m, TRUE);
+    tio_plotter_model_freeze(m, FALSE);
+    g_assert_cmpuint(feed(m, "4\n6\n", 9), ==, 1);
+    g_assert_cmpfloat(sample(m, 4).value[0], ==, 6);
+    g_assert_cmpuint(tio_plotter_model_stats(m).rejected, ==, 0);
+    g_assert_cmpuint(tio_plotter_model_stats(m).accepted, ==, 5);
+}
+
+static void numeric_underflow(void)
+{
+    g_autoptr(TioPlotterModel) m = tio_plotter_model_new(16);
+    const char *bad[] = {"1e-9999\n", "-1e-9999\n", "fresh:1e-9999\n"};
+    for (guint i = 0; i < G_N_ELEMENTS(bad); ++i)
+        g_assert_cmpuint(feed(m, bad[i], 0), ==, 0);
+    g_assert_cmpuint(tio_plotter_model_stats(m).channels, ==, 0);
+    char line[128], tiny[G_ASCII_DTOSTR_BUF_SIZE];
+    double smallest = nextafter(0.0, 1.0);
+    g_ascii_dtostr(tiny, sizeof tiny, smallest);
+    g_snprintf(line, sizeof line, "%s,-%s,0e-9999,-0e-9999\n", tiny, tiny);
+    g_assert_cmpuint(feed(m, line, 1), ==, 1);
+    TioPlotterSample s = sample(m, 0);
+    g_assert_cmpfloat(s.value[0], ==, smallest);
+    g_assert_cmpfloat(s.value[1], ==, -smallest);
+    g_assert_cmpfloat(s.value[2], ==, 0);
+    g_assert_cmpfloat(s.value[3], ==, 0);
+    g_assert_true(signbit(s.value[3]));
+}
+
 static void arrival_time(void)
 {
     g_autoptr(TioPlotterModel) m = tio_plotter_model_new(8);
@@ -259,6 +314,33 @@ static void ranges_and_extremes(void)
     }
 }
 
+static void darwin_finite_extremes(void)
+{
+    /* On Apple arm64 LDBL_MANT_DIG == DBL_MANT_DIG: do all expectations in
+     * double so wider long double cannot conceal an overflowing subtraction. */
+    g_autoptr(TioPlotterModel) m = tio_plotter_model_new(8);
+    g_assert_cmpuint(feed(m, "-1e308\n0\n1e308\n", 0), ==, 3);
+    double low, high;
+    g_assert_true(tio_plotter_model_range(m, 1, 8, &low, &high));
+    g_assert_true(isfinite(low)); g_assert_true(isfinite(high));
+    g_assert_cmpfloat(low, <, -1e308); g_assert_cmpfloat(high, >, 1e308);
+    g_assert_cmpfloat_with_epsilon(low / 1e308, -1.1, 1e-14);
+    g_assert_cmpfloat_with_epsilon(high / 1e308, 1.1, 1e-14);
+    for (guint i = 0; i < 3; ++i) {
+        double f = tio_plotter_fraction(sample(m, i).value[0], low, high);
+        g_assert_true(isfinite(f));
+        g_assert_cmpfloat(f, >, 0); g_assert_cmpfloat(f, <, 1);
+        g_assert_cmpfloat_with_epsilon(f, (1.0 + ((double)i - 1) / 1.1) / 2, 1e-14);
+    }
+    double tiny = nextafter(0.0, 1.0);
+    g_assert_cmpfloat(tio_plotter_fraction(0, -tiny, tiny), ==, .5);
+    g_assert_cmpfloat(tio_plotter_fraction(tiny, 0, 2 * tiny), ==, .5);
+    g_assert_cmpfloat(tio_plotter_fraction(DBL_MAX, -tiny, tiny), ==, 1);
+    g_assert_cmpfloat(tio_plotter_fraction(-DBL_MAX, -tiny, tiny), ==, 0);
+    g_assert_cmpfloat(tio_plotter_fraction(nextafter(DBL_MAX, 0),
+        nextafter(DBL_MAX, 0), DBL_MAX), ==, 0);
+}
+
 static void csv_snapshot(void)
 {
     g_autoptr(TioPlotterModel) m = tio_plotter_model_new(2);
@@ -282,9 +364,10 @@ static void csv_snapshot(void)
     }
     setlocale(LC_NUMERIC, saved);
     tio_plotter_model_clear(m);
-    feed(m, "+SUM(1):2\n", 0);
+    feed(m, "+SUM(1):2,-1:3,@SUM(1):4,\xef\xbb\xbf+SUM(2):5,\xc2\xa0-SUM(2):6,a\"b:7\n", 0);
     g_autofree char *formula = tio_plotter_model_csv(m);
-    g_assert_nonnull(strstr(formula, "\"'+SUM(1)\""));
+    g_assert_true(g_str_has_prefix(formula,
+        "sample,time_s,\"'+SUM(1)\",\"'-1\",\"'@SUM(1)\",\"'\xef\xbb\xbf+SUM(2)\",\"'\xc2\xa0-SUM(2)\",\"a\"\"b\"\r\n"));
 }
 
 static void randomized_chunk_invariance(void)
@@ -326,6 +409,8 @@ static void ui_lifecycle_and_render(void)
     g_assert_true(gtk_window_get_modal(window));
     g_assert_true(tio_plotter_open(host, NULL) == window);
     TioPlotterView *v = g_object_get_data(G_OBJECT(window), "tio-serial-plotter-view");
+    for (guint c = 0; c < TIO_PLOTTER_CHANNELS; ++c)
+        g_assert_false(gtk_widget_get_visible(gtk_widget_get_parent(GTK_WIDGET(v->channel[c]))));
     tio_plotter_feed(host, (const guint8 *)"a:1,b:2\n", 8);
     g_assert_cmpuint(tio_plotter_model_stats(v->model).count, ==, 1);
     GtkWindow *second = tio_plotter_open(other, NULL);
@@ -336,6 +421,10 @@ static void ui_lifecycle_and_render(void)
     tio_plotter_feed(host, (const guint8 *)"a:3\n", 4);
     g_assert_cmpuint(tio_plotter_model_stats(v->model).count, ==, 1);
     gtk_check_button_set_active(v->freeze, FALSE);
+    g_assert_cmpstr(gtk_check_button_get_label(v->channel[0]), ==, "a");
+    g_assert_cmpstr(gtk_check_button_get_label(v->channel[1]), ==, "b");
+    for (guint c = 0; c < TIO_PLOTTER_CHANNELS; ++c)
+        g_assert_cmpint(gtk_widget_get_visible(gtk_widget_get_parent(GTK_WIDGET(v->channel[c]))), ==, c < 2);
     const int sizes[][2] = {{120, 100}, {680, 400}, {1280, 720}};
     for (guint i = 0; i < G_N_ELEMENTS(sizes); ++i) {
         cairo_surface_t *surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, sizes[i][0], sizes[i][1]);
@@ -345,12 +434,50 @@ static void ui_lifecycle_and_render(void)
         g_assert_cmpint(cairo_status(cr), ==, CAIRO_STATUS_SUCCESS);
         cairo_destroy(cr); cairo_surface_destroy(surface);
     }
-    g_autoptr(GError) error = NULL;
-    g_autoptr(GBytes) png = tio_plotter_png(v, &error);
-    g_assert_no_error(error); g_assert_nonnull(png);
-    gsize size; const guint8 *bytes = g_bytes_get_data(png, &size);
-    g_assert_cmpuint(size, >, 8);
-    g_assert_cmpmem(bytes, 8, "\x89PNG\r\n\x1a\n", 8);
+    g_autoptr(TioPlotterModel) extremes = tio_plotter_model_new(8);
+    feed(extremes, "a:-1e308,b:1e308\na:0,b:0\na:1e308,b:-1e308\n", 0);
+    TioPlotterModel *saved_model = v->model;
+    v->model = extremes;
+    tio_retro_install_css();
+    for (guint dark = 0; dark < 2; ++dark) {
+        tio_retro_sync_palette(dark ? "dark" : "light");
+        for (guint i = 0; i < G_N_ELEMENTS(sizes); ++i) {
+            cairo_surface_t *surface = cairo_recording_surface_create(CAIRO_CONTENT_COLOR_ALPHA, NULL);
+            cairo_t *cr = cairo_create(surface);
+            tio_plotter_render(v, cr, sizes[i][0], sizes[i][1], TRUE);
+            g_assert_cmpint(cairo_status(cr), ==, CAIRO_STATUS_SUCCESS);
+            double x, y, w, h;
+            cairo_recording_surface_ink_extents(surface, &x, &y, &w, &h);
+            g_assert_true(isfinite(x) && isfinite(y) && isfinite(w) && isfinite(h));
+            cairo_destroy(cr); cairo_surface_destroy(surface);
+        }
+    }
+    v->model = saved_model;
+    double low, high;
+    g_assert_true(tio_plotter_model_range(extremes, 63, 8, &low, &high));
+    for (guint i = 0; i < 3; ++i) {
+        TioPlotterSample s = sample(extremes, i);
+        for (guint c = 0; c < 2; ++c) {
+            double y = tio_plotter_point_y(s.value[c], low, high, 12, 300);
+            g_assert_true(isfinite(y));
+            g_assert_cmpfloat(y, >=, 12); g_assert_cmpfloat(y, <=, 312);
+        }
+    }
+    double tiny = nextafter(0.0, 1.0);
+    g_assert_cmpfloat(tio_plotter_point_y(0, -tiny, tiny, 12, 300), ==, 162);
+    g_assert_true(isfinite(tio_plotter_point_y(DBL_MAX, -tiny, tiny, 12, 300)));
+    g_assert_true(isfinite(tio_plotter_point_y(-DBL_MAX, -tiny, tiny, 12, 300)));
+    const guint32 colors[] = {0xF06936, 0xD69D37, 0x79917A, 0x70899B, 0xAB8848, 0xD77B68};
+    for (guint c = 0; c < G_N_ELEMENTS(colors); ++c) {
+        cairo_surface_t *surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 16, 12);
+        cairo_t *cr = cairo_create(surface);
+        tio_plotter_swatch(NULL, cr, 16, 12, GUINT_TO_POINTER(c));
+        cairo_surface_flush(surface);
+        const guint32 *row = (const guint32 *)(cairo_image_surface_get_data(surface) +
+            6 * cairo_image_surface_get_stride(surface));
+        g_assert_cmphex(row[8], ==, 0xFF000000u | colors[c]);
+        cairo_destroy(cr); cairo_surface_destroy(surface);
+    }
     tio_plotter_feed(host, (const guint8 *)"a:12", 4);
     gtk_window_destroy(window);
     tio_plotter_feed(host, (const guint8 *)"9\n", 2);
@@ -378,8 +505,11 @@ int main(int argc, char **argv)
     g_test_add_func("/plotter/bounds-binary", bounds_and_binary);
     g_test_add_func("/plotter/ring-stress", ring_and_stress);
     g_test_add_func("/plotter/freeze-clear-sessions", freeze_clear_and_sessions);
+    g_test_add_func("/plotter/freeze-mid-record", freeze_mid_record);
+    g_test_add_func("/plotter/numeric-underflow", numeric_underflow);
     g_test_add_func("/plotter/arrival-time", arrival_time);
     g_test_add_func("/plotter/ranges-extremes", ranges_and_extremes);
+    g_test_add_func("/plotter/darwin-finite-extremes", darwin_finite_extremes);
     g_test_add_func("/plotter/csv-snapshot", csv_snapshot);
     g_test_add_func("/plotter/random-chunks", randomized_chunk_invariance);
 #ifdef TIO_PLOTTER_TEST_UI

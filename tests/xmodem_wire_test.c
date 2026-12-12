@@ -4,6 +4,12 @@
  * Linux also needs -lutil. Set TMPDIR to this run's short socket-safe test path. */
 #define _GNU_SOURCE 1
 #define _DEFAULT_SOURCE 1
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
+#ifdef G_DISABLE_ASSERT
+#undef G_DISABLE_ASSERT
+#endif
 #ifdef __APPLE__
 #define _DARWIN_C_SOURCE 1
 #include <util.h>
@@ -12,12 +18,14 @@
 #endif
 #include "native_bridge.h"
 #include "transfer.h"
+#include "xmodem_io.h"
 #include <glib/gstdio.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
 #include <string.h>
 #include <termios.h>
+#include <sys/socket.h>
 #include <unistd.h>
 
 static int serial_fd = -1;
@@ -28,20 +36,50 @@ gboolean tio_native_send(TioNativeSerial *serial, GBytes *bytes, GError **error)
 {
     (void)serial;
     gsize size; const guint8 *data = g_bytes_get_data(bytes, &size);
+    const gint64 until = g_get_monotonic_time() + 2 * G_TIME_SPAN_SECOND;
     while (size) {
+        if (g_get_monotonic_time() >= until) {
+            g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_TIMED_OUT, "PTY serial write timed out"); return FALSE;
+        }
         ssize_t count = write(serial_fd, data, size);
         if (count < 0 && errno == EINTR) continue;
+        if (count < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+            /* Darwin may not fit an entire 1K frame at once. The concurrent
+             * peer drains it; wait within one absolute bound and resume from
+             * the exact partial-write offset. This is only the PTY stub. */
+            struct pollfd fd = {.fd=serial_fd, .events=POLLOUT};
+            int result = poll(&fd, 1, 100);
+            if (result < 0 && errno == EINTR) continue;
+            if (result < 0) {
+                int saved = errno;
+                g_set_error(error, G_IO_ERROR, g_io_error_from_errno(saved),
+                    "PTY serial poll failed: %s", g_strerror(saved)); return FALSE;
+            }
+            if (result > 0 && (fd.revents & (POLLERR | POLLHUP | POLLNVAL))) {
+                g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_FAILED, "PTY serial poll disconnected"); return FALSE;
+            }
+            continue;
+        }
         if (count <= 0) {
-            g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_FAILED, "PTY serial write failed"); return FALSE;
+            int saved = count < 0 ? errno : EIO;
+            g_set_error(error, G_IO_ERROR, g_io_error_from_errno(saved),
+                "PTY serial write failed: %s", g_strerror(saved)); return FALSE;
         }
         size -= (size_t)count; data += count;
     }
     return TRUE;
 }
-enum { NORMAL, RETRY, PEER_CANCEL, LOCAL_CANCEL, FREE_ACTIVE, STALL, OVERALL_TIMEOUT, BAD_PADDING };
+enum { NORMAL, RETRY, PEER_CANCEL, LOCAL_CANCEL, FREE_ACTIVE, STALL, OVERALL_TIMEOUT,
+    BAD_PADDING, SLOW_WIRE, SLOW_DRIP, LINGER_NORMAL, LINGER_RETRY,
+    PUBLISHED_CANCEL, PUBLISHED_FREE, PUBLISHED_TIMEOUT };
+static gboolean successful(int behavior)
+{
+    return behavior <= RETRY || behavior == SLOW_WIRE || behavior >= LINGER_NORMAL;
+}
 typedef struct {
     int fd, mode, receive, behavior;
-    gint ready;
+    gint ready, finished;
+    gint64 eot_time;
     guint8 payload[1401];
     size_t length;
 } Peer;
@@ -114,7 +152,13 @@ static void peer_send(Peer *p)
             frame[size - 1] ^= 1; send_bytes(p->fd, frame, size);
             g_assert_cmpint(byte(p->fd), ==, 21); frame[size - 1] ^= 1;
         }
-        send_bytes(p->fd, frame, size);
+        if (p->behavior == SLOW_WIRE || p->behavior == SLOW_DRIP) {
+            for (size_t i = 0; i < size; ++i) {
+                /* PTYs do not emulate baud. Pace explicitly below 9600 8N1. */
+                send_byte(p->fd, frame[i]); g_usleep(p->behavior == SLOW_DRIP ? 10000 : 1200);
+                if (p->behavior == SLOW_DRIP && i == 300) return;
+            }
+        } else send_bytes(p->fd, frame, size);
         if (p->behavior == BAD_PADDING && offset + block >= p->length) {
             g_assert_cmpint(byte(p->fd), ==, 24); g_assert_cmpint(byte(p->fd), ==, 24); return;
         }
@@ -123,7 +167,12 @@ static void peer_send(Peer *p)
             send_bytes(p->fd, frame, size); g_assert_cmpint(byte(p->fd), ==, 6);
         }
     }
+    p->eot_time = g_get_monotonic_time();
     send_byte(p->fd, 4); g_assert_cmpint(byte(p->fd), ==, 6);
+    if (p->behavior == LINGER_RETRY) {
+        g_usleep(2050000); /* ACK loss: retry EOT plus scheduling margin. */
+        send_byte(p->fd, 4); g_assert_cmpint(byte(p->fd), ==, 6);
+    }
     if (p->behavior == RETRY) { send_byte(p->fd, 4); g_assert_cmpint(byte(p->fd), ==, 6); }
 }
 static void peer_receive(Peer *p)
@@ -133,7 +182,10 @@ static void peer_receive(Peer *p)
     guint8 expected[1029], actual[1029]; unsigned sequence = 1;
     for (size_t offset = 0; offset < p->length; offset += block, ++sequence) {
         size_t size = packet(p, expected, sequence, offset);
-        read_exact(p->fd, actual, size); g_assert_cmpmem(actual, size, expected, size);
+        if (p->behavior == SLOW_WIRE) {
+            for (size_t i = 0; i < size; ++i) { read_exact(p->fd, actual + i, 1); g_usleep(1200); }
+        } else read_exact(p->fd, actual, size);
+        g_assert_cmpmem(actual, size, expected, size);
         if (sequence == 1 && p->behavior == RETRY) {
             send_byte(p->fd, 21); read_exact(p->fd, actual, size);
             g_assert_cmpmem(actual, size, expected, size);
@@ -151,16 +203,23 @@ static gpointer peer_thread(gpointer data)
     Peer *p = data;
     g_atomic_int_set(&p->ready, 1);
     if (p->behavior == PEER_CANCEL) { send_byte(p->fd, 24); send_byte(p->fd, 24); }
-    else if (p->behavior <= RETRY || p->behavior == BAD_PADDING) { if (p->receive) peer_send(p); else peer_receive(p); }
+    else if (successful(p->behavior) || p->behavior == BAD_PADDING || p->behavior == SLOW_DRIP) {
+        if (p->receive) peer_send(p); else peer_receive(p);
+    }
+    g_atomic_int_set(&p->finished, 1);
     return NULL;
 }
 static void pump(TioNativeBridge *bridge)
 {
     while (g_main_context_iteration(NULL, FALSE)) {}
     guint8 bytes[4096]; ssize_t size;
-    while ((size = read(serial_fd, bytes, sizeof bytes)) > 0)
-        g_assert_true(tio_native_bridge_receive(bridge, bytes, (gsize)size, NULL));
-    g_assert_true(tio_native_bridge_tick(bridge, NULL));
+    g_autoptr(GError) error = NULL;
+    while ((size = read(serial_fd, bytes, sizeof bytes)) > 0) {
+        gboolean ok = tio_native_bridge_receive(bridge, bytes, (gsize)size, &error);
+        g_assert_no_error(error); g_assert_true(ok);
+    }
+    gboolean ok = tio_native_bridge_tick(bridge, &error);
+    g_assert_no_error(error); g_assert_true(ok);
     g_usleep(1000);
 }
 static void wire_case(int mode, int receive, int known, int behavior, size_t length)
@@ -179,20 +238,34 @@ static void wire_case(int mode, int receive, int known, int behavior, size_t len
     struct termios attrs; g_assert_cmpint(tcgetattr(serial_fd, &attrs), ==, 0); cfmakeraw(&attrs);
     g_assert_cmpint(tcsetattr(serial_fd, TCSANOW, &attrs), ==, 0);
     g_assert_cmpint(fcntl(serial_fd, F_SETFL, O_NONBLOCK), ==, 0);
-    TioNativeBridge *bridge = tio_native_bridge_new((TioNativeSerial *)1, NULL); g_assert_nonnull(bridge);
+    g_autoptr(GError) error = NULL;
+    TioNativeBridge *bridge = tio_native_bridge_new((TioNativeSerial *)1, &error);
+    g_assert_no_error(error); g_assert_nonnull(bridge);
     TioTransferXmodemOptions options = {.known_receive_size=known, .receive_size=length,
         .max_bytes=1048576, .block_timeout_ms=150, .max_retries=3};
     if (behavior == OVERALL_TIMEOUT) options.max_retries = 100;
+    if (behavior == SLOW_WIRE) options.block_timeout_ms = receive ? 1000 : 3000;
+    if (behavior == LINGER_NORMAL || behavior == LINGER_RETRY) options.block_timeout_ms = 3000;
+    if (behavior == SLOW_DRIP) { options.block_timeout_ms = 100; options.max_retries = 100; }
     if (behavior == BAD_PADDING) options.receive_size = length - 2;
     gint64 start = g_get_monotonic_time();
     TioTransfer *transfer = tio_transfer_start_with_options(tio_native_bridge_path(bridge),
         receive ? target : source, (guint)mode, receive,
-        behavior == OVERALL_TIMEOUT ? 1 : 5, &options, NULL);
+        behavior == OVERALL_TIMEOUT || behavior == SLOW_DRIP || behavior == PUBLISHED_TIMEOUT ? 1 : 5,
+        behavior == SLOW_WIRE && !receive ? NULL : &options, NULL);
     g_assert_nonnull(transfer);
+    if (behavior == PUBLISHED_TIMEOUT) {
+        GSource *timer = g_main_context_find_source_by_user_data(NULL, transfer);
+        g_assert_nonnull(timer);
+        /* When both are pending, force timeout ahead of the GTask callback. */
+        g_source_set_priority(timer, G_PRIORITY_HIGH);
+    }
     g_assert_cmpint(g_get_monotonic_time() - start, <, 100000);
     GThread *thread = g_thread_new("raw-xmodem-peer", peer_thread, &p);
     gint64 until = g_get_monotonic_time() + 8 * G_TIME_SPAN_SECOND;
     unsigned iterations = 0;
+    gboolean publication_checked = FALSE;
+    g_autofree gchar *received = g_build_filename(target, "received.bin", NULL);
     while (tio_transfer_active(transfer)) {
         g_assert_cmpint(g_get_monotonic_time(), <, until);
         if (g_atomic_int_get(&p.ready) && iterations > 10 && (behavior == LOCAL_CANCEL || behavior == FREE_ACTIVE)) {
@@ -202,12 +275,36 @@ static void wire_case(int mode, int receive, int known, int behavior, size_t len
             } else tio_transfer_cancel(transfer);
             g_assert_cmpint(g_get_monotonic_time() - before, <, 100000);
         }
+        if (behavior >= PUBLISHED_CANCEL && !publication_checked && g_atomic_int_get(&p.finished)) {
+            /* Freeze context dispatch, leaving worker completion pending. The
+             * visible file proves publication won before cancel/free/timeout. */
+            while (!g_file_test(received, G_FILE_TEST_IS_REGULAR)) {
+                g_assert_cmpint(g_get_monotonic_time(), <, until); g_usleep(1000);
+            }
+            gint64 before = g_get_monotonic_time();
+            if (behavior == PUBLISHED_FREE) { tio_transfer_free(transfer); transfer = NULL; }
+            else if (behavior == PUBLISHED_CANCEL) {
+                tio_transfer_cancel(transfer);
+                g_assert_null(strstr(tio_transfer_status(transfer), "cancelled"));
+            }
+            g_assert_cmpint(g_get_monotonic_time() - before, <, 100000);
+            if (behavior == PUBLISHED_TIMEOUT) {
+                /* Let the session timer become ready before dispatch resumes. */
+                while (g_get_monotonic_time() < start + 2300000) g_usleep(1000);
+                g_assert_true(g_main_context_iteration(NULL, FALSE));
+                g_assert_true(tio_transfer_active(transfer));
+                g_assert_null(strstr(tio_transfer_status(transfer), "timed out"));
+            }
+            publication_checked = TRUE;
+        }
         pump(bridge); ++iterations;
     }
     g_thread_join(thread);
+    if (behavior == LINGER_NORMAL || behavior == LINGER_RETRY)
+        g_assert_cmpint(g_get_monotonic_time() - p.eot_time, <, 4500000);
     if (transfer) {
-        g_assert_cmpint(tio_transfer_success(transfer), ==, behavior <= RETRY);
-        if (behavior == STALL || behavior == OVERALL_TIMEOUT)
+        g_assert_cmpint(tio_transfer_success(transfer), ==, successful(behavior));
+        if (behavior == STALL || behavior == OVERALL_TIMEOUT || behavior == SLOW_DRIP)
             g_assert_nonnull(strstr(tio_transfer_status(transfer), "timed out"));
         if (behavior == BAD_PADDING) g_assert_nonnull(strstr(tio_transfer_status(transfer), "padding mismatch"));
         tio_transfer_free(transfer);
@@ -219,8 +316,8 @@ static void wire_case(int mode, int receive, int known, int behavior, size_t len
     }
     for (unsigned i = 0; i < 5; ++i) pump(bridge);
     g_assert_cmpuint(iterations, >, 0);
-    g_autofree gchar *received = g_build_filename(target, "received.bin", NULL);
-    if (receive && behavior <= RETRY) {
+    if (behavior >= PUBLISHED_CANCEL) g_assert_true(publication_checked);
+    if (receive && successful(behavior)) {
         g_autofree gchar *data = NULL; gsize size;
         g_assert_true(g_file_get_contents(received, &data, &size, NULL));
         size_t block = mode == 4 ? 1024 : 128;
@@ -234,6 +331,29 @@ static void wire_case(int mode, int receive, int known, int behavior, size_t len
     tio_native_bridge_free(bridge); close(p.fd); close(serial_fd); serial_fd = -1;
     g_assert_cmpint(g_unlink(source), ==, 0); g_assert_cmpint(g_rmdir(target), ==, 0); g_assert_cmpint(g_rmdir(dir), ==, 0);
     g_print("PASS raw PTY mode=%d receive=%d known=%d behavior=%d length=%zu\n", mode, receive, known, behavior, length);
+}
+static void blocked_output(void)
+{
+    int fds[2]; g_assert_cmpint(socketpair(AF_UNIX, SOCK_STREAM, 0, fds), ==, 0);
+    g_autoptr(GSocket) socket = g_socket_new_from_fd(fds[0], NULL);
+    g_assert_nonnull(socket); g_socket_set_blocking(socket, FALSE);
+    char bytes[4096] = {0};
+    for (;;) {
+        g_autoptr(GError) error = NULL;
+        if (g_socket_send(socket, bytes, sizeof bytes, NULL, &error) > 0) continue;
+        g_assert_error(error, G_IO_ERROR, G_IO_ERROR_WOULD_BLOCK); break;
+    }
+    int file = open("/dev/null", O_WRONLY); g_assert_cmpint(file, >=, 0);
+    TioXmodemOptions options = {.mode=TIO_XMODEM_1K, .receive=1,
+        .timeout_ms=50, .max_retries=1, .max_bytes=1024};
+    g_autoptr(GCancellable) cancel = g_cancellable_new();
+    g_autoptr(GError) error = NULL;
+    gint64 before = g_get_monotonic_time();
+    g_assert_false(tio_xmodem_run(socket, file, &options, cancel, &error));
+    g_assert_error(error, G_IO_ERROR, G_IO_ERROR_TIMED_OUT);
+    g_assert_cmpint(g_get_monotonic_time() - before, <, 250000);
+    close(file); close(fds[1]);
+    g_print("PASS blocked socket output bounded\n");
 }
 int main(int argc, char **argv)
 {
@@ -253,5 +373,14 @@ int main(int argc, char **argv)
         wire_case(modes[mode], 1, 0, NORMAL, 1401);
         wire_case(modes[mode], 1, 1, BAD_PADDING, 1401);
     }
+    wire_case(4, 1, 1, SLOW_WIRE, 1024);
+    wire_case(4, 0, 1, SLOW_WIRE, 1024); /* default API's >1s wire budget */
+    wire_case(4, 1, 1, SLOW_DRIP, 1024); /* progress cannot defeat session timeout */
+    wire_case(4, 1, 1, LINGER_NORMAL, 0);
+    wire_case(4, 1, 1, LINGER_RETRY, 0);
+    wire_case(4, 1, 1, PUBLISHED_CANCEL, 128);
+    wire_case(4, 1, 1, PUBLISHED_FREE, 128);
+    wire_case(4, 1, 1, PUBLISHED_TIMEOUT, 128);
+    blocked_output();
     return 0;
 }

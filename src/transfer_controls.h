@@ -15,7 +15,7 @@ static inline gboolean tio_transfer_ui_options(GtkEntry *entry, guint protocol, 
     guint baud, guint frame_bits, TioTransferXmodemOptions *options, GError **error)
 {
     *options = (TioTransferXmodemOptions){.max_bytes = G_GUINT64_CONSTANT(1073741824),
-        .block_timeout_ms = 1000, .max_retries = 10};
+        .block_timeout_ms = 2000, .max_retries = 10};
     if (!tio_transfer_is_xmodem(protocol)) return TRUE;
     if (!receive) {
         guint bytes = protocol == 4 ? 1029 : protocol == 3 ? 132 : 133;

@@ -15,7 +15,7 @@ typedef struct {
     GtkWidget *plot;
     GtkLabel *status, *readout;
     GtkCheckButton *channel[TIO_PLOTTER_CHANNELS], *automatic, *freeze;
-    GtkSpinButton *span, *minimum, *maximum;
+    GtkSpinButton *minimum, *maximum;
     guint mask, limit;
     double low, high, pointer_x, pointer_y;
     gboolean auto_y, pointer, dirty;
@@ -24,9 +24,9 @@ typedef struct {
 
 void tio_plotter_draw(GtkDrawingArea *area, cairo_t *cr, int width, int height, gpointer data);
 void tio_plotter_render(TioPlotterView *view, cairo_t *cr, int width, int height, gboolean pointer);
+double tio_plotter_point_y(double value, double low, double high, double y, double height);
 void tio_plotter_readout(TioPlotterView *view);
 gboolean tio_plotter_key_pressed(GtkEventControllerKey *controller, guint keyval,
                                  guint keycode, GdkModifierType state, gpointer data);
 void tio_plotter_swatch(GtkDrawingArea *area, cairo_t *cr, int width, int height, gpointer data);
-GBytes *tio_plotter_png(TioPlotterView *view, GError **error);
-void tio_plotter_export(TioPlotterView *view, gboolean png);
+void tio_plotter_export(TioPlotterView *view);

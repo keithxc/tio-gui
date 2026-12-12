@@ -2384,3 +2384,272 @@ msgstr "CRC 正確"
 #: src/analyzer_frames.h
 msgid "CRC BAD"
 msgstr "CRC 錯誤"
+
+#: src/serial_plotter.c:76
+msgid "Live"
+msgstr "即時"
+
+#: src/serial_plotter.c:197 src/serial_plotter_draw.c:259
+msgid "Telemetry Plotter"
+msgstr "遙測繪圖器"
+
+#: src/serial_plotter.c:204
+msgid "Freeze"
+msgstr "凍結"
+
+#: src/serial_plotter.c:207
+msgid "Export CSV…"
+msgstr "匯出 CSV…"
+
+#: src/serial_plotter.c:225
+msgid "Auto Y"
+msgstr "自動 Y 軸"
+
+#: src/serial_plotter.c:232
+msgid "Y min"
+msgstr "Y 最小值"
+
+#: src/serial_plotter.c:233
+msgid "Y max"
+msgstr "Y 最大值"
+
+#: src/serial_plotter.c:239
+msgid "Inspect samples with the pointer or Left/Right, Home/End keys. Escape clears the crosshair."
+msgstr "使用指標或左／右、Home/End 鍵檢視取樣。按 Escape 清除十字游標。"
+
+#: src/serial_plotter.c:240
+msgid "Telemetry curves"
+msgstr "遙測曲線"
+
+#. G_GUINT64_FORMAT runtime expansion.
+#: src/serial_plotter_draw.c:146
+#, c-format
+msgid "Sample %llu · %.3f s"
+msgstr "取樣 %llu · %.3f 秒"
+
+#: src/serial_plotter_draw.c:165
+msgid "Y min must be less than Y max."
+msgstr "Y 最小值必須小於 Y 最大值。"
+
+#: src/serial_plotter_export.c:37
+msgid "Plot export saved."
+msgstr "繪圖匯出已儲存。"
+
+#: src/serial_plotter_export.c:63
+msgid "Export plot samples"
+msgstr "匯出繪圖取樣"
+
+#: src/analyzer_frames.h:184 src/win_bench.c:87
+msgid "Telemetry Plotter…"
+msgstr "遙測繪圖器…"
+
+#: src/analyzer_frames.h:187
+msgid "Plot received telemetry from this source, including recording playback"
+msgstr "繪製此來源接收的遙測資料，包含錄製重播"
+
+#: src/analyzer_replay.h:65
+msgid "Read-only event preview"
+msgstr "唯讀事件預覽"
+
+#: src/analyzer_replay.h:142 src/win_bench_replay.c:105
+msgid "Step"
+msgstr "單步"
+
+#: src/analyzer_replay.h:142
+msgid "1×"
+msgstr "1×"
+
+#: src/analyzer_replay.h:142
+msgid "5×"
+msgstr "5×"
+
+#: src/transfer_controls.h:32
+msgid "Enter a whole receive size from 0 to 1073741824 bytes, or leave it empty"
+msgstr "請輸入 0 到 1073741824 位元組的整數接收大小，或留空"
+
+#: src/transfer_controls.h:49
+msgid "Transfer protocol"
+msgstr "傳輸協定"
+
+#: src/transfer_controls.h:50
+msgid "XMODEM receive size (optional)"
+msgstr "XMODEM 接收大小（選填）"
+
+#: src/transfer_controls.h:56
+msgid "All bytes"
+msgstr "全部位元組"
+
+#: src/transfer_controls.h:57 src/transfer_controls.h:61
+msgid "Expected receive size (bytes)"
+msgstr "預期接收大小（位元組）"
+
+#: src/transfer_controls.h:64
+msgid "Empty keeps all bytes, including padding. 0 means an empty file. Maximum: 1 GiB. XMODEM only; agree the size with the peer."
+msgstr "留空會保留所有位元組，包含填補資料。0 表示空檔案。最大 1 GiB。僅限 XMODEM；請與對端約定大小。"
+
+#: src/win_bench.c:21
+msgid "Capture failed; finalizing…"
+msgstr "錄製失敗；正在收尾…"
+
+#: src/win_bench.c:54
+msgid "Could not start capture"
+msgstr "無法開始錄製"
+
+#: src/win_bench.c:60
+msgid "Capture recording started"
+msgstr "已開始錄製"
+
+#: src/win_bench.c:61
+msgid "Capture recording started; automatic cleanup unavailable, old parts will be kept"
+msgstr "已開始錄製；無法自動清理，會保留舊分段檔案"
+
+#: src/win_bench.c:68
+msgid "Finalizing capture…"
+msgstr "正在完成錄製…"
+
+#: src/win_bench.c:71
+msgid "Connect this session before recording"
+msgstr "請先連線此工作階段再錄製"
+
+#: src/win_bench.c:74
+msgid "Start capture"
+msgstr "開始錄製"
+
+#: src/win_bench.c:136
+msgid "Capture saved"
+msgstr "錄製已儲存"
+
+#: src/win_bench.c:87
+msgid "Start / stop capture…"
+msgstr "開始／停止錄製…"
+
+#: src/win_bench.c:87
+msgid "Open capture replay…"
+msgstr "開啟錄製重播…"
+
+#: src/win_bench.c:87
+msgid "XMODEM file transfer…"
+msgstr "XMODEM 檔案傳輸…"
+
+#: src/win_bench_replay.c:69
+msgid "Could not load capture"
+msgstr "無法載入錄製"
+
+#: src/win_bench_replay.c:72
+#, c-format
+msgid "Loaded %u events. Press Play or Step.\n"
+msgstr "已載入 %u 個事件。按「播放」或「單步」。\n"
+
+#: src/win_bench_replay.c:97
+msgid "Capture replay — read only"
+msgstr "錄製重播 — 唯讀"
+
+#: src/win_bench_replay.c:105
+msgid "Play"
+msgstr "播放"
+
+#: src/win_bench_replay.c:117
+msgid "Loading capture…\n"
+msgstr "正在載入錄製…\n"
+
+#: src/win_bench_replay.c:143
+msgid "Open capture replay"
+msgstr "開啟錄製重播"
+
+#: src/win_bench_transfer.c:56 src/win_bench_transfer.c:226
+msgid "Cancelling transfer…"
+msgstr "正在取消傳輸…"
+
+#: src/win_bench_transfer.c:108 src/win_bench_transfer.c:130
+msgid "Connect and stop all other sends before transferring"
+msgstr "請先連線並停止所有其他傳送，再進行傳輸"
+
+#: src/win_bench_transfer.c:111 src/win_bench_transfer.c:137
+msgid "Expected size must be 0–67108864 bytes, or empty"
+msgstr "預期大小須為 0–67108864 位元組，或留空"
+
+#: src/win_bench_transfer.c:122
+msgid "Preparing XMODEM file…"
+msgstr "正在準備 XMODEM 檔案…"
+
+#: src/win_bench_transfer.c:133
+msgid "XMODEM requires 8 data bits and hardware or no flow control"
+msgstr "XMODEM 需要 8 個資料位元，使用硬體流量控制或無流量控制"
+
+#: src/win_bench_transfer.c:139
+msgid "Receive XMODEM — choose a new file"
+msgstr "接收 XMODEM — 選擇新檔案"
+
+#: src/win_bench_transfer.c:139
+msgid "Send XMODEM file"
+msgstr "傳送 XMODEM 檔案"
+
+#: src/win_bench_transfer.c:163
+msgid "XMODEM file transfer"
+msgstr "XMODEM 檔案傳輸"
+
+#: src/win_bench_transfer.c:170
+msgid "Send file"
+msgstr "傳送檔案"
+
+#: src/win_bench_transfer.c:170
+msgid "Receive file"
+msgstr "接收檔案"
+
+#: src/win_bench_transfer.c:177
+msgid "Receive size (optional, bytes)"
+msgstr "接收大小（選填，位元組）"
+
+#: src/win_bench_transfer.c:180
+msgid "Up to 64 MiB. Receive creates a new file. Empty size preserves trailing SUB bytes; only supply a size agreed with the sender."
+msgstr "最大 64 MiB。接收時建立新檔案。大小留空會保留結尾的 SUB 位元組；僅填寫與傳送端約定的大小。"
+
+#: src/win_bench_transfer.c:182
+msgid "Transfer progress"
+msgstr "傳輸進度"
+
+#: src/win_bench_transfer.c:185
+msgid "Choose file and start…"
+msgstr "選擇檔案並開始…"
+
+#. G_GUINT64_FORMAT runtime expansion.
+#: src/win_bench_transfer.c:224
+#, c-format
+msgid "XMODEM: %llu bytes, %llu blocks"
+msgstr "XMODEM：%llu 位元組，%llu 區塊"
+
+#: src/win_bench_transfer.c:234 src/win_bench_transfer.c:235
+msgid "XMODEM stopped"
+msgstr "XMODEM 已停止"
+
+#. G_GUINT64_FORMAT runtime expansion.
+#: src/serial_plotter_draw.c:146
+#, c-format
+msgid "Sample %lu · %.3f s"
+msgstr "取樣 %lu · %.3f 秒"
+
+#. G_GUINT64_FORMAT runtime expansion.
+#: src/win_bench_transfer.c:224
+#, c-format
+msgid "XMODEM: %lu bytes, %lu blocks"
+msgstr "XMODEM：%lu 位元組，%lu 區塊"
+
+#: src/serial_plotter.c:76
+msgid "Frozen"
+msgstr "已凍結"
+
+#: src/serial_plotter_draw.c:194
+msgid "Sample index"
+msgstr "取樣序號"
+
+#. G_GUINT64_FORMAT runtime expansion.
+#: src/serial_plotter.c:75
+#, c-format
+msgid "%s · %u samples · %lu rejected"
+msgstr "%s · %u 筆取樣 · 拒絕 %lu"
+
+#. G_GUINT64_FORMAT runtime expansion.
+#: src/serial_plotter.c:75
+#, c-format
+msgid "%s · %u samples · %llu rejected"
+msgstr "%s · %u 筆取樣 · 拒絕 %llu"

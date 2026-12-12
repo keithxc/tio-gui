@@ -28,7 +28,9 @@ typedef struct {
  * A record cannot mix named and positional values or repeat a name. Unknown
  * seventh channels, malformed/binary/oversized lines are rejected atomically.
  * CR, LF and CRLF delimit records; arbitrary chunk boundaries are supported.
- * arrival_us is a monotonic timestamp; elapsed time never moves backwards. */
+ * Representable subnormals are retained; nonzero literals underflowing to zero
+ * are rejected. Frozen input tracks delimiters, discarding partial records on
+ * resume. arrival_us is monotonic; elapsed time never moves backwards. */
 TioPlotterModel *tio_plotter_model_new(guint capacity);
 void tio_plotter_model_free(TioPlotterModel *model);
 void tio_plotter_model_clear(TioPlotterModel *model);

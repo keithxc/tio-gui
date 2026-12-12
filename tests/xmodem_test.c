@@ -110,6 +110,9 @@ static void raw_receive(int mode)
     assert(take(&x, reply) == 1 && reply[0] == (mode == 3 ? 21 : 'C'));
     const uint8_t data[] = {0, 24, 24, 26};
     size_t size = frame(packet, mode, 1, data, sizeof data);
+    packet[2] ^= 1; feed(&x, packet, size, 1); /* corrupt sequence complement */
+    assert(take(&x, reply) == 1 && reply[0] == 21 && target.size == 0);
+    packet[2] ^= 1;
     packet[size - 1] ^= 1; feed(&x, packet, size, 1);
     assert(take(&x, reply) == 1 && reply[0] == 21 && target.size == 0);
     packet[size - 1] ^= 1; feed(&x, packet, size, 2);
@@ -151,8 +154,10 @@ static void failures(void)
     assert(x.result == TIO_XMODEM_RUNNING);
     tio_xmodem_feed(&x, 24, 4); assert(x.result == TIO_XMODEM_CANCELLED);
     init(&x, options(0, 1), &file); take(&x, NULL);
-    tio_xmodem_feed(&x, 1, 1); tio_xmodem_feed(&x, 1, 2); tio_xmodem_tick(&x, 20);
-    assert(take(&x, reply) == 1 && reply[0] == 'C');
+    tio_xmodem_feed(&x, 1, 1); tio_xmodem_feed(&x, 1, 2); tio_xmodem_tick(&x, 21);
+    assert(take(&x, reply) == 0); /* inactivity starts at the last byte */
+    tio_xmodem_tick(&x, 22);
+    assert(take(&x, reply) == 1 && reply[0] == 21);
     tio_xmodem_cancel(&x); assert(x.result == TIO_XMODEM_CANCELLED);
     TioXmodemOptions o = options(0, 1); o.known_receive_size = 1; o.receive_size = 3;
     init(&x, o, &file); take(&x, NULL); tio_xmodem_feed(&x, 4, 1);
@@ -182,6 +187,58 @@ static void failures(void)
     tio_xmodem_end_input(&x); assert(x.result == TIO_XMODEM_DONE);
     o.timeout_ms = 0; assert(!tio_xmodem_init(&x, &o, read_data, write_data, &file, 0));
 }
+static void pacing(void)
+{
+    File file = {0}; TioXmodem x; uint8_t packet[1029], reply[1029];
+    size_t size = frame(packet, 4, 1, (const uint8_t *)"slow", 4);
+    init(&x, options(4, 1), &file); take(&x, NULL);
+    uint64_t now = 0;
+    for (size_t i = 0; i < size; ++i) {
+        now += 2; /* 1029 bytes take 2058 ms; each gap is below 20 ms. */
+        tio_xmodem_tick(&x, now);
+        assert(x.result == TIO_XMODEM_RUNNING && take(&x, NULL) == 0);
+        tio_xmodem_feed(&x, packet[i], now);
+    }
+    assert(take(&x, reply) == 1 && reply[0] == 6 && file.size == 1024);
+    feed(&x, packet, size, ++now); /* dropped ACK: identical frame, one write */
+    assert(take(&x, reply) == 1 && reply[0] == 6 && file.size == 1024);
+    /* Stop mid-frame, then inject unframed noise. Neither can stall forever. */
+    tio_xmodem_feed(&x, 2, ++now);
+    for (unsigned retry = 0; retry <= x.options.max_retries; ++retry) {
+        now += 20; tio_xmodem_tick(&x, now); take(&x, NULL);
+        tio_xmodem_feed(&x, 'x', now + 1);
+    }
+    assert(x.result == TIO_XMODEM_TIMEOUT);
+
+    for (int duplicate = 0; duplicate <= 1; ++duplicate) {
+        TioXmodemOptions o = options(4, 1); o.timeout_ms = 3000;
+        init(&x, o, &file); take(&x, NULL);
+        tio_xmodem_feed(&x, 4, 1); assert(take(&x, reply) == 1 && reply[0] == 6);
+        if (duplicate) {
+            tio_xmodem_feed(&x, 4, 2051); assert(take(&x, reply) == 1 && reply[0] == 6);
+        }
+        tio_xmodem_tick(&x, 4000); assert(x.result == TIO_XMODEM_RUNNING);
+        tio_xmodem_tick(&x, 4001); assert(x.result == TIO_XMODEM_DONE);
+    }
+    file.size = file.offset = 0;
+    for (int delayed_ack = 0; delayed_ack <= 1; ++delayed_ack) {
+        TioXmodemOptions o = options(4, 0); o.timeout_ms = 3000; /* production default */
+        init(&x, o, &file); tio_xmodem_feed(&x, 'C', 0);
+        assert(take(&x, reply) == 1 && reply[0] == 4);
+        for (uint64_t now = 1; now <= 1000; ++now) {
+            tio_xmodem_tick(&x, now);
+            assert(x.result == TIO_XMODEM_RUNNING && take(&x, NULL) == 0);
+        }
+        if (delayed_ack) {
+            tio_xmodem_feed(&x, 6, 1000); assert(x.result == TIO_XMODEM_DONE);
+        } else {
+            tio_xmodem_tick(&x, 1999); assert(take(&x, NULL) == 0);
+            tio_xmodem_tick(&x, 2000);
+            assert(take(&x, reply) == 1 && reply[0] == 4);
+            tio_xmodem_feed(&x, 6, 2001); assert(x.result == TIO_XMODEM_DONE);
+        }
+    }
+}
 int main(void)
 {
     assert(tio_xmodem_crc((const uint8_t *)"123456789", 9) == 0x31c3);
@@ -193,6 +250,6 @@ int main(void)
         for (size_t i = 0; i < sizeof lengths / sizeof *lengths; ++i)
             for (int known = 0; known <= 1; ++known) roundtrip(modes[m], lengths[i], known);
     }
-    failures(); puts("PASS XMODEM portable core: raw packets, 54 transfers, retries, timeout, cancel, padding, sequence wrap");
+    failures(); pacing(); puts("PASS XMODEM portable core: raw packets, 54 transfers, slow interbyte, linger, retries, timeout, cancel, padding, sequence wrap");
     return 0;
 }
