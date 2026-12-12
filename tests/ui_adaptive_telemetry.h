@@ -81,6 +81,13 @@ static TioPlotterView *matrix_plotter_view(GtkWidget *window)
     return view;
 }
 
+static void matrix_wait_plotter_refresh(TioPlotterView *view)
+{
+    const gint64 deadline = g_get_monotonic_time() + 5 * G_TIME_SPAN_SECOND;
+    while (view->dirty && g_get_monotonic_time() < deadline) matrix_spin(2);
+    g_assert_false(view->dirty);
+}
+
 static void matrix_plotter_overflow(GtkWidget *root, const char *phase, guint *index,
                                     MatrixInspect inspect, gpointer data)
 {
@@ -248,7 +255,29 @@ static void matrix_telemetry(GtkWidget *analyzer, GtkWindow *parent,
     double low, high;
     g_assert_true(tio_plotter_model_range(view->model, 7, 128, &low, &high));
     g_assert_cmpfloat(low, >, 20); g_assert_cmpfloat(high, <, 30);
+    matrix_wait_plotter_refresh(view);
+    g_autoptr(GListModel) controllers = gtk_widget_observe_controllers(view->plot);
+    g_autoptr(GtkEventController) motion = NULL;
+    for (guint i = 0; i < g_list_model_get_n_items(controllers); ++i) {
+        g_autoptr(GtkEventController) controller = g_list_model_get_item(controllers, i);
+        if (GTK_IS_EVENT_CONTROLLER_MOTION(controller)) {
+            motion = g_steal_pointer(&controller);
+            break;
+        }
+    }
+    g_assert_nonnull(motion);
+    g_signal_emit_by_name(motion, "motion", gtk_widget_get_width(view->plot) / 2.0,
+                          gtk_widget_get_height(view->plot) / 2.0);
+    g_assert_true(view->pointer);
+    g_assert_nonnull(strstr(gtk_label_get_text(view->readout), "setpoint: "));
+    /* Model an idle pointer regardless of the real mouse position in GTK. */
+    g_signal_handlers_block_matched(motion, G_SIGNAL_MATCH_DATA, 0, 0, NULL, NULL, view);
     matrix_dialog(plotter, parent, "telemetry-plotter", inspect, data);
+    matrix_wait_plotter_refresh(view);
+    g_autofree char *displayed = g_strdup(gtk_label_get_text(view->readout));
+    tio_plotter_readout(view);
+    g_assert_cmpstr(displayed, ==, gtk_label_get_text(view->readout));
+    g_signal_handlers_unblock_matched(motion, G_SIGNAL_MATCH_DATA, 0, 0, NULL, NULL, view);
     graphene_rect_t plot_bounds;
     g_assert_true(gtk_widget_compute_bounds(view->plot, plotter, &plot_bounds));
     g_assert_cmpfloat(plot_bounds.origin.x, >=, 0);

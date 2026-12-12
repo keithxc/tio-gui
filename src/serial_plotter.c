@@ -123,6 +123,14 @@ static void cleared(GtkButton *button, gpointer data)
 
 static void csv_clicked(GtkButton *b, gpointer data) { (void)b; tio_plotter_export(data); }
 
+static void resized(GtkDrawingArea *area, int width, int height, gpointer data)
+{
+    (void)area; (void)width; (void)height;
+    /* The next tick reads the completed allocation through the shared geometry. */
+    TioPlotterView *v = data;
+    v->dirty = TRUE;
+}
+
 static void motion(GtkEventControllerMotion *controller, double x, double y, gpointer data)
 {
     (void)controller;
@@ -254,6 +262,7 @@ GtkWindow *tio_plotter_open(GtkWidget *host, GtkWindow *parent)
     g_signal_connect(v->freeze, "toggled", G_CALLBACK(changed), v);
     g_signal_connect(v->minimum, "value-changed", G_CALLBACK(changed), v);
     g_signal_connect(v->maximum, "value-changed", G_CALLBACK(changed), v);
+    g_signal_connect(v->plot, "resize", G_CALLBACK(resized), v);
     GtkEventController *controller = gtk_event_controller_motion_new();
     g_signal_connect(controller, "motion", G_CALLBACK(motion), v);
     g_signal_connect(controller, "leave", G_CALLBACK(leave), v);
