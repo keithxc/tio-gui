@@ -245,37 +245,52 @@ GtkWidget *build_settings_popover(TioApp *app)
     gtk_widget_add_css_class(backup_card, "settings-card");
     gtk_widget_set_hexpand(GTK_WIDGET(app->export_settings_button), TRUE);
     gtk_widget_set_hexpand(GTK_WIDGET(app->import_settings_button), TRUE);
-    gtk_box_append(GTK_BOX(backup_card), GTK_WIDGET(app->export_settings_button));
-    gtk_box_append(GTK_BOX(backup_card), GTK_WIDGET(app->import_settings_button));
+    /* Match the native Backup card: related actions share a row when they
+     * fit, and become complete stacked targets at narrower popup widths. */
+    GtkWidget *backup_row = tio_ui_wrap_row(8);
+    gtk_box_append(GTK_BOX(backup_card), backup_row);
+    gtk_box_append(GTK_BOX(backup_row), GTK_WIDGET(app->export_settings_button));
+    gtk_box_append(GTK_BOX(backup_row), GTK_WIDGET(app->import_settings_button));
     GtkWidget *portable_button = gtk_button_new_with_label(_("Export portable settings…"));
     gtk_widget_set_tooltip_text(portable_button, _("Profiles, buttons and sequences; excludes local paths, device identities and send history"));
     g_object_set_data(G_OBJECT(portable_button), "portable", GINT_TO_POINTER(TRUE));
     g_signal_connect(portable_button, "clicked", G_CALLBACK(on_export_settings_clicked), app);
+    GtkWidget *backup_buttons[] = {GTK_WIDGET(app->export_settings_button),
+                                  GTK_WIDGET(app->import_settings_button), portable_button};
+    for (guint i = 0; i < G_N_ELEMENTS(backup_buttons); ++i)
+        tio_adaptive_label_configure(GTK_LABEL(gtk_button_get_child(GTK_BUTTON(backup_buttons[i]))));
     gtk_box_append(GTK_BOX(backup_card), portable_button);
     tio_desktop_workspace_buttons(backup_card, app);
     gtk_box_append(GTK_BOX(root), backup_card);
 
     app->about_section_label = GTK_LABEL(make_label(_("About")));
     gtk_widget_add_css_class(GTK_WIDGET(app->about_section_label), "settings-section-title");
-    gtk_box_append(GTK_BOX(root), GTK_WIDGET(app->about_section_label));
+    gtk_widget_set_hexpand(GTK_WIDGET(app->about_section_label), TRUE);
+    gtk_widget_set_valign(GTK_WIDGET(app->about_section_label), GTK_ALIGN_CENTER);
+    tio_adaptive_label_configure(app->about_section_label);
+    /* Keep the project action beside the section title, above the card, so
+     * it is fully visible with the heading. Wrap naturally when space runs out. */
+    GtkWidget *about_header = tio_ui_wrap_row(8);
+    app->github_button = GTK_BUTTON(gtk_button_new_with_label(_("GitHub project")));
+    gtk_widget_add_css_class(GTK_WIDGET(app->github_button), "flat");
+    tio_adaptive_label_configure(GTK_LABEL(gtk_button_get_child(app->github_button)));
+    gtk_box_append(GTK_BOX(about_header), GTK_WIDGET(app->about_section_label));
+    gtk_box_append(GTK_BOX(about_header), GTK_WIDGET(app->github_button));
+    gtk_box_append(GTK_BOX(root), about_header);
 
     GtkWidget *about_card = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
     gtk_widget_add_css_class(about_card, "settings-card");
-    GtkWidget *about_header = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
 
     g_autofree gchar *version = g_strdup_printf(_("Version %s"), TIO_GUI_VERSION);
     app->version_label = GTK_LABEL(gtk_label_new(version));
     gtk_widget_add_css_class(GTK_WIDGET(app->version_label), "settings-version");
     gtk_label_set_xalign(app->version_label, 0.0F);
+    tio_adaptive_label_configure(app->version_label);
     gtk_widget_set_hexpand(GTK_WIDGET(app->version_label), TRUE);
-    app->github_button = GTK_BUTTON(gtk_button_new_with_label(_("GitHub project")));
-    gtk_widget_add_css_class(GTK_WIDGET(app->github_button), "flat");
-    gtk_box_append(GTK_BOX(about_header), GTK_WIDGET(app->version_label));
-    gtk_box_append(GTK_BOX(about_header), GTK_WIDGET(app->github_button));
     GtkWidget *about_button = gtk_button_new_with_label(_("About / diagnostics…"));
     g_signal_connect(about_button, "clicked", G_CALLBACK(on_about_clicked), app);
     gtk_widget_set_halign(about_button, GTK_ALIGN_START);
-    gtk_box_append(GTK_BOX(about_card), about_header);
+    gtk_box_append(GTK_BOX(about_card), GTK_WIDGET(app->version_label));
     gtk_box_append(GTK_BOX(about_card), about_button);
     app->about_description_label =
         GTK_LABEL(make_label(_("A lightweight, reliable GUI for tio")));

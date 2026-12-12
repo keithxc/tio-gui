@@ -72,15 +72,33 @@ static void configure(TioTab *tab, const char *directory, const char *name)
 }
 static void receive(TioTab *tab, int master, const guint8 *bytes, gsize length)
 {
-    guint64 expected = tab->rx_bytes + length; gsize sent = 0;
-    gint64 deadline = g_get_monotonic_time() + 30 * G_TIME_SPAN_SECOND;
-    while (sent < length && g_get_monotonic_time() < deadline) {
-        ssize_t count = write(master, bytes + sent, MIN((gsize)8192, length - sent));
-        if (count > 0) sent += (gsize)count;
-        else g_assert_true(errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK);
-        spin(1);
+    const guint64 before = tab->rx_bytes;
+    gsize sent = 0;
+    gint64 started = g_get_monotonic_time(), last_progress = started;
+    while (sent < length || tab->rx_bytes - before < length) {
+        gsize previous_sent = sent;
+        guint64 previous_rx = tab->rx_bytes;
+        if (sent < length) {
+            ssize_t n = write(master, bytes + sent, MIN((gsize)8192, length - sent));
+            if (n > 0) sent += (gsize)n;
+            else g_assert_true(n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR));
+        }
+
+        /* Let the VTE, the child's log pipe and the raw socket run whenever
+         * they are ready. Sleeping on every write starves pending GUI work. */
+        gboolean dispatched = g_main_context_iteration(NULL, FALSE);
+        gint64 now = g_get_monotonic_time();
+        if (sent != previous_sent || tab->rx_bytes != previous_rx)
+            last_progress = now;
+        else if (now - last_progress >= 10 * G_TIME_SPAN_SECOND)
+            g_error("No PTY progress: sent=%" G_GSIZE_FORMAT "/%" G_GSIZE_FORMAT
+                    " rx=%" G_GUINT64_FORMAT, sent, length, tab->rx_bytes - before);
+        else if (!dispatched)
+            g_usleep(100);
+        g_assert_cmpuint(tab->rx_bytes - before, <=, length);
     }
-    g_assert_cmpuint(sent, ==, length); WAIT(tab->rx_bytes == expected);
+    g_print("Received %" G_GSIZE_FORMAT " PTY bytes in %.3f seconds\n",
+            length, (g_get_monotonic_time() - started) / (double)G_TIME_SPAN_SECOND);
     g_assert_false(tio_log_failed(tab->rotating_log));
 }
 int main(void)

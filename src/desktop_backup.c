@@ -57,12 +57,16 @@ static void portable_workspace_clicked(GtkButton *button, gpointer data)
 }
 void tio_desktop_workspace_buttons(GtkWidget *box, TioApp *app)
 {
+    GtkWidget *row = tio_ui_wrap_row(8);
+    gtk_box_append(GTK_BOX(box), row);
     const char *labels[] = {_("Export workspace JSON…"), _("Import workspace JSON…")};
     for (guint i = 0; i < G_N_ELEMENTS(labels); ++i) {
         GtkWidget *button = gtk_button_new_with_label(labels[i]);
+        gtk_widget_set_hexpand(button, TRUE);
+        tio_adaptive_label_configure(GTK_LABEL(gtk_button_get_child(GTK_BUTTON(button))));
         g_object_set_data(G_OBJECT(button), "workspace-export", GINT_TO_POINTER(i == 0));
         g_signal_connect(button, "clicked", G_CALLBACK(portable_workspace_clicked), app);
-        gtk_box_append(GTK_BOX(box), button);
+        gtk_box_append(GTK_BOX(row), button);
     }
 }
 
