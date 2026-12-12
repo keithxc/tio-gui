@@ -398,8 +398,17 @@ static void metrics_queue_early(MetricsEngine *engine)
 static void metrics_windows_changed(GListModel *model, guint position, guint removed,
                                     guint added, gpointer data)
 {
-    (void)model; (void)position; (void)removed;
-    if (added) metrics_queue_early(data); else metrics_queue(data);
+    (void)removed;
+    /* The app window needs first-paint styles; transient dialogs negotiate
+     * their current minimum before normal idle restyling. */
+    for (guint i = 0; i < added; i++) {
+        g_autoptr(GtkWindow) w = g_list_model_get_item(model, position + i);
+        if (GTK_IS_APPLICATION_WINDOW(w)) {
+            metrics_queue_early(data);
+            return;
+        }
+    }
+    metrics_queue(data);
 }
 
 static void metrics_engine_free(gpointer data)
