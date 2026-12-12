@@ -10,7 +10,7 @@
 
 ## Unreleased v1.1.0 candidate
 
-The connected workspace has three rows around the serial output: tabs, connection controls and the send strip. With optional panels collapsed, the layout target is at least **82% of inner window height** at 720–780 logical pixels. The light and dark console captures above use 668 of 750 pixels for the highlighted viewport (**89.1%**). [Light console](docs/assets/hero-console-light.png) · [Dark console](docs/assets/hero-console-dark.png)
+Tabs, connection controls and the send strip occupy three rows around the connected serial output. With optional panels collapsed, the layout tests require the terminal to occupy at least **86.5% of the inner window height on macOS** and **82.6% on Linux** at 720 and 760 logical pixels. The light and dark console captures above use 668 of 750 pixels for the highlighted viewport (**89.1%**). [Light console](docs/assets/hero-console-light.png) · [Dark console](docs/assets/hero-console-dark.png)
 
 | Dual HEX + ASCII | Quick Commands |
 | --- | --- |

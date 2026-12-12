@@ -313,13 +313,18 @@ static void metrics_window_css(GString *css, const char *scope, TioUiAdaptiveMet
     /* Controls in the three single-row strips derive their own native
      * height from full-size ink. Their surrounding frame must not charge the
      * mixed fallback font's full logical line height a second time. */
-    if (c.cap_guard) return; /* 1x CoreText rasterization needs the full line box. */
     char ratio[G_ASCII_DTOSTR_BUF_SIZE];
     g_ascii_dtostr(ratio, sizeof ratio, c.compact_line_height);
     metrics_rule(css, scope, "tioadaptivebar,notebook > header.top label", "line-height:%s;", ratio);
     metrics_rule(css, scope, "notebook > header.top,notebook > header.top tab,notebook > header.top button,notebook > header.top tab button,"
         "tioadaptivebar button,tioadaptivebar entry,tioadaptivebar dropdown,tioadaptivebar label",
         "min-height:0;padding-top:0;padding-bottom:0;margin-top:0;margin-bottom:0;");
+    /* At 1x a menu label's native requisition already includes the raster
+     * guard. Let the keycap enclose those pixels without adding them again
+     * to the connection strip. Its frame and the label's ink stay intact. */
+    if (c.cap_guard)
+        metrics_rule(css, scope, "tioadaptivebar.tio-panel-strip > menubutton > button > box > label",
+                     "margin-top:-%dpx;margin-bottom:-%dpx;", c.cap_guard, c.cap_guard);
 }
 
 static gboolean metrics_update(gpointer data)

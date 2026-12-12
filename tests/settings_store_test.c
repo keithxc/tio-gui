@@ -430,6 +430,7 @@ static int child_hold_lock(const char *path)
     HANDLE handle = CreateFileW((LPCWSTR)wide, GENERIC_READ | GENERIC_WRITE,
                                 FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
                                 OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    g_clear_pointer(&wide, g_free);
     g_assert_true(handle != INVALID_HANDLE_VALUE);
     OVERLAPPED overlap = {0};
     g_assert_true(LockFileEx(handle, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY,
@@ -442,6 +443,7 @@ static int child_hold_lock(const char *path)
     region.l_whence = SEEK_SET;
     g_assert_cmpint(fcntl(fd, F_SETLK, &region), ==, 0);
 #endif
+    g_clear_pointer(&lock_path, g_free);
     puts("ready");
     fflush(stdout);
     for (;;)
