@@ -152,6 +152,83 @@ static void transfer_result_before_drain(void)
     g_assert_true(tio_native_bridge_drained(bridge)); g_assert_cmpmem(sent->data,sent->len,abort,2);
     tio_native_bridge_free(bridge); g_byte_array_unref(sent);
 }
+static void transfer_close_with_unread_rx(gconstpointer data)
+{
+    gboolean result_first = GPOINTER_TO_INT(data) == 0;
+    gboolean queued_rx = GPOINTER_TO_INT(data) == 2;
+    sent = g_byte_array_new(); serial_idle = TRUE;
+    TioNativeBridge *bridge = tio_native_bridge_new((TioNativeSerial *)1,NULL);
+    g_assert_nonnull(bridge); tio_native_bridge_transfer_state(bridge,TRUE);
+    g_autoptr(GSocketConnection) connection = open_client(bridge);
+    while (!bridge->connection) g_main_context_iteration(NULL,TRUE);
+    GSocket *client = g_socket_connection_get_socket(connection);
+    GSocket *socket = g_socket_connection_get_socket(bridge->connection);
+    g_autoptr(GError) error = NULL;
+    /* Put RX in the worker's real receive queue and leave it unread. Closing
+     * this client produces a read reset on Linux, or lawful EOF on Darwin. */
+    g_assert_true(tio_native_bridge_receive(bridge,(const guint8 *)"unread",6,&error));
+    g_assert_true(tio_native_bridge_tick(bridge,&error)); g_assert_no_error(error);
+    g_assert_cmpuint(bridge->received->len,==,0);
+    g_assert_true(g_socket_condition_wait(client,G_IO_IN,NULL,&error)); g_assert_no_error(error);
+    g_assert_true((g_socket_condition_check(client,G_IO_IN) & G_IO_IN) != 0);
+    const guint8 abort[] = {24,24};
+    g_assert_cmpint(g_socket_send(client,(const char *)abort,2,NULL,&error),==,2);
+    g_assert_no_error(error);
+    g_assert_true(g_io_stream_close(G_IO_STREAM(connection),NULL,&error)); g_assert_no_error(error);
+    if (result_first) tio_native_bridge_transfer_state(bridge,FALSE);
+    g_assert_false(tio_native_bridge_drained(bridge));
+    g_assert_true(g_socket_condition_wait(socket,G_IO_IN,NULL,&error)); g_assert_no_error(error);
+    g_assert_true(tio_native_bridge_tick(bridge,&error)); g_assert_no_error(error);
+    g_assert_cmpmem(sent->data,sent->len,abort,2);
+    GError *first_rx_failure = NULL;
+    if (queued_rx) {
+        /* Observe a failed reply write separately, before reading closure.
+         * Its pending bytes and original error belong to the task callback. */
+        g_assert_true(tio_native_bridge_receive(bridge,(const guint8 *)"pending",7,&error));
+        serial_idle = FALSE;
+        g_assert_false(tio_native_bridge_tick(bridge,&error)); g_assert_nonnull(error);
+        g_clear_error(&error); first_rx_failure = bridge->rx_failure;
+        g_assert_nonnull(first_rx_failure); g_assert_false(bridge->eof);
+        serial_idle = TRUE;
+    }
+    g_assert_true(g_socket_condition_wait(socket,G_IO_IN,NULL,&error)); g_assert_no_error(error);
+    gboolean ok = tio_native_bridge_tick(bridge,&error);
+    g_assert_null(bridge->failure); g_assert_true(bridge->eof);
+    if (bridge->rx_failure) {
+        g_assert_false(ok); g_assert_nonnull(error);
+        g_assert_true(bridge->write_closed);
+    } else {
+        /* Orderly read EOF alone need not close the reply stream. */
+        g_assert_true(ok); g_assert_no_error(error);
+    }
+    g_clear_error(&error);
+    if (first_rx_failure) g_assert_true(bridge->rx_failure == first_rx_failure);
+    if (!result_first) {
+        if (!bridge->rx_failure) {
+            /* On EOF platforms, establish reply closure with a real write. */
+            g_assert_true(tio_native_bridge_receive(bridge,(const guint8 *)"pending",7,&error));
+            g_assert_false(tio_native_bridge_tick(bridge,&error)); g_assert_nonnull(error);
+            g_clear_error(&error); queued_rx = TRUE;
+        }
+        g_assert_true(tio_native_bridge_waiting_for_transfer(bridge));
+        g_assert_false(tio_native_bridge_drained(bridge));
+        g_assert_cmpuint(bridge->received->len,==,queued_rx ? 7 : 0);
+        first_rx_failure = bridge->rx_failure;
+        g_assert_true(tio_native_bridge_receive(bridge,(const guint8 *)"later",5,&error));
+        g_assert_false(tio_native_bridge_tick(bridge,&error)); g_assert_nonnull(error);
+        g_clear_error(&error);
+        g_assert_true(bridge->rx_failure == first_rx_failure);
+        g_assert_cmpuint(bridge->received->len,==,queued_rx ? 7 : 0);
+        tio_native_bridge_transfer_state(bridge,FALSE);
+    }
+    g_assert_true(tio_native_bridge_tick(bridge,&error)); g_assert_no_error(error);
+    g_assert_true(tio_native_bridge_drained(bridge));
+    g_assert_true(tio_native_bridge_receive(bridge,(const guint8 *)"after result",12,&error));
+    g_assert_true(tio_native_bridge_tick(bridge,&error)); g_assert_no_error(error);
+    g_assert_true(tio_native_bridge_drained(bridge));
+    g_assert_cmpmem(sent->data,sent->len,abort,2);
+    tio_native_bridge_free(bridge); g_byte_array_unref(sent);
+}
 static void transfer_serial_failure(void)
 {
     sent = g_byte_array_new(); serial_idle = TRUE;
@@ -180,6 +257,9 @@ int main(int argc,char **argv)
     g_test_add_func("/bridge/send-failure-terminal",failed_send_is_terminal);
     g_test_add_func("/bridge/transfer-close-before-result",transfer_close_before_result);
     g_test_add_func("/bridge/transfer-result-before-drain",transfer_result_before_drain);
+    g_test_add_data_func("/bridge/unread-rx-result-before-tick",GINT_TO_POINTER(0),transfer_close_with_unread_rx);
+    g_test_add_data_func("/bridge/unread-rx-tick-before-result",GINT_TO_POINTER(1),transfer_close_with_unread_rx);
+    g_test_add_data_func("/bridge/unread-rx-queued-before-result",GINT_TO_POINTER(2),transfer_close_with_unread_rx);
     g_test_add_func("/bridge/transfer-serial-failure",transfer_serial_failure);
     return g_test_run();
 }

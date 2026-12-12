@@ -106,8 +106,18 @@ gboolean tio_native_bridge_tick(TioNativeBridge *bridge, GError **error)
                 g_propagate_error(error, g_error_copy(bridge->failure)); return FALSE;
             }
         } else if (local && !g_error_matches(local, G_IO_ERROR, G_IO_ERROR_WOULD_BLOCK)) {
-            bridge->failure = g_steal_pointer(&local);
-            g_propagate_error(error, g_error_copy(bridge->failure)); return FALSE;
+            if (bridge->transfer_owned && !bridge->reusable &&
+                g_error_matches(local, G_IO_ERROR, G_IO_ERROR_CONNECTION_CLOSED)) {
+                /* Closing with unread RX can reset a one-shot worker's socket
+                 * after its final TX. Keep queued RX and its first error until
+                 * the task result acknowledges closure; never retry writes. */
+                bridge->eof = bridge->write_closed = TRUE;
+                if (!bridge->rx_finished && !bridge->rx_failure)
+                    bridge->rx_failure = g_steal_pointer(&local);
+            } else {
+                bridge->failure = g_steal_pointer(&local);
+                g_propagate_error(error, g_error_copy(bridge->failure)); return FALSE;
+            }
         }
     }
     /* A worker can close before its GTask callback. Only its owner can retire
