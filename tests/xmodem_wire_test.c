@@ -79,6 +79,8 @@ static gboolean successful(int behavior)
 typedef struct {
     int fd, mode, receive, behavior;
     gint ready, finished;
+    guint drip_bytes;
+    gboolean abort_received;
     gint64 eot_time;
     guint8 payload[1401];
     size_t length;
@@ -156,7 +158,22 @@ static void peer_send(Peer *p)
             for (size_t i = 0; i < size; ++i) {
                 /* PTYs do not emulate baud. Pace explicitly below 9600 8N1. */
                 send_byte(p->fd, frame[i]); g_usleep(p->behavior == SLOW_DRIP ? 10000 : 1200);
-                if (p->behavior == SLOW_DRIP && i == 300) return;
+                if (p->behavior == SLOW_DRIP) {
+                    ++p->drip_bytes;
+                    /* Read abort concurrently with the incomplete frame. On
+                     * Darwin, waiting until sending ends can fill the PTY and
+                     * block CAN delivery, hiding the actual timeout result. */
+                    struct pollfd fd = {.fd=p->fd, .events=POLLIN};
+                    int result;
+                    do { result = poll(&fd, 1, 0); } while (result < 0 && errno == EINTR);
+                    g_assert_cmpint(result, >=, 0);
+                    if (result > 0) {
+                        g_assert_cmpint(byte(p->fd), ==, 24); g_assert_cmpint(byte(p->fd), ==, 24);
+                        p->abort_received = TRUE;
+                        send_byte(p->fd, frame[i + 1 < size ? i + 1 : i]); /* RX after worker close */
+                        return;
+                    }
+                }
             }
         } else send_bytes(p->fd, frame, size);
         if (p->behavior == BAD_PADDING && offset + block >= p->length) {
@@ -209,9 +226,10 @@ static gpointer peer_thread(gpointer data)
     g_atomic_int_set(&p->finished, 1);
     return NULL;
 }
-static void pump(TioNativeBridge *bridge)
+static void pump(TioNativeBridge *bridge, TioTransfer *transfer)
 {
     while (g_main_context_iteration(NULL, FALSE)) {}
+    tio_native_bridge_transfer_state(bridge, tio_transfer_active(transfer));
     guint8 bytes[4096]; ssize_t size;
     g_autoptr(GError) error = NULL;
     while ((size = read(serial_fd, bytes, sizeof bytes)) > 0) {
@@ -219,7 +237,11 @@ static void pump(TioNativeBridge *bridge)
         g_assert_no_error(error); g_assert_true(ok);
     }
     gboolean ok = tio_native_bridge_tick(bridge, &error);
-    g_assert_no_error(error); g_assert_true(ok);
+    if (!ok) {
+        g_assert_nonnull(error); g_assert_true(tio_transfer_active(transfer));
+        g_assert_true(tio_native_bridge_waiting_for_transfer(bridge));
+        g_assert_false(tio_native_bridge_drained(bridge));
+    } else g_assert_no_error(error);
     g_usleep(1000);
 }
 static void wire_case(int mode, int receive, int known, int behavior, size_t length)
@@ -254,6 +276,7 @@ static void wire_case(int mode, int receive, int known, int behavior, size_t len
         behavior == OVERALL_TIMEOUT || behavior == SLOW_DRIP || behavior == PUBLISHED_TIMEOUT ? 1 : 5,
         behavior == SLOW_WIRE && !receive ? NULL : &options, NULL);
     g_assert_nonnull(transfer);
+    tio_native_bridge_transfer_state(bridge, TRUE);
     if (behavior == PUBLISHED_TIMEOUT) {
         GSource *timer = g_main_context_find_source_by_user_data(NULL, transfer);
         g_assert_nonnull(timer);
@@ -297,24 +320,36 @@ static void wire_case(int mode, int receive, int known, int behavior, size_t len
             }
             publication_checked = TRUE;
         }
-        pump(bridge); ++iterations;
+        pump(bridge, transfer); ++iterations;
+    }
+    /* A peer may still be reading the final CAN/EOT ACK. Drain before joining
+     * it, and keep servicing late RX until both teardown barriers are visible. */
+    tio_native_bridge_transfer_state(bridge, FALSE);
+    while (!tio_native_bridge_drained(bridge) || !g_atomic_int_get(&p.finished)) {
+        g_assert_cmpint(g_get_monotonic_time(), <, until); pump(bridge, transfer);
     }
     g_thread_join(thread);
+    if (behavior == SLOW_DRIP) {
+        g_assert_true(p.abort_received);
+        g_assert_cmpuint(p.drip_bytes, >, 0); g_assert_cmpuint(p.drip_bytes, <, 1029);
+    }
     if (behavior == LINGER_NORMAL || behavior == LINGER_RETRY)
         g_assert_cmpint(g_get_monotonic_time() - p.eot_time, <, 4500000);
     if (transfer) {
         g_assert_cmpint(tio_transfer_success(transfer), ==, successful(behavior));
         if (behavior == STALL || behavior == OVERALL_TIMEOUT || behavior == SLOW_DRIP)
             g_assert_nonnull(strstr(tio_transfer_status(transfer), "timed out"));
+        if (behavior == LOCAL_CANCEL || behavior == PEER_CANCEL)
+            g_assert_nonnull(strstr(tio_transfer_status(transfer), "cancelled"));
         if (behavior == BAD_PADDING) g_assert_nonnull(strstr(tio_transfer_status(transfer), "padding mismatch"));
-        tio_transfer_free(transfer);
+        tio_transfer_free(transfer); transfer = NULL;
     }
     /* The worker owns cleanup after free. Pump until its socket EOF is visible;
      * this is an observed teardown barrier, not a fixed sleep or thread join. */
     while (!tio_native_bridge_drained(bridge)) {
-        g_assert_cmpint(g_get_monotonic_time(), <, until); pump(bridge);
+        g_assert_cmpint(g_get_monotonic_time(), <, until); pump(bridge, transfer);
     }
-    for (unsigned i = 0; i < 5; ++i) pump(bridge);
+    for (unsigned i = 0; i < 5; ++i) pump(bridge, transfer);
     g_assert_cmpuint(iterations, >, 0);
     if (behavior >= PUBLISHED_CANCEL) g_assert_true(publication_checked);
     if (receive && successful(behavior)) {

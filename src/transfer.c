@@ -49,7 +49,7 @@ static void finish(TioTransfer *t)
 }
 void tio_transfer_cancel(TioTransfer *t)
 {
-    if (!t || !t->active) return;
+    if (!t || !t->active || t->cancelled) return;
     if (t->xmodem && !g_atomic_int_compare_and_exchange(&t->publication,
             PUBLICATION_OPEN, PUBLICATION_CANCELLED) &&
             g_atomic_int_get(&t->publication) == PUBLICATION_COMMITTING) return;
@@ -61,6 +61,7 @@ void tio_transfer_free(TioTransfer *t) { if (t) { tio_transfer_cancel(t); unref(
 static gboolean timeout(gpointer data)
 {
     TioTransfer *t = data;
+    if (!t->active || t->cancelled) return G_SOURCE_REMOVE;
     g_autofree gchar *last = g_strdup(t->status);
     tio_transfer_cancel(t);
     /* Publication has won the cancellation race. Its actual result must stay

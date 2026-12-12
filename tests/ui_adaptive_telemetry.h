@@ -128,12 +128,31 @@ static char *matrix_waveform(gpointer workspace, MatrixReceive receive)
     return g_string_free(g_steal_pointer(&all), FALSE);
 }
 
+typedef struct {
+    GString *rx;
+    guint leading_metadata;
+    char first_hex[24];
+} MatrixRecording;
+
 static void matrix_capture_rx(TioCaptureKind kind, const guint8 *bytes, gsize length,
                               gint64 time, gpointer data)
 {
     (void)time;
+    MatrixRecording *recording = data;
+    if (kind == TIO_CAPTURE_LINES || kind == TIO_CAPTURE_PARAMETERS) {
+        g_assert_cmpuint(length, >, 0);
+        g_assert_true(g_utf8_validate((const char *)bytes, length, NULL));
+        if (!recording->rx->len) ++recording->leading_metadata;
+        return;
+    }
     g_assert_cmpuint(kind, ==, TIO_CAPTURE_RX);
-    g_string_append_len(data, (const char *)bytes, length);
+    g_assert_cmpuint(length, >, 0);
+    if (!recording->rx->len) {
+        for (gsize i = 0; i < MIN(length, 8u); ++i)
+            g_snprintf(recording->first_hex + 3 * i, sizeof recording->first_hex - 3 * i,
+                       i + 1 < MIN(length, 8u) ? "%02X " : "%02X", bytes[i]);
+    }
+    g_string_append_len(recording->rx, (const char *)bytes, length);
 }
 
 static gboolean matrix_replay_text(GtkWidget *root, const char *needle)
@@ -148,7 +167,7 @@ static gboolean matrix_replay_text(GtkWidget *root, const char *needle)
 }
 
 static void matrix_offline_replay(GtkWindow *parent, const char *path, guint count,
-                                  MatrixInspect inspect, gpointer data)
+                                  const MatrixRecording *recording, MatrixInspect inspect, gpointer data)
 {
     GtkWidget *replay = tio_analyzer_open_replay_file(parent, path);
     g_assert_true(GTK_IS_WINDOW(replay));
@@ -169,12 +188,13 @@ static void matrix_offline_replay(GtkWindow *parent, const char *path, guint cou
     g_assert_true(matrix_find(replay, "Loaded; uncheck Pause replay to play", FALSE) ||
                   matrix_find(replay, ready, FALSE));
     gtk_check_button_set_active(GTK_CHECK_BUTTON(hex), TRUE);
-    matrix_click(matrix_find(replay, "Step", FALSE));
+    GtkWidget *step = matrix_find(replay, "Step", FALSE);
+    for (guint i = 0; i <= recording->leading_metadata; ++i) matrix_click(step);
     deadline = g_get_monotonic_time() + 2 * G_TIME_SPAN_SECOND;
-    while (!matrix_replay_text(replay, "73 65 74 70 6F 69 6E 74") &&
+    while (!matrix_replay_text(replay, recording->first_hex) &&
            g_get_monotonic_time() < deadline) matrix_spin(5);
-    g_assert_true(matrix_replay_text(replay, "73 65 74 70 6F 69 6E 74"));
-    g_assert_nonnull(strstr(gtk_label_get_text(GTK_LABEL(preview)), "73 65 74 70 6F 69 6E 74"));
+    g_assert_true(matrix_replay_text(replay, recording->first_hex));
+    g_assert_nonnull(strstr(gtk_label_get_text(GTK_LABEL(preview)), recording->first_hex));
     matrix_reveal_control(preview);
     matrix_dialog(replay, parent, "offline-replay-hex", inspect, data);
     gtk_check_button_set_active(GTK_CHECK_BUTTON(hex), FALSE);
@@ -250,11 +270,12 @@ static void matrix_telemetry(GtkWidget *analyzer, GtkWindow *parent,
     /* Verify the writer actually saw the transport stream; this file is then
      * passed untouched to the production asynchronous offline loader. */
     g_autoptr(GString) recorded = g_string_new(NULL);
-    TioReplay *check = tio_replay_load(path, matrix_capture_rx, recorded, &error);
+    MatrixRecording recording = {.rx = recorded};
+    TioReplay *check = tio_replay_load(path, matrix_capture_rx, &recording, &error);
     g_assert_no_error(error); g_assert_nonnull(check);
     guint count = tio_replay_count(check); g_assert_cmpuint(count, >, 1);
     while (tio_replay_step(check)) {}
-    g_assert_cmpstr(recorded->str, ==, waveform);
+    g_assert_cmpmem(recorded->str, recorded->len, waveform, strlen(waveform));
     tio_replay_free(check);
     guint64 revision = tio_log_model_revision(live_model);
     guint entries = tio_log_model_entries(live_model)->length;
@@ -264,7 +285,7 @@ static void matrix_telemetry(GtkWidget *analyzer, GtkWindow *parent,
     char byte;
     g_assert_cmpint(read(master, &byte, 1), ==, -1);
     g_assert_true(errno == EAGAIN || errno == EWOULDBLOCK);
-    matrix_offline_replay(parent, path, count, inspect, data);
+    matrix_offline_replay(parent, path, count, &recording, inspect, data);
     g_assert_cmpuint(tio_log_model_revision(live_model), ==, revision);
     g_assert_cmpuint(tio_log_model_entries(live_model)->length, ==, entries);
     g_assert_cmpint(read(master, &byte, 1), ==, -1);

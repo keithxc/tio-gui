@@ -3,10 +3,12 @@
 #include "../src/native_bridge.c"
 static GByteArray *sent;
 static gboolean serial_idle = TRUE;
+static gboolean serial_fail;
 gboolean tio_native_idle(TioNativeSerial *s) { (void)s; return serial_idle; }
 gboolean tio_native_send(TioNativeSerial *s, GBytes *bytes, GError **error)
 {
-    (void)s; (void)error; gsize size; const guint8 *data=g_bytes_get_data(bytes,&size);
+    (void)s; gsize size; const guint8 *data=g_bytes_get_data(bytes,&size);
+    if (serial_fail) { g_set_error_literal(error,G_IO_ERROR,G_IO_ERROR_FAILED,"serial delivery failed"); return FALSE; }
     g_assert_cmpuint(size,<=,G_MAXUINT);
     g_byte_array_append(sent,data,(guint)size); return TRUE;
 }
@@ -14,7 +16,11 @@ static void pump(TioNativeBridge *bridge)
 {
     for (guint i=0;i<10;i++) {
         while (g_main_context_iteration(NULL,FALSE)) {}
-        g_assert_true(tio_native_bridge_tick(bridge,NULL)); g_usleep(1000);
+        g_autoptr(GError) error = NULL;
+        if (!tio_native_bridge_tick(bridge,&error)) {
+            g_assert_nonnull(error); g_assert_true(tio_native_bridge_waiting_for_transfer(bridge));
+        } else g_assert_no_error(error);
+        g_usleep(1000);
     }
 }
 static GSocketConnection *open_client(TioNativeBridge *bridge)
@@ -99,11 +105,81 @@ static void failed_send_is_terminal(void)
     g_assert_nonnull(error);
     tio_native_bridge_free(bridge); g_byte_array_unref(sent);
 }
+static void transfer_close_before_result(void)
+{
+    sent = g_byte_array_new(); serial_idle = TRUE;
+    TioNativeBridge *bridge = tio_native_bridge_new((TioNativeSerial *)1,NULL);
+    g_assert_nonnull(bridge); tio_native_bridge_transfer_state(bridge,TRUE);
+    g_autoptr(GSocketConnection) connection = connect_client(bridge);
+    const guint8 abort[] = {24,24};
+    g_assert_cmpint(g_socket_send(g_socket_connection_get_socket(connection),(const char *)abort,2,NULL,NULL),==,2);
+    g_io_stream_close(G_IO_STREAM(connection),NULL,NULL);
+    /* Force RX failure before serial TX can drain, with task completion still
+     * pending. Neither EOF-first nor callback-first ordering is required. */
+    serial_idle = FALSE;
+    g_assert_true(tio_native_bridge_receive(bridge,(const guint8 *)"late",4,NULL)); pump(bridge);
+    g_assert_nonnull(bridge->rx_failure); g_assert_false(bridge->eof);
+    g_autoptr(GError) error = NULL;
+    g_assert_false(tio_native_bridge_tick(bridge,&error));
+    g_assert_nonnull(error); g_assert_true(tio_native_bridge_waiting_for_transfer(bridge));
+    g_assert_false(tio_native_bridge_drained(bridge)); g_assert_cmpuint(sent->len,==,0);
+    serial_idle = TRUE; pump(bridge);
+    g_assert_cmpmem(sent->data,sent->len,abort,2); g_assert_true(bridge->eof);
+    /* EOF also precedes final status, and RX can arrive after EOF. */
+    g_assert_true(tio_native_bridge_receive(bridge,(const guint8 *)"later",5,NULL)); pump(bridge);
+    g_assert_false(tio_native_bridge_drained(bridge));
+    tio_native_bridge_transfer_state(bridge,FALSE); pump(bridge);
+    g_assert_true(tio_native_bridge_drained(bridge));
+    g_assert_true(tio_native_bridge_receive(bridge,(const guint8 *)"after result",12,NULL)); pump(bridge);
+    g_assert_true(tio_native_bridge_drained(bridge)); g_assert_cmpmem(sent->data,sent->len,abort,2);
+    tio_native_bridge_free(bridge); g_byte_array_unref(sent);
+}
+static void transfer_result_before_drain(void)
+{
+    sent = g_byte_array_new(); serial_idle = TRUE;
+    TioNativeBridge *bridge = tio_native_bridge_new((TioNativeSerial *)1,NULL);
+    g_assert_nonnull(bridge); tio_native_bridge_transfer_state(bridge,TRUE);
+    g_autoptr(GSocketConnection) connection = connect_client(bridge);
+    const guint8 abort[] = {24,24};
+    GSocket *socket = g_socket_connection_get_socket(connection);
+    g_assert_cmpint(g_socket_send(socket,(const char *)abort,2,NULL,NULL),==,2);
+    g_assert_true(g_socket_shutdown(socket,FALSE,TRUE,NULL));
+    serial_idle = FALSE;
+    g_assert_true(tio_native_bridge_receive(bridge,(const guint8 *)"late",4,NULL));
+    tio_native_bridge_transfer_state(bridge,FALSE); pump(bridge);
+    g_assert_false(tio_native_bridge_drained(bridge)); g_assert_cmpuint(sent->len,==,0);
+    serial_idle = TRUE; pump(bridge);
+    g_assert_true(tio_native_bridge_drained(bridge)); g_assert_cmpmem(sent->data,sent->len,abort,2);
+    tio_native_bridge_free(bridge); g_byte_array_unref(sent);
+}
+static void transfer_serial_failure(void)
+{
+    sent = g_byte_array_new(); serial_idle = TRUE;
+    TioNativeBridge *bridge = tio_native_bridge_new((TioNativeSerial *)1,NULL);
+    g_assert_nonnull(bridge); tio_native_bridge_transfer_state(bridge,TRUE);
+    g_autoptr(GSocketConnection) connection = connect_client(bridge);
+    g_assert_cmpint(g_socket_send(g_socket_connection_get_socket(connection),"tx",2,NULL,NULL),==,2);
+    g_io_stream_close(G_IO_STREAM(connection),NULL,NULL);
+    g_assert_true(tio_native_bridge_receive(bridge,(const guint8 *)"late",4,NULL));
+    serial_fail = TRUE;
+    g_autoptr(GError) error = NULL;
+    g_assert_false(tio_native_bridge_tick(bridge,&error));
+    g_assert_error(error,G_IO_ERROR,G_IO_ERROR_FAILED); g_clear_error(&error);
+    g_assert_false(tio_native_bridge_waiting_for_transfer(bridge));
+    tio_native_bridge_transfer_state(bridge,FALSE);
+    g_assert_false(tio_native_bridge_tick(bridge,&error));
+    g_assert_error(error,G_IO_ERROR,G_IO_ERROR_FAILED);
+    g_assert_false(tio_native_bridge_drained(bridge)); g_assert_cmpuint(sent->len,==,0);
+    serial_fail = FALSE; tio_native_bridge_free(bridge); g_byte_array_unref(sent);
+}
 int main(int argc,char **argv)
 {
     g_test_init(&argc,&argv,NULL);
     g_test_add_func("/bridge/half-close-reply-and-reuse",half_close_reply);
     g_test_add_func("/bridge/busy-serial-keeps-owner",busy_serial_keeps_owner);
     g_test_add_func("/bridge/send-failure-terminal",failed_send_is_terminal);
+    g_test_add_func("/bridge/transfer-close-before-result",transfer_close_before_result);
+    g_test_add_func("/bridge/transfer-result-before-drain",transfer_result_before_drain);
+    g_test_add_func("/bridge/transfer-serial-failure",transfer_serial_failure);
     return g_test_run();
 }

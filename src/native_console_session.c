@@ -367,10 +367,15 @@ static void transfer_update(Tab *tab)
         return;
     }
     if (!tab->transfer) { g_clear_pointer(&tab->bridge, tio_native_bridge_free); return; }
-    if (!tab->connected && tio_transfer_active(tab->transfer)) tio_transfer_cancel(tab->transfer);
+    if (!tab->connected) tio_transfer_cancel(tab->transfer);
     if (tab->bridge) {
         g_autoptr(GError) error = NULL;
-        if (!tio_native_bridge_tick(tab->bridge, &error)) tio_transfer_cancel(tab->transfer);
+        tio_native_bridge_transfer_state(tab->bridge, tio_transfer_active(tab->transfer));
+        if (!tio_native_bridge_tick(tab->bridge, &error) && !tio_native_bridge_waiting_for_transfer(tab->bridge)) {
+            tab->transfer_drain_failed = TRUE;
+            tio_transfer_cancel(tab->transfer);
+            tio_ui_set_label_if_changed(tab->transfer_status, error->message);
+        }
     }
     if (!tab->transfer_drain_failed && (tio_transfer_active(tab->transfer) || !tab->bridge))
         tio_ui_set_label_if_changed(tab->transfer_status, tio_transfer_status(tab->transfer));
@@ -378,14 +383,16 @@ static void transfer_update(Tab *tab)
         if (!tab->transfer_drain_deadline) tab->transfer_drain_deadline = g_get_monotonic_time() + 2 * G_TIME_SPAN_SECOND;
         gboolean drained = tio_native_bridge_drained(tab->bridge);
         if (drained || !tab->connected || g_get_monotonic_time() > tab->transfer_drain_deadline) {
-            if (!drained) {
+            if (!drained && !tab->transfer_drain_failed) {
                 tab->transfer_drain_failed = TRUE;
-                tio_transfer_cancel(tab->transfer);
-                tio_ui_set_label_if_changed(tab->transfer_status, _("Transfer delivery incomplete; pending bytes were aborted"));
+                if (tio_transfer_success(tab->transfer))
+                    tio_ui_set_label_if_changed(tab->transfer_status, _("Transfer delivery incomplete; pending bytes were aborted"));
+                else
+                    tio_ui_set_label_if_changed(tab->transfer_status, tio_transfer_status(tab->transfer));
             }
-            if (drained) tio_ui_set_label_if_changed(tab->transfer_status, tio_transfer_status(tab->transfer));
+            if (drained && !tab->transfer_drain_failed) tio_ui_set_label_if_changed(tab->transfer_status, tio_transfer_status(tab->transfer));
             g_clear_pointer(&tab->bridge, tio_native_bridge_free);
-        } else tio_ui_set_label_if_changed(tab->transfer_status, _("Finishing transfer…"));
+        } else if (!tab->transfer_drain_failed) tio_ui_set_label_if_changed(tab->transfer_status, _("Finishing transfer…"));
     }
 }
 gboolean tio_native_console_start_transfer(Tab *tab, const char *path, gboolean receive, GError **error)

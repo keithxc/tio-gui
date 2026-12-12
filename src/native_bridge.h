@@ -11,3 +11,11 @@ void tio_native_bridge_free(TioNativeBridge *bridge);
 
 gboolean tio_native_bridge_drained(TioNativeBridge *bridge);
 void tio_native_bridge_reusable(TioNativeBridge *bridge);
+/* One-shot transfer ownership: a closed RX destination may precede the task's
+ * result. Keep draining TX while active; FALSE acknowledges that result and
+ * retires serial RX, including queued/late bytes. Never use for Modbus. */
+void tio_native_bridge_transfer_state(TioNativeBridge *bridge, gboolean active);
+/* tick still reports the original RX closure. An owned transfer must await its
+ * task result before deciding whether that closure was terminal. TX failures
+ * are never deferred. drained remains FALSE while the RX error is pending. */
+gboolean tio_native_bridge_waiting_for_transfer(TioNativeBridge *bridge);
