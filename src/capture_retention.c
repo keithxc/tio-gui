@@ -2,6 +2,7 @@
 #define _GNU_SOURCE
 #define _DARWIN_C_SOURCE
 #include "capture_retention.h"
+#include "app_catalog.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <string.h>
@@ -92,7 +93,7 @@ static void io_error(GError **error, const char *operation)
 {
     int saved = errno;
     g_set_error(error, G_IO_ERROR, (gint)g_io_error_from_errno(saved), "%s: %s",
-                operation, g_strerror(saved));
+                TIO_CATALOG(operation), g_strerror(saved));
 }
 static gboolean same_file(const struct stat *info, const RetainedPart *part)
 {
@@ -156,7 +157,7 @@ gboolean tio_capture_retention_automatic(const TioCaptureRetention *retention)
 TioCaptureRetention *tio_capture_retention_new(const char *base_path, GError **error)
 {
     if (!base_path || !*base_path) {
-        g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT, "Missing capture path");
+        g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT, TIO_CATALOG("Missing capture path"));
         return NULL;
     }
     TioCaptureRetention *retention = g_new0(TioCaptureRetention, 1);
@@ -166,7 +167,7 @@ TioCaptureRetention *tio_capture_retention_new(const char *base_path, GError **e
     retention->parent_path = g_path_get_dirname(base_path);
     if (!strcmp(retention->base, ".") || !strcmp(retention->base, "..") ||
         !strcmp(retention->base, G_DIR_SEPARATOR_S)) {
-        g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT, "Invalid capture basename");
+        g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT, TIO_CATALOG("Invalid capture basename"));
         tio_capture_retention_free(retention); return NULL;
     }
     retention->parent = open(retention->parent_path, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
@@ -196,17 +197,19 @@ failure:
     io_error(error, "Could not pin capture retention directory");
     tio_capture_retention_free(retention); return NULL;
 }
-gboolean tio_capture_retention_create(TioCaptureRetention *retention, guint serial,
-                                     int *fd, gchar **path, GError **error)
+gboolean tio_capture_retention_create_named(TioCaptureRetention *retention, const char *part_name,
+                                           int *fd, gchar **path, GError **error)
 {
     g_return_val_if_fail(retention && fd && path, FALSE);
+    if (!part_name || !*part_name || strchr(part_name, '/') || !strcmp(part_name, ".") || !strcmp(part_name, "..")) {
+        g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT, TIO_CATALOG("Invalid part basename")); return FALSE;
+    }
     *fd = -1; *path = NULL;
     if (retention->automatic_cleanup && g_queue_get_length(&retention->parts) >= 1001) {
-        g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_NO_SPACE, "Too many retained capture parts");
+        g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_NO_SPACE, TIO_CATALOG("Too many retained capture parts"));
         return FALSE;
     }
-    g_autofree gchar *name = serial ? g_strdup_printf("%s.part%04u", retention->base, serial)
-                                   : g_strdup(retention->base);
+    g_autofree gchar *name = g_strdup(part_name);
     int opened = openat(retention->parent, name,
                         O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
     if (opened < 0) { io_error(error, "Could not create capture part"); return FALSE; }
@@ -253,6 +256,25 @@ failure:
     /* A public name may already have changed. Never unlink it on failure. */
     return FALSE;
 }
+gboolean tio_capture_retention_create(TioCaptureRetention *retention, guint serial,
+                                     int *fd, gchar **path, GError **error)
+{
+    g_autofree gchar *name = serial ? g_strdup_printf("%s.part%04u", retention->base, serial)
+                                   : g_strdup(retention->base);
+    return tio_capture_retention_create_named(retention, name, fd, path, error);
+}
+void tio_capture_retention_forget(TioCaptureRetention *retention)
+{
+    while (!g_queue_is_empty(&retention->parts)) {
+        RetainedPart *part = g_queue_pop_head(&retention->parts);
+        struct stat info;
+        if (part->anchor && part->anchor_fd < 0 && retention->private_dir >= 0 &&
+            fstatat(retention->private_dir, part->anchor, &info, AT_SYMLINK_NOFOLLOW) == 0 && same_file(&info, part))
+            (void)unlinkat(retention->private_dir, part->anchor, 0);
+        part_free(part);
+    }
+    retention->bytes = 0;
+}
 void tio_capture_retention_written(TioCaptureRetention *retention, gsize bytes,
                                   gboolean complete_event)
 {
@@ -269,7 +291,7 @@ static gboolean expire_part(TioCaptureRetention *retention, RetainedPart *part, 
     if (fstatat(retention->parent, part->name, &info, AT_SYMLINK_NOFOLLOW) < 0 ||
         !same_file(&info, part)) {
         g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_FAILED,
-                            "Capture part changed or moved; retention refused");
+                            TIO_CATALOG("Capture part changed or moved; retention refused"));
         return FALSE;
     }
     g_autofree gchar *quarantine = g_uuid_string_random();
@@ -291,10 +313,10 @@ static gboolean expire_part(TioCaptureRetention *retention, RetainedPart *part, 
      * both entries, including the displaced one in the private directory. */
     if (rename_exclusive(retention->private_dir, quarantine, retention->parent, part->name)) {
         g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_FAILED,
-                            "Capture part changed during retention; replacement restored");
+                            TIO_CATALOG("Capture part changed during retention; replacement restored"));
     } else {
         g_set_error(error, G_IO_ERROR, G_IO_ERROR_FAILED,
-                    "Capture part changed; displaced entry preserved in %s/%s/%s",
+                    TIO_CATALOG("Capture part changed; displaced entry preserved in %s/%s/%s"),
                     retention->parent_path, retention->private_name, quarantine);
     }
     return FALSE;
@@ -304,7 +326,7 @@ gboolean tio_capture_retention_prune(TioCaptureRetention *retention, guint keep_
 {
     g_return_val_if_fail(retention != NULL, FALSE);
     if (!keep_files) {
-        g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT, "Invalid capture retention count");
+        g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT, TIO_CATALOG("Invalid capture retention count"));
         return FALSE;
     }
     if (!retention->automatic_cleanup) return TRUE;
@@ -325,7 +347,7 @@ TioCaptureRetention *tio_capture_retention_new(const char *path, GError **error)
 {
     (void)path;
     g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED,
-                        "Safe capture retention requires POSIX directory descriptors");
+                        TIO_CATALOG("Safe capture retention requires POSIX directory descriptors"));
     return NULL;
 }
 void tio_capture_retention_free(TioCaptureRetention *retention) { g_free(retention); }
@@ -335,7 +357,7 @@ gboolean tio_capture_retention_create(TioCaptureRetention *retention, guint seri
                                      int *fd, gchar **path, GError **error)
 {
     (void)retention; (void)serial; *fd = -1; *path = NULL;
-    g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED, "Safe capture creation unavailable");
+    g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED, TIO_CATALOG("Safe capture creation unavailable"));
     return FALSE;
 }
 void tio_capture_retention_written(TioCaptureRetention *retention, gsize bytes, gboolean event)
@@ -343,7 +365,7 @@ void tio_capture_retention_written(TioCaptureRetention *retention, gsize bytes, 
 gboolean tio_capture_retention_prune(TioCaptureRetention *retention, guint keep, guint64 disk, GError **error)
 {
     (void)retention; (void)keep; (void)disk;
-    g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED, "Safe capture retention unavailable");
+    g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED, TIO_CATALOG("Safe capture retention unavailable"));
     return FALSE;
 }
 #endif

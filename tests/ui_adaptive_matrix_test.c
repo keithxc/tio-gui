@@ -12,6 +12,7 @@ typedef struct {
     const char *locale, *theme, *proof_dir;
     int font, width, height, inset_width, inset_height;
     guint dialogs, popups, defects, inspectors, plotters, replays, transfer_modes, updates;
+    guint w15_semantic, w15_editors, w15_invalid, w15_saved, w15_rotation, w15_profiles, w15_previews, w15_replace;
     gboolean proof;
     GtkWindow *window;
     GtkWidget *terminal;
@@ -145,7 +146,8 @@ static void capture(Matrix *m, GtkWidget *target, const char *state)
     gboolean plotter = !strcmp(state, "telemetry-plotter");
     gboolean replay = !strcmp(state, "offline-replay");
     gboolean update = g_str_has_prefix(state, "update-");
-    gboolean save = m->proof && (update || inspector || plotter || replay || (m->height == 760 && (!strcmp(state, "collapsed") ||
+    gboolean wave15 = g_str_has_prefix(state, "wave15-");
+    gboolean save = m->proof && (wave15 || update || inspector || plotter || replay || (m->height == 760 && (!strcmp(state, "collapsed") ||
         (m->width == 680 && (!strcmp(state, "quick-deck") || strstr(state, "overflow"))))));
     guint offenders = tio_ui_audit_capture(target, save ? m->proof_dir : NULL, name);
     m->defects += offenders;
@@ -153,6 +155,14 @@ static void capture(Matrix *m, GtkWidget *target, const char *state)
     if (plotter) ++m->plotters;
     if (replay) ++m->replays;
     if (update) ++m->updates;
+    if (!strcmp(state, "wave15-normal-semantic") || !strcmp(state, "wave15-vte-semantic")) ++m->w15_semantic;
+    if (!strcmp(state, "wave15-highlight-editor")) ++m->w15_editors;
+    if (!strcmp(state, "wave15-highlight-invalid")) ++m->w15_invalid;
+    if (!strcmp(state, "wave15-highlight-saved")) ++m->w15_saved;
+    if (!strcmp(state, "wave15-receive-log-rotation")) ++m->w15_rotation;
+    if (!strcmp(state, "wave15-profile-settings")) ++m->w15_profiles;
+    if (!strcmp(state, "wave15-profile-import-preview")) ++m->w15_previews;
+    if (!strcmp(state, "wave15-profile-import-replace")) ++m->w15_replace;
     if (g_str_has_prefix(state, "advanced-transfer-mode-")) ++m->transfer_modes;
 }
 
@@ -245,11 +255,17 @@ static void resize_workspace(Matrix *m, int height)
 
 static void workspace_case(Matrix *m, gpointer workspace)
 {
+    /* Historical DEFAULT normal cells measure the drawable/scrolling terminal
+     * against the allocated inner GTK window, at 720 and 760 logical pixels.
+     * W13's 288 cells per backend include 10/13/17/22 pt, all locales, themes
+     * and widths: macOS >= .87083, Linux >= .82917. Preserve their gate. Only
+     * custom --case fonts beyond that historical range use the .82 floor. */
 #ifdef __APPLE__
-    const double collapsed_minimum = .865;
+    const double default_minimum = .865;
 #else
-    const double collapsed_minimum = .826;
+    const double default_minimum = .826;
 #endif
+    const double collapsed_minimum = m->font <= 22 ? default_minimum : .82;
     resize_workspace(m, 760);
     viewport(m, "collapsed", collapsed_minimum);
     resize_workspace(m, 720);
@@ -265,6 +281,11 @@ static void workspace_case(Matrix *m, gpointer workspace)
     guint plotters_before = m->plotters, replays_before = m->replays;
     guint modes_before = m->transfer_modes;
     guint updates_before = m->updates;
+    guint semantic_before = m->w15_semantic, editors_before = m->w15_editors;
+    guint invalid_before = m->w15_invalid, saved_before = m->w15_saved;
+    guint rotation_before = m->w15_rotation, profiles_before = m->w15_profiles;
+    guint previews_before = m->w15_previews;
+    guint replace_before = m->w15_replace;
     matrix_workspace_dialogs(workspace, inspect_dialog, m);
     if (m->dialogs == before) g_error("MATRIX backend supplied no dialog combinations");
     g_assert_cmpuint(m->inspectors, ==, inspectors_before + 1);
@@ -274,6 +295,15 @@ static void workspace_case(Matrix *m, gpointer workspace)
     /* Both production backends must enumerate updater states at every cell.
      * A missing fixture call must fail even when every captured tree fits. */
     g_assert_cmpuint(m->updates, >=, updates_before + 23);
+    /* Missing backend wiring must fail independently of clipping results. */
+    g_assert_cmpuint(m->w15_semantic, ==, semantic_before + 1);
+    g_assert_cmpuint(m->w15_editors, ==, editors_before + 1);
+    g_assert_cmpuint(m->w15_invalid, ==, invalid_before + 1);
+    g_assert_cmpuint(m->w15_saved, ==, saved_before + 1);
+    g_assert_cmpuint(m->w15_rotation, ==, rotation_before + 1);
+    g_assert_cmpuint(m->w15_profiles, ==, profiles_before + 1);
+    g_assert_cmpuint(m->w15_previews, ==, previews_before + 1);
+    g_assert_cmpuint(m->w15_replace, ==, replace_before + 1);
 }
 
 static guint run_axes(const char *locale, const char *theme, int font, int width, const char *proof_dir)

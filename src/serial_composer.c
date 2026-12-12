@@ -17,6 +17,7 @@ typedef struct {
     TioComposerBackend backend;
     TioPeriodic periodic;
     guint timer, cursor;
+    guint timed_interval_ms, timed_count; /* last observed preset, not run state */
     gboolean updating, detached, preview_dirty;
     char *draft, *submitted, *validation_error, *send_error;
     Options submitted_options, draft_options;
@@ -39,6 +40,45 @@ static void label(GtkLabel *widget, const char *value)
 { if (g_strcmp0(gtk_label_get_text(widget), value)) gtk_label_set_text(widget, value); }
 static void diagnostic(Composer *c, const char *message)
 { if (c->backend.status) c->backend.status(message, c->backend.user); }
+static void sync_timed(Composer *c)
+{
+    guint interval = c->backend.timed_interval_ms ? *c->backend.timed_interval_ms : c->timed_interval_ms;
+    guint count = c->backend.timed_count ? *c->backend.timed_count : c->timed_count;
+    if (interval < 100 || interval > 3600000) interval = 1000;
+    if (count > 1000000) count = 0;
+    c->updating = TRUE;
+    /* Leave an in-progress edit alone unless the underlying config changed. */
+    if (interval != c->timed_interval_ms) {
+        c->timed_interval_ms = interval; gtk_spin_button_set_value(c->interval, interval);
+    }
+    if (count != c->timed_count) {
+        c->timed_count = count; gtk_spin_button_set_value(c->limit, count);
+    }
+    c->updating = FALSE;
+}
+static void store_timed(Composer *c, GtkSpinButton *spin, guint value)
+{
+    if (c->detached || c->updating) return;
+    guint *preset = spin == c->interval ? c->backend.timed_interval_ms : c->backend.timed_count;
+    if (preset) *preset = value;
+    if (spin == c->interval) c->timed_interval_ms = value;
+    else c->timed_count = value;
+}
+static void timed_value(GtkSpinButton *spin, gpointer data)
+{ store_timed(data, spin, (guint)gtk_spin_button_get_value_as_int(spin)); }
+static void timed_edit(GtkEditable *editable, gpointer data)
+{
+    Composer *c = data;
+    if (c->detached || c->updating) return;
+    guint64 value;
+    const char *text = gtk_editable_get_text(editable);
+    gboolean interval = editable == GTK_EDITABLE(c->interval);
+    /* Save valid typed values before focus-out, so Export sees live edits.
+     * Empty/partial/out-of-range input keeps the last valid preset. */
+    if (g_ascii_string_to_unsigned(text, 10, interval ? 100 : 0,
+                                  interval ? 3600000 : 1000000, &value, NULL))
+        store_timed(c, GTK_SPIN_BUTTON(editable), (guint)value);
+}
 static void clear_snapshot(Composer *c)
 {
     g_clear_pointer(&c->snapshot, g_bytes_unref);
@@ -82,6 +122,7 @@ static void preview(Composer *c)
 static void update(Composer *c)
 {
     if (c->detached || c->updating) return;
+    sync_timed(c);
     TioComposerReady ready = c->backend.probe(c->backend.user);
     if ((ready == TIO_COMPOSER_DISCONNECTED || ready == TIO_COMPOSER_FAILED) && tio_periodic_active(&c->periodic)) {
         c->periodic.failed |= c->periodic.pending || ready == TIO_COMPOSER_FAILED;
@@ -180,6 +221,7 @@ void tio_composer_tx(GtkWidget *page, gsize length)
 static gboolean prepare(Composer *c)
 {
     if (c->detached || tio_periodic_active(&c->periodic)) return FALSE;
+    sync_timed(c);
     preview(c);
     if (!c->payload || !g_bytes_get_size(c->payload)) {
         diagnostic(c, c->validation_error ? c->validation_error : tr(c, "Invalid payload")); return FALSE;
@@ -341,6 +383,7 @@ void tio_composer_attach(GtkWidget *page, GtkWidget *parent, GtkEntry *entry,
     c->signals = g_ptr_array_new_with_free_func(g_object_unref);
     c->history_options = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
     c->page = page; c->entry = entry; c->ending = ending; c->send = send; c->backend = *backend;
+    c->timed_interval_ms = 1000;
     GtkWidget *timed = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
     GtkWidget *hex = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
     const char *modes[] = {"ASCII (escapes)", "HEX", "ASCII", NULL};
@@ -397,6 +440,10 @@ void tio_composer_attach(GtkWidget *page, GtkWidget *parent, GtkEntry *entry,
     connect_signal(c, entry, "activate", G_CALLBACK(clicked));
     connect_signal(c, send, "clicked", G_CALLBACK(clicked));
     connect_signal(c, c->toggle, "clicked", G_CALLBACK(toggle));
+    connect_signal(c, c->interval, "value-changed", G_CALLBACK(timed_value));
+    connect_signal(c, c->limit, "value-changed", G_CALLBACK(timed_value));
+    connect_signal(c, c->interval, "changed", G_CALLBACK(timed_edit));
+    connect_signal(c, c->limit, "changed", G_CALLBACK(timed_edit));
     GtkEventController *keys = gtk_event_controller_key_new();
     gtk_event_controller_set_propagation_phase(keys, GTK_PHASE_CAPTURE);
     connect_signal(c, keys, "key-pressed", G_CALLBACK(history_key));

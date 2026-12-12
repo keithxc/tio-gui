@@ -2750,3 +2750,837 @@ msgstr ""
 #. Software update status, notice, or control.
 msgid "Ignore This Version"
 msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/capture_retention.c:204
+msgid "Invalid part basename"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/desktop_backup.c:11
+msgid "Finish closing sessions before importing settings"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/desktop_backup.c:36
+msgid "Portable workspace imported"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/desktop_backup.c:60 src/native_console_settings.c:201
+msgid "Export workspace JSON…"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/desktop_backup.c:60 src/native_console_settings.c:203
+msgid "Import workspace JSON…"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/desktop_connection.c:127
+msgid "log rotating"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/desktop_serial_tools.c:36 src/native_console_dialogs.c:25
+msgid "Saved for all sessions; current receive text is recolored"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:81 src/highlight_editor.c:131
+#: src/highlight_rules.c:90
+msgid "At most 32 highlight rules"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:91 src/highlight_editor.c:92
+msgid "Receive keyword or pattern"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:96
+msgid "Remove"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:100
+msgid "Literal substring"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:100
+msgid "Safe ERE"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:100
+msgid "Legacy regex"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:101
+msgid "Error"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:101
+msgid "Warning"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:101
+msgid "OK"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:101
+msgid "Info"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:101
+msgid "Boot"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:101
+msgid "Custom"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:104
+msgid "Match mode"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:104
+msgid "Semantic color"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:110
+msgid "Custom color (for example #b45e4a)"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:112
+msgid "Ignore case"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:113
+msgid "Bold"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:148
+msgid "Highlight receive keywords without changing log text. Up to 32 rules; later rules win. Safe ERE supports alternation, groups and single-character repeats; repeated groups and extensions are unavailable."
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:152
+msgid "Add rule"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:152
+msgid "Error / Warning / Ready presets"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:152
+msgid "Clear custom rules"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:172
+msgid "Existing rules are invalid. Clear custom rules to replace them."
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_rules.c:39
+msgid "ERE escapes may only quote punctuation; backreferences and extensions are unavailable"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_rules.c:45
+msgid "ERE extensions are unavailable; use ordinary groups"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_rules.c:48
+msgid "ERE repeats must follow a single character or character class, never a group or another repeat"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_rules.c:51 src/highlight_rules.c:53
+msgid "ERE repeat bounds must be between 0 and 256"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_rules.c:59
+msgid "Incomplete ERE escape or character class"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_rules.c:73
+msgid "Highlight rules must be valid UTF-8 and fit in 64 KiB"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_rules.c:84
+msgid "Duplicate highlight rule names are unavailable"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_rules.c:97
+msgid "Each [rule:name] needs a nonempty pattern up to 1024 bytes"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_rules.c:107
+msgid "Choose Error, Warning, OK, Info, Boot or a custom color"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_rules.c:116
+msgid "Highlight match mode must be literal, ere or regex"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_io.c:102
+msgid "Invalid log rotation policy"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_io.c:144
+#, c-format
+msgid "Could not create log pipe: %s"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_io.c:148
+#, c-format
+msgid "Could not protect log pipe: %s"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_io.c:166
+msgid "Rotating child logs require asynchronous completion"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation.c:57
+msgid "Log part number exhausted"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation.c:72
+#, c-format
+msgid "Could not exclusively create log part (Windows error %lu)"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation.c:77
+msgid "Could not pin log identity"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation.c:80
+msgid "Could not open log descriptor"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation.c:93
+msgid "Invalid log rotation policy or path"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation.c:97
+msgid "Invalid log basename"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation.c:112
+msgid "This directory cannot safely retain a limited number of log files"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation.c:125 src/log_rotation.c:150
+msgid "Could not close log part"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation.c:144
+msgid "Rotating log is closed"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation.c:166
+#, c-format
+msgid "Could not expire owned log part (Windows error %lu)"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation_controls.c:50 src/log_rotation_controls.c:51
+#: src/log_rotation_controls.c:59 src/log_rotation_controls.c:60
+msgid "Off"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation_controls.c:51 src/log_rotation_controls.c:61
+msgid "Hourly"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation_controls.c:51 src/log_rotation_controls.c:62
+msgid "Daily"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation_controls.c:63 src/log_rotation_controls.c:66
+msgid "Rotate log at"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation_controls.c:64 src/log_rotation_controls.c:67
+msgid "Rotate log every"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation_controls.c:65 src/log_rotation_controls.c:68
+msgid "Keep log files (0=all)"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation_controls.c:69
+msgid "Rotation creates dated sibling files on the next connection. Retention removes only files from that recording. Existing files are kept."
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/windows_workspace_ui.c:72
+msgid "Highlight rules changed. Reopen the editor before saving."
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/windows_workspace_ui.c:77
+msgid "Invalid highlight rules"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/windows_workspace_ui.c:86
+msgid "Highlight rules saved"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/windows_workspace_ui.c:92 src/windows_workspace_ui.c:93
+msgid "Highlight rules"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/windows_workspace_ui.c:142
+msgid "The application is closing"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/windows_workspace_ui.c:148
+msgid "Disconnect all sessions and finish recording before importing a workspace"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/windows_workspace_ui.c:184
+msgid "Export portable workspace…"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/windows_workspace_ui.c:186
+msgid "Import portable workspace…"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/windows_workspace_ui.c:193
+msgid "Saved profiles"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/windows_workspace_ui.c:202 src/windows_workspace_ui.c:203
+msgid "Portable workspace and highlighting"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/windows_workspace_ui.c:207
+msgid "Highlight rules…"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:20
+msgid "unsupported schema_version or unknown root fields"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:24
+msgid "profiles limit"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:28
+msgid "profile fields"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:30
+msgid "invalid or duplicate profile name"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:38
+msgid "sessions limit"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:41
+msgid "session fields"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:43
+msgid "session name"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:52
+msgid "highlight rules"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:75
+msgid "collection limit"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:122
+#, c-format
+msgid "\n%s: %s — kept existing"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:133
+msgid "Quick Command group"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:155
+msgid "Sequence"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:172
+msgid "Highlight rule"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:193
+msgid "Replace portable serial defaults, profiles, sessions, Quick Commands, sequences and highlight rules. Incoming sessions replace the tab layout; matching positions keep local devices and paths. An empty session list keeps the open tabs. History and appearance stay on this computer."
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:194
+msgid "Merge adds new names. Existing serial defaults and same-name profiles, Quick Command groups, sequences and highlight rules are kept. Matching session positions keep their settings and gain new Quick Command groups; additional sessions open disconnected."
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:239
+msgid "merged collection limit exceeded"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_json.c:85
+msgid "choose UTF-8 JSON up to 2 MiB"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_json.c:92
+msgid "JSON syntax, depth, token or string limit"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_json.c:101
+msgid "duplicate JSON member"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_json.h:11
+#, c-format
+msgid "Invalid portable workspace: %s"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_sequence.c:41 src/workspace_profile_sequence.c:68
+msgid "sequences limit"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_sequence.c:46
+msgid "sequence fields"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_sequence.c:50
+msgid "sequence name or repeat"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_sequence.c:52
+msgid "sequence steps"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_sequence.c:60
+msgid "sequence payload or expect options"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_sequence.c:71
+msgid "sequence size"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:46
+msgid "missing Quick Command groups"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:53
+msgid "repair invalid Quick Command before sharing"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:60
+msgid "serial fields are missing or unknown"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:11
+msgid "baud"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:70
+msgid "baud must use decimal digits without leading zero"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:80
+msgid "log rotation policy"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:86
+msgid "serial options or timed interval"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:88
+msgid "capture policy requires positive part/count and disk budget at least one part"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:90
+msgid "quick_groups"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_ui.c:41
+msgid "Settings changed. Close this preview and import again."
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_ui.c:47
+msgid "Import failed; current settings were kept."
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_ui.c:64
+#, c-format
+msgid "This option is unavailable: %s"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_ui.c:65
+msgid "Validation failed"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_ui.c:72
+#, c-format
+msgid "Schema 1 · %u sessions · %u profiles · %u sequences"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_ui.c:74
+#, c-format
+msgid "\nDefaults: %s baud · %s/%s/%s · flow %s · ending %s"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_ui.c:77
+#, c-format
+msgid "\nTimed send: %u ms · count %u (0 unlimited)\nLog rotation: %u MiB / %u seconds · retain %u (0 unlimited)"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_ui.c:82
+#, c-format
+msgid "\nSession %u: %s · %s baud · %u Quick Command groups · timed %u ms × %u"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_ui.c:91 src/workspace_profile_ui.c:173
+msgid "Import portable workspace"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_ui.c:99
+msgid "Review validated portable workspace before applying"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_ui.c:101
+msgid "Merge — keep existing names"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_ui.c:101
+msgid "Replace portable settings"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_ui.c:113
+msgid "Apply import"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_ui.c:173
+msgid "Export portable workspace"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_ui.c:174
+msgid "Portable workspace (*.json)"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:11
+msgid "rs485_config"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:11
+msgid "data_bits"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:11
+msgid "stop_bits"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:12
+msgid "parity"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:12
+msgid "flow"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:13
+msgid "line_ending"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:13
+msgid "timestamp_format"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:18
+msgid "dtr_default"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:18
+msgid "rts_default"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:18
+msgid "line_pulse_ms"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:18
+msgid "auto_connect"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:19
+msgid "capture_part_mb"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:19
+msgid "capture_part_seconds"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:20
+msgid "capture_keep_files"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:20
+msgid "capture_disk_mb"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:21
+msgid "timed_interval_ms"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:21
+msgid "timed_count"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:22
+msgid "output_delay"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:22
+msgid "output_line_delay"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:23
+msgid "log_rotate_mb"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:23
+msgid "log_rotate_seconds"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:23
+msgid "log_keep_files"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:26
+msgid "reconnect"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:26
+msgid "connection_notify"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:26
+msgid "connection_sound"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:26
+msgid "rs485"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:26
+msgid "logging"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:27
+msgid "local_echo"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:27
+msgid "hex_output"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:27
+msgid "timestamps"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:27
+msgid "log_append"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:27
+msgid "log_strip"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c
+msgid "none"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c
+msgid "even"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c
+msgid "odd"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c
+msgid "mark"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c
+msgid "space"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c
+msgid "hard"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c
+msgid "soft"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c
+msgid "lf"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c
+msgid "cr"
+msgstr ""
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c
+msgid "crlf"
+msgstr ""
+
+msgid "Mark (unsupported)"
+msgstr ""
+
+msgid "Space (unsupported)"
+msgstr ""

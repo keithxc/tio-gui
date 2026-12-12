@@ -76,6 +76,18 @@ void matrix_workspace_dialogs(gpointer workspace, MatrixInspect inspect, gpointe
     MatrixWorkspace *f = workspace; Tab *tab = f->tab; GtkWindow *window = f->app.window;
     g_assert_true(tab->connected);
     matrix_folded(window, inspect, data);
+    matrix_inspect(GTK_WIDGET(window), "semantic-baseline", inspect, data);
+    GtkWidget *normal = matrix_workspace_terminal(f);
+    graphene_rect_t normal_bounds;
+    g_assert_true(gtk_widget_compute_bounds(normal, GTK_WIDGET(window), &normal_bounds));
+    g_autofree char *custom = matrix_w15_highlight_editor(window, &f->app.settings, inspect, data);
+    /* Keep the normal native libvterm CRT selected throughout. A colored
+     * alternative log page cannot satisfy this assertion or its photograph. */
+    g_assert_false(gtk_check_button_get_active(tab->highlight_toggle));
+    matrix_w15_receive_text(f->master, &tab->rx, tio_terminal_view(tab->terminal));
+    matrix_w15_semantic_spans(tio_terminal_view(tab->terminal), custom, FALSE);
+    matrix_inspect(GTK_WIDGET(window), "wave15-normal-semantic", inspect, data);
+    matrix_w15_same_viewport(normal, window, &normal_bounds);
     gtk_check_button_set_active(tab->highlight_toggle, TRUE);
     inspect(GTK_WIDGET(tab->view), "connected-highlighted", data);
     tio_native_console_show_search(NULL, tab);
@@ -86,6 +98,13 @@ void matrix_workspace_dialogs(gpointer workspace, MatrixInspect inspect, gpointe
     g_assert_true(GTK_IS_EXPANDER(disclosure));
     gtk_expander_set_expanded(GTK_EXPANDER(disclosure), TRUE);
     GtkWidget *advanced = GTK_WIDGET(window);
+    GtkWidget *profiles_menu = matrix_find(GTK_WIDGET(window), "Profiles", TRUE);
+    matrix_w15_reveal(profiles_menu);
+    GtkWidget *profiles = matrix_open_menu(profiles_menu);
+    gtk_editable_set_text(GTK_EDITABLE(tab->profile), "W15 portable");
+    matrix_click(matrix_w15_label(profiles, "Save"));
+    g_assert_nonnull(tio_settings_find_profile(&f->app.settings, "W15 portable"));
+    matrix_close_popup(profiles);
     const char *states[] = {"connection", "session", "serial-lines", "reconnect", "transfer", "recording"};
     g_autoptr(GtkSelectionModel) pages = gtk_stack_get_pages(tab->settings_stack);
     g_assert_cmpuint(g_list_model_get_n_items(G_LIST_MODEL(pages)), ==, G_N_ELEMENTS(states));
@@ -97,6 +116,7 @@ void matrix_workspace_dialogs(gpointer workspace, MatrixInspect inspect, gpointe
         if (!strcmp(states[i], "transfer"))
             matrix_transfer_modes(advanced, tab->transfer_protocol, inspect, data);
         if (!strcmp(states[i], "recording")) {
+            matrix_w15_rotation(tab->page, advanced, &tab->config, inspect, data);
             GtkSpinButton *spins[] = {tab->capture_part_spin, tab->capture_time_spin,
                                      tab->capture_keep_spin, tab->capture_disk_spin};
             matrix_recording_controls(advanced, spins, inspect, data);
@@ -137,6 +157,8 @@ void matrix_workspace_dialogs(gpointer workspace, MatrixInspect inspect, gpointe
     GtkWidget *preferences = GTK_WIDGET(prefs);
     g_assert_true(gtk_widget_get_visible(preferences));
     matrix_inspect(preferences, "preferences", inspect, data);
+    tio_native_console_snapshot_settings(&f->app);
+    matrix_w15_profiles(preferences, window, &f->app.settings, inspect, data);
     GtkWidget *about = matrix_find(preferences, "About", FALSE); g_assert_true(GTK_IS_LABEL(about));
     for (GtkWidget *p = gtk_widget_get_parent(about); p && p != preferences; p = gtk_widget_get_parent(p))
         if (GTK_IS_SCROLLED_WINDOW(p)) {

@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #define _POSIX_C_SOURCE 200809L
 #include "desktop_internal.h"
+#include "log_rotation_controls.h"
+#include "serial_composer.h"
 #include "command_deck.h"
 #include "crt_display.h"
 
@@ -82,7 +84,11 @@ void apply_session_config(TioTab *tab, const TioSessionConfig *config)
         tab->config.tab_name = g_steal_pointer(&name);
         config = &tab->config;
     }
-    if (tab->content) tio_command_deck_page_refresh(tab->content);
+    if (tab->content) {
+        tio_command_deck_page_refresh(tab->content);
+        tio_composer_refresh(tab->content);
+        tio_log_rotation_controls_sync(g_object_get_data(G_OBJECT(tab->content), "log-rotation-controls"));
+    }
     g_autofree gchar *resolved = device_from_stable_id(config->device_id);
     const char *device = resolved != NULL ? resolved : config->device;
     if (device != NULL) {

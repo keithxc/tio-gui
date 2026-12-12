@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "native_console_private.h"
 #include "crt_mouse.h"
+#include "workspace_profile_ui.h"
 
 static void crt_mouse_changed(GtkCheckButton *control, gpointer data)
 {
@@ -60,11 +61,30 @@ void tio_native_console_profile_delete(GtkButton *b, gpointer data)
     for (guint i = 0; i < tab->app->tabs->len; i++) tio_native_console_profiles_refresh(g_ptr_array_index(tab->app->tabs, i));
     g_autoptr(GError) error = NULL; if (!tio_native_console_save(tab->app, &error)) tio_native_console_set_status(tab, error->message);
 }
+static void adopt_settings(App *app, TioSettings *loaded)
+{
+    while (app->tabs->len) {
+        guint i = app->tabs->len - 1; Tab *tab = g_ptr_array_index(app->tabs, i);
+        gint page = gtk_notebook_page_num(app->notebook, tab->page);
+        g_ptr_array_remove_index(app->tabs, i); tio_native_console_tab_free(tab); gtk_notebook_remove_page(app->notebook, page);
+    }
+    tio_settings_clear(&app->settings); app->settings = *loaded; *loaded = (TioSettings){0};
+    tio_native_console_native_language(app->settings.language); tio_native_console_native_theme(app);
+    app->translating = TRUE;
+    gtk_drop_down_set_selected(app->theme, !g_strcmp0(app->settings.theme, "dark") ? 2 : !g_strcmp0(app->settings.theme, "light") ? 1 : 0);
+    gtk_drop_down_set_selected(app->language, native_language_index(app->settings.language));
+    gtk_spin_button_set_value(app->font_size, app->settings.font_size);
+    gtk_check_button_set_active(app->restore_tabs, app->settings.restore_tabs);
+    gtk_check_button_set_active(app->crt_mouse_check, app->settings.crt_mouse);
+    for (guint i = 0; i < app->settings.tab_configs->len; i++) tio_native_console_new_tab(app, g_ptr_array_index(app->settings.tab_configs, i));
+    if (!app->tabs->len) tio_native_console_new_tab(app, &app->settings.defaults);
+    tio_native_console_translate_widgets(GTK_WIDGET(app->window)); app->translating = FALSE;
+}
 gboolean tio_native_console_import_settings(App *app, const char *path, GError **error)
 {
     for (guint i = 0; i < app->tabs->len; i++) {
         Tab *tab = g_ptr_array_index(app->tabs, i);
-        if (tab->serial || tab->log_closing || (tab->capture && !tio_capture_finished(tab->capture))) {
+        if (tab->serial || tab->closing || tab->stopping || tab->log_closing || tio_transfer_active(tab->transfer) || (tab->capture && !tio_capture_finished(tab->capture))) {
             g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_BUSY, "Disconnect all sessions before importing settings"); return FALSE;
         }
     }
@@ -88,22 +108,23 @@ gboolean tio_native_console_import_settings(App *app, const char *path, GError *
     /* Commit before replacing the workspace so a damaged or unwritable store
      * leaves the current tabs intact and reports the import as failed. */
     if (!tio_settings_save_to_store(&loaded, app->settings_path, error)) { tio_settings_clear(&loaded); return FALSE; }
-    while (app->tabs->len) {
-        guint i = app->tabs->len - 1; Tab *tab = g_ptr_array_index(app->tabs, i);
-        gint page = gtk_notebook_page_num(app->notebook, tab->page);
-        g_ptr_array_remove_index(app->tabs, i); tio_native_console_tab_free(tab); gtk_notebook_remove_page(app->notebook, page);
+    adopt_settings(app, &loaded); return TRUE;
+}
+
+static gboolean portable_apply(const TioSettings *candidate, gpointer data, GError **error)
+{
+    App *app = data;
+    for (guint i = 0; i < app->tabs->len; ++i) {
+        Tab *tab = app->tabs->pdata[i];
+        if (app->closing || tab->serial || tab->closing || tab->stopping || tab->log_closing || tio_transfer_active(tab->transfer) || (tab->capture && !tio_capture_finished(tab->capture))) {
+            g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_BUSY, _("Disconnect all sessions before importing settings")); return FALSE;
+        }
     }
-    tio_settings_clear(&app->settings); app->settings = loaded;
-    tio_native_console_native_language(app->settings.language); tio_native_console_native_theme(app);
-    app->translating = TRUE;
-    gtk_drop_down_set_selected(app->theme, !g_strcmp0(app->settings.theme, "dark") ? 2 : !g_strcmp0(app->settings.theme, "light") ? 1 : 0);
-    gtk_drop_down_set_selected(app->language, native_language_index(app->settings.language));
-    gtk_spin_button_set_value(app->font_size, app->settings.font_size);
-    gtk_check_button_set_active(app->restore_tabs, app->settings.restore_tabs);
-    gtk_check_button_set_active(app->crt_mouse_check, app->settings.crt_mouse);
-    for (guint i = 0; i < app->settings.tab_configs->len; i++) tio_native_console_new_tab(app, g_ptr_array_index(app->settings.tab_configs, i));
-    if (!app->tabs->len) tio_native_console_new_tab(app, &app->settings.defaults);
-    tio_native_console_translate_widgets(GTK_WIDGET(app->window)); app->translating = FALSE; return TRUE;
+    TioSettings loaded; tio_settings_init(&loaded);
+    if (!tio_workspace_profile_copy(&loaded, candidate, error)) { tio_settings_clear(&loaded); return FALSE; }
+    if (!tio_native_console_ensure_settings_directory(app, error) ||
+        !tio_settings_save_to_store(&loaded, app->settings_path, error)) { tio_settings_clear(&loaded); return FALSE; }
+    adopt_settings(app, &loaded); return TRUE;
 }
 static void settings_file_done(GObject *source, GAsyncResult *result, gpointer data)
 {
@@ -128,6 +149,10 @@ static void settings_file_done(GObject *source, GAsyncResult *result, gpointer d
 static void settings_file(GtkButton *b, gpointer data)
 {
     App *app = data; guint mode = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(b), "mode"));
+    if (mode >= 3) {
+        tio_native_console_snapshot_settings(app);
+        tio_workspace_profile_choose(app->window, &app->settings, mode == 3, portable_apply, app); return;
+    }
     g_autoptr(GtkFileDialog) dialog = gtk_file_dialog_new(); g_object_set_data(G_OBJECT(dialog), "mode", GUINT_TO_POINTER(mode));
     if (mode) { gtk_file_dialog_set_initial_name(dialog, mode == 2 ? "tio-gui-portable.ini" : "tio-gui.ini"); gtk_file_dialog_save(dialog, app->window, NULL, settings_file_done, g_object_ref(app->window)); }
     else gtk_file_dialog_open(dialog, app->window, NULL, settings_file_done, g_object_ref(app->window));
@@ -172,6 +197,12 @@ void tio_native_console_tools_preferences(GtkWidget *box, App *app)
     b = tio_native_console_button(card, _("Export portable settings…"), G_CALLBACK(settings_file), app); g_object_set_data(G_OBJECT(b), "mode", GUINT_TO_POINTER(2));
     tio_ui_message(b, "i18n-label", "Export portable settings…");
     gtk_widget_set_tooltip_text(b, _("Profiles, buttons and sequences; excludes local paths, device identities and send history"));
+    r = tio_ui_wrap_row(8); tio_native_console_append(card, r);
+    b = tio_native_console_button(r, _("Export workspace JSON…"), G_CALLBACK(settings_file), app);
+    g_object_set_data(G_OBJECT(b), "mode", GUINT_TO_POINTER(3)); gtk_widget_set_hexpand(b, TRUE);
+    b = tio_native_console_button(r, _("Import workspace JSON…"), G_CALLBACK(settings_file), app);
+    g_object_set_data(G_OBJECT(b), "mode", GUINT_TO_POINTER(4)); gtk_widget_set_hexpand(b, TRUE);
+
     card = tools_card(box, _("About"));
     g_autofree gchar *version = g_strdup_printf(_("Version %s"), TIO_GUI_VERSION);
     GtkWidget *label = gtk_label_new(version); gtk_label_set_xalign(GTK_LABEL(label), 0); gtk_widget_add_css_class(label, "settings-version");

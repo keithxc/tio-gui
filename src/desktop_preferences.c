@@ -10,6 +10,9 @@ static void crt_mouse_changed(GtkCheckButton *control, gpointer data)
 }
 
 #include "dialog_layout.h"
+#include "log_rotation_controls.h"
+
+void tio_desktop_workspace_buttons(GtkWidget *box, TioApp *app);
 
 static gchar *timestamp_preview(TioTab *tab)
 {
@@ -167,6 +170,9 @@ void build_session_settings(TioTab *tab)
     tab->connection_section_label = GTK_LABEL(make_label(_("Connection and logging")));
     tab->connection_settings_box = GTK_BOX(gtk_box_new(GTK_ORIENTATION_VERTICAL, 6));
     gtk_widget_add_css_class(GTK_WIDGET(tab->connection_settings_box), "settings-card");
+    GtkWidget *rotation = tio_log_rotation_controls(&tab->config);
+    gtk_box_append(tab->connection_settings_box, rotation);
+    g_object_set_data(G_OBJECT(tab->content), "log-rotation-controls", rotation);
 
     g_signal_connect(tab->timestamp_format_dropdown,
                      "notify::selected",
@@ -246,6 +252,7 @@ GtkWidget *build_settings_popover(TioApp *app)
     g_object_set_data(G_OBJECT(portable_button), "portable", GINT_TO_POINTER(TRUE));
     g_signal_connect(portable_button, "clicked", G_CALLBACK(on_export_settings_clicked), app);
     gtk_box_append(GTK_BOX(backup_card), portable_button);
+    tio_desktop_workspace_buttons(backup_card, app);
     gtk_box_append(GTK_BOX(root), backup_card);
 
     app->about_section_label = GTK_LABEL(make_label(_("About")));

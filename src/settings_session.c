@@ -33,6 +33,8 @@ void tio_session_config_init(TioSessionConfig *config)
         .exclude_drivers = g_strdup(""),
         .exclude_tids = g_strdup(""),
         .line_pulse_ms = 100,
+        .timed_interval_ms = 1000,
+        .timed_count = 0,
         .rs485_config = g_strdup(""),
         .data_bits = g_strdup("8"),
         .stop_bits = g_strdup("1"),
@@ -102,8 +104,13 @@ void tio_session_config_copy(TioSessionConfig *destination, const TioSessionConf
     destination->timestamps = source->timestamps;
     destination->output_delay = source->output_delay;
     destination->output_line_delay = source->output_line_delay;
+    destination->timed_interval_ms = source->timed_interval_ms;
+    destination->timed_count = source->timed_count;
     destination->logging = source->logging;
     destination->log_append = source->log_append;
+    destination->log_rotate_mb = source->log_rotate_mb;
+    destination->log_rotate_seconds = source->log_rotate_seconds;
+    destination->log_keep_files = source->log_keep_files;
     destination->log_strip = source->log_strip;
     for (guint index = 0; index < TIO_GUI_QUICK_BUTTON_COUNT; ++index) {
         tio_settings_replace_string(&destination->quick_labels[index], source->quick_labels[index]);

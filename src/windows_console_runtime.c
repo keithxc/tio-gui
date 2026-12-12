@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+#include "serial_parity_ui.h"
 #include "windows_console_private.h"
 #include "windows_console_runtime.h"
 #include "win_bench.h"
@@ -11,6 +12,7 @@
 #include "native_i18n.h"
 #include "release_ui.h"
 #include "win_wave.h"
+#include "windows_workspace_ui.h"
 
 gchar *windows_console_native_font_path;
 
@@ -71,18 +73,18 @@ void windows_console_snapshot(Tab *tab)
     TioSessionConfig *c = &tab->config;
     replace(&c->device, entry(tab->device)); replace(&c->baud, entry(tab->baud));
     const char *bits[] = {"5", "6", "7", "8"}, *stops[] = {"1", "2"};
-    const char *parity[] = {"none", "odd", "even"}, *flow[] = {"none", "hard", "soft"};
+    const char *flow[] = {"none", "hard", "soft"};
     const char *endings[] = {"none", "lf", "cr", "crlf"};
     replace(&c->data_bits, bits[MIN(choice(tab->bits), 3)]);
     replace(&c->stop_bits, stops[MIN(choice(tab->stops), 1)]);
-    replace(&c->parity, parity[MIN(choice(tab->parity), 2)]);
+    replace(&c->parity, tio_serial_parity_value(choice(tab->parity)));
     replace(&c->flow, flow[MIN(choice(tab->flow), 2)]);
     replace(&c->line_ending, endings[MIN(choice(tab->ending), 3)]);
     replace(&c->log_file, entry(tab->log_path));
     c->local_echo = checked(tab->echo); c->hex_output = tab->display_mode == 1;
     c->dtr_default = choice(tab->dtr_default); c->rts_default = choice(tab->rts_default);
     c->reconnect = checked(tab->reconnect); c->logging = checked(tab->logging);
-
+    /* Shared rotation controls write directly into config; keep their policy. */
 }
 gboolean windows_console_save(App *app, GError **error)
 {
@@ -95,7 +97,9 @@ gboolean windows_console_save(App *app, GError **error)
     if (g_mkdir_with_parents(directory, 0700) < 0) {
         g_set_error(error, G_FILE_ERROR, g_file_error_from_errno(errno), "%s", g_strerror(errno)); return FALSE;
     }
-    return tio_settings_save_to_store(&app->settings, app->settings_path, error);
+    gboolean saved = tio_settings_save_to_store(&app->settings, app->settings_path, error);
+    if (saved) windows_workspace_refresh(app);
+    return saved;
 }
 void windows_console_native_language(const char *language)
 {
@@ -171,6 +175,7 @@ GtkWidget *windows_console_preferences(App *app)
     TioAppearanceUi ui = tio_appearance_ui_new(native_language_names(), native_language_index(app->settings.language),
         !g_strcmp0(app->settings.theme, "dark") ? 2 : !g_strcmp0(app->settings.theme, "light") ? 1 : 0);
     append(ui.root, win_wave_mouse_preference(app));
+    windows_workspace_preferences(app, ui.root);
     append(ui.root, tio_release_ui_menu_button(app->window));
     win_bench_menu(ui.root, app);
     app->theme = ui.theme; app->language = ui.language;

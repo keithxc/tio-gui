@@ -59,7 +59,7 @@ static void find_controls(Fixture *f, GtkWidget *root)
     }
     for (GtkWidget *w = gtk_widget_get_first_child(root); w; w = gtk_widget_get_next_sibling(w)) find_controls(f, w);
 }
-static void init(Fixture *f, gboolean clear, guint mode)
+static void init_presets(Fixture *f, gboolean clear, guint mode, guint *interval, guint *count)
 {
     memset(f, 0, sizeof *f);
     f->b = (Backend){.ready=TIO_COMPOSER_READY, .accept=TRUE, .items=g_ptr_array_new_with_free_func(g_free)};
@@ -70,7 +70,8 @@ static void init(Fixture *f, gboolean clear, guint mode)
     f->ending = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(endings)); gtk_box_append(GTK_BOX(row), GTK_WIDGET(f->ending));
     f->send = GTK_BUTTON(gtk_button_new()); gtk_box_append(GTK_BOX(row), GTK_WIDGET(f->send));
     TioComposerBackend api = {.probe=probe, .send=send, .history=history, .history_items=items,
-        .translate=translate, .user=&f->b, .initial_mode=mode, .clear_on_send=clear, .status=status};
+        .translate=translate, .user=&f->b, .initial_mode=mode, .clear_on_send=clear, .status=status,
+        .timed_interval_ms=interval, .timed_count=count};
     tio_composer_attach(f->page, f->page, f->entry, f->ending, f->send, &api);
     find_controls(f, f->page);
     g_assert_nonnull(f->auto_send); g_assert_nonnull(f->preview); g_assert_nonnull(f->counts);
@@ -85,6 +86,8 @@ static void init(Fixture *f, gboolean clear, guint mode)
     }
     g_object_unref(controllers); g_assert_nonnull(f->keys);
 }
+static void init(Fixture *f, gboolean clear, guint mode)
+{ init_presets(f, clear, mode, NULL, NULL); }
 static void finish(Fixture *f)
 {
     tio_composer_shutdown(f->page); g_object_unref(f->page); g_object_unref(f->keys);
@@ -243,6 +246,54 @@ static void auto_busy_disconnect_destroy(void)
     g_assert_cmpuint(f.b.sends, ==, sends);
     g_object_unref(f.entry); g_object_unref(f.keys); g_bytes_unref(f.b.sent); g_ptr_array_unref(f.b.items); g_free(f.b.status);
 }
+static void timed_presets(void)
+{
+    Fixture f; guint interval = 2500, count = 17;
+    init_presets(&f, FALSE, 2, &interval, &count);
+    g_assert_cmpint(gtk_spin_button_get_value_as_int(f.interval), ==, 2500);
+    g_assert_cmpint(gtk_spin_button_get_value_as_int(f.limit), ==, 17);
+    g_assert_false(tio_composer_active(f.page)); g_assert_cmpuint(f.b.sends, ==, 0);
+    /* Persist text edits before focus-out; refresh must not replace the draft. */
+    gtk_editable_set_text(GTK_EDITABLE(f.interval), "1500");
+    gtk_editable_set_text(GTK_EDITABLE(f.limit), "42");
+    g_assert_cmpuint(interval, ==, 1500); g_assert_cmpuint(count, ==, 42);
+    tio_composer_refresh(f.page);
+    g_assert_cmpstr(gtk_editable_get_text(GTK_EDITABLE(f.interval)), ==, "1500");
+    const char *invalid[] = {"", "99", "3600001", "-100", "100x", "18446744073709551616"};
+    for (guint i = 0; i < G_N_ELEMENTS(invalid); ++i) {
+        gtk_editable_set_text(GTK_EDITABLE(f.interval), invalid[i]);
+        g_assert_cmpuint(interval, ==, 1500);
+    }
+    gtk_editable_set_text(GTK_EDITABLE(f.limit), "1000001");
+    g_assert_cmpuint(count, ==, 42);
+    gtk_editable_set_text(GTK_EDITABLE(f.limit), "0"); g_assert_cmpuint(count, ==, 0);
+    gtk_spin_button_set_value(f.interval, 3600000);
+    gtk_spin_button_set_value(f.limit, 1000000);
+    g_assert_cmpuint(interval, ==, 3600000); g_assert_cmpuint(count, ==, 1000000);
+    /* Existing-tab profile loads replace the bound config in place. */
+    interval = 100; count = 2; tio_composer_refresh(f.page);
+    g_assert_cmpint(gtk_spin_button_get_value_as_int(f.interval), ==, 100);
+    g_assert_cmpint(gtk_spin_button_get_value_as_int(f.limit), ==, 2);
+    g_assert_cmpuint(interval, ==, 100); g_assert_cmpuint(count, ==, 2);
+    g_assert_cmpuint(f.b.sends, ==, 0); g_assert_false(tio_composer_active(f.page));
+    tio_composer_load(f.page, "private draft", 2, 0, 0);
+    g_signal_emit_by_name(f.auto_send, "clicked");
+    interval = 3600000; count = 0; tio_composer_refresh(f.page);
+    g_assert_cmpint(gtk_spin_button_get_value_as_int(f.interval), ==, 3600000);
+    g_assert_cmpint(gtk_spin_button_get_value_as_int(f.limit), ==, 0);
+    tio_composer_complete(f.page, f.b.token, TRUE); spin(150);
+    g_assert_cmpuint(f.b.sends, ==, 2);
+    tio_composer_complete(f.page, f.b.token, TRUE);
+    g_assert_false(tio_composer_active(f.page));
+    g_assert_cmpuint(interval, ==, 3600000); g_assert_cmpuint(count, ==, 0);
+    g_assert_cmpstr(gtk_editable_get_text(GTK_EDITABLE(f.entry)), ==, "private draft");
+    /* Shutdown severs preset writes even when child widgets outlive the tab. */
+    tio_composer_shutdown(f.page);
+    gtk_spin_button_set_value(f.interval, 1000); gtk_spin_button_set_value(f.limit, 5);
+    tio_composer_refresh(f.page);
+    g_assert_cmpuint(interval, ==, 3600000); g_assert_cmpuint(count, ==, 0);
+    finish(&f);
+}
 static void history_draft_and_clear(void)
 {
     Fixture f; init(&f, FALSE, 2);
@@ -294,6 +345,7 @@ int main(int argc, char **argv)
     g_test_add_func("/w6/composer-ui/idle-compact-preview-invalid-hex", idle_and_preview);
     g_test_add_func("/w6/composer-ui/auto-bounds-count-stop", auto_schedule);
     g_test_add_func("/w6/composer-ui/auto-busy-disconnect-destroy", auto_busy_disconnect_destroy);
+    g_test_add_func("/w6/composer-ui/timed-presets-live-edit-restore", timed_presets);
     g_test_add_func("/w6/composer-ui/history-draft-clear", history_draft_and_clear);
     g_test_add_func("/w6/composer-ui/legacy-hex-single-signals", legacy_hex_and_single_signals);
     g_test_add_func("/w6/composer-ui/null-fixture", null_fixture);

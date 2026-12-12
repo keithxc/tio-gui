@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #define _POSIX_C_SOURCE 200809L
 #include "log_io.h"
+#include "app_catalog.h"
 #include <glib/gstdio.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -16,6 +17,7 @@
 #define LOG_QUEUE_LIMIT (4U * 1024U * 1024U)
 struct _TioLogWriter {
     gint refs, fd;
+    TioLogRotation *rotation;
     GMutex mutex;
     GCond ready;
     GByteArray *pending;
@@ -24,6 +26,7 @@ struct _TioLogWriter {
 #ifdef TIO_LOG_WRITER_TEST
     TioLogWriteFunc write_func;
     gpointer write_context;
+    gboolean fail_pipe_read;
 #endif
     gboolean started, closing, failed, append;
 #ifdef G_OS_WIN32
@@ -54,6 +57,7 @@ void tio_log_unref(TioLogWriter *log)
     if (!log || !g_atomic_int_dec_and_test(&log->refs)) return;
     if (!log->started) release_reservation(log);
     if (log->fd >= 0) close(log->fd);
+    tio_log_rotation_free(log->rotation);
     g_byte_array_unref(log->pending);
     g_mutex_clear(&log->mutex); g_cond_clear(&log->ready); g_free(log);
 }
@@ -94,10 +98,81 @@ TioLogWriter *tio_log_open(const char *path, GError **error)
     }
     return log;
 }
+TioLogWriter *tio_log_open_rotating(const char *path, const TioLogRotationPolicy *policy, GError **error)
+{
+    if (!tio_log_rotation_policy_valid(policy)) {
+        g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT, TIO_CATALOG("Invalid log rotation policy")); return NULL;
+    }
+    if (!policy->max_bytes && !policy->interval_seconds) return tio_log_open(path, error);
+    TioLogRotation *rotation = tio_log_rotation_new(path, policy, error);
+    if (!rotation) return NULL;
+    TioLogWriter *log = g_new0(TioLogWriter, 1);
+    log->refs = 1; log->fd = -1; log->rotation = rotation;
+    g_mutex_init(&log->mutex); g_cond_init(&log->ready);
+    log->pending = g_byte_array_new(); return log;
+}
 #ifndef G_OS_WIN32
+typedef struct { TioLogWriter *log; int fd; } LogPipe;
+static gpointer read_log_pipe(gpointer data)
+{
+    LogPipe *pipe = data;
+    guint8 buffer[65536];
+    for (;;) {
+        ssize_t count;
+#ifdef TIO_LOG_WRITER_TEST
+        if (pipe->log->fail_pipe_read) { errno = EIO; count = -1; }
+        else
+#endif
+        count = read(pipe->fd, buffer, sizeof buffer);
+        if (count < 0 && errno == EINTR) continue;
+        if (count <= 0) {
+            if (count < 0) { g_mutex_lock(&pipe->log->mutex); pipe->log->failed = TRUE; g_mutex_unlock(&pipe->log->mutex); }
+            break;
+        }
+        g_mutex_lock(&pipe->log->mutex);
+        while (!pipe->log->failed && !pipe->log->closing &&
+               (gsize)count > LOG_QUEUE_LIMIT - pipe->log->queued)
+            g_cond_wait(&pipe->log->ready, &pipe->log->mutex);
+        gboolean ok = !pipe->log->failed && !pipe->log->closing;
+        if (ok) {
+            pipe->log->queued += (gsize)count;
+            g_byte_array_append(pipe->log->pending, buffer, (guint)count);
+            g_cond_broadcast(&pipe->log->ready);
+        }
+        g_mutex_unlock(&pipe->log->mutex);
+        if (!ok) break;
+    }
+    close(pipe->fd); tio_log_close(pipe->log); tio_log_unref(pipe->log); g_free(pipe); return NULL;
+}
+static int rotating_pipe(TioLogWriter *log, GAsyncReadyCallback done, gpointer data, GError **error)
+{
+    int fds[2];
+    if (pipe(fds)) {
+        int saved = errno;
+        g_set_error(error, G_IO_ERROR, g_io_error_from_errno(saved), TIO_CATALOG("Could not create log pipe: %s"), g_strerror(saved)); return -1;
+    }
+    if (fcntl(fds[0], F_SETFD, FD_CLOEXEC) < 0 || fcntl(fds[1], F_SETFD, FD_CLOEXEC) < 0) {
+        int saved = errno; close(fds[0]); close(fds[1]);
+        g_set_error(error, G_IO_ERROR, g_io_error_from_errno(saved), TIO_CATALOG("Could not protect log pipe: %s"), g_strerror(saved)); return -1;
+    }
+    tio_log_start(log, TRUE, done, data);
+    LogPipe *reader = g_new0(LogPipe, 1); reader->log = log; reader->fd = fds[0];
+    g_atomic_int_inc(&log->refs);
+    g_thread_unref(g_thread_new("log-pipe", read_log_pipe, reader)); return fds[1];
+}
+#endif
+#ifndef G_OS_WIN32
+int tio_log_dup_fd_async(TioLogWriter *log, GAsyncReadyCallback done, gpointer data, GError **error)
+{
+    g_return_val_if_fail(log && log->rotation && !log->started && !log->closing, -1);
+    return rotating_pipe(log, done, data, error);
+}
 int tio_log_dup_fd(TioLogWriter *log, GError **error)
 {
     g_return_val_if_fail(log != NULL, -1);
+    if (log->rotation) {
+        g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED, TIO_CATALOG("Rotating child logs require asynchronous completion")); return -1;
+    }
     g_mutex_lock(&log->mutex);
     int fd = -1, saved_errno = EBUSY;
     if (!log->started && !log->closing) {
@@ -111,6 +186,12 @@ int tio_log_dup_fd(TioLogWriter *log, GError **error)
 }
 #endif
 #ifdef TIO_LOG_WRITER_TEST
+#ifndef G_OS_WIN32
+void tio_log_test_fail_pipe_read(TioLogWriter *log)
+{
+    g_return_if_fail(log && !log->started); log->fail_pipe_read = TRUE;
+}
+#endif
 void tio_log_test_set_write_func(TioLogWriter *log, TioLogWriteFunc write_func, gpointer context)
 {
     g_return_if_fail(!log->started);
@@ -131,16 +212,16 @@ static gssize write_chunk(TioLogWriter *log, const guint8 *bytes, gsize length)
 
 static void fail(TioLogWriter *log)
 {
-    g_mutex_lock(&log->mutex); log->failed = TRUE; g_mutex_unlock(&log->mutex);
+    g_mutex_lock(&log->mutex); log->failed = TRUE; g_cond_broadcast(&log->ready); g_mutex_unlock(&log->mutex);
 }
 static void writer(GTask *task, gpointer source, gpointer data, GCancellable *cancel)
 {
     (void)source; (void)cancel; TioLogWriter *log = data;
     gboolean write_failed;
 #ifdef G_OS_WIN32
-    write_failed = !log->append && _chsize_s(log->fd, 0) != 0;
+    write_failed = !log->rotation && !log->append && _chsize_s(log->fd, 0) != 0;
 #else
-    write_failed = !log->append && ftruncate(log->fd, 0) != 0;
+    write_failed = !log->rotation && !log->append && ftruncate(log->fd, 0) != 0;
 #endif
     if (write_failed) fail(log);
     for (;;) {
@@ -155,15 +236,27 @@ static void writer(GTask *task, gpointer source, gpointer data, GCancellable *ca
         /* Queue overflow rejects future input, but accepted bytes still drain.
          * Only an actual file I/O failure prevents writing an accepted batch. */
         while (!write_failed && offset < length) {
-            gssize count = write_chunk(log, buffer + offset, length - offset);
+            gsize available = length - offset;
+            int fd = log->fd;
+            if (log->rotation && !tio_log_rotation_prepare(log->rotation, available, &fd, &available, NULL)) {
+                fail(log); write_failed = TRUE; break;
+            }
+            /* The rotation object owns its fd; borrow it only for this write. */
+            log->fd = fd;
+            gssize count = write_chunk(log, buffer + offset, available);
+            if (log->rotation) log->fd = -1;
             if (count < 0 && errno == EINTR) continue;
-            if (count <= 0) { fail(log); write_failed = TRUE; } else offset += (gsize)count;
+            if (count <= 0) { fail(log); write_failed = TRUE; }
+            else {
+                offset += (gsize)count;
+                if (log->rotation && !tio_log_rotation_written(log->rotation, (gsize)count, NULL)) { fail(log); write_failed = TRUE; }
+            }
         }
-        g_mutex_lock(&log->mutex); log->queued -= length; g_mutex_unlock(&log->mutex);
+        g_mutex_lock(&log->mutex); log->queued -= length; g_cond_broadcast(&log->ready); g_mutex_unlock(&log->mutex);
         g_bytes_unref(bytes);
     }
     /* Accepted bytes drain before close unless file I/O itself fails. */
-    if (close(log->fd)) {
+    if (log->rotation ? !tio_log_rotation_close(log->rotation, NULL) : close(log->fd) != 0) {
         fail(log);
         write_failed = TRUE;
     }
@@ -172,8 +265,8 @@ static void writer(GTask *task, gpointer source, gpointer data, GCancellable *ca
      * even when the callback or another owner still holds the old writer. */
     release_reservation(log);
     guint64 dropped = tio_log_overflow_bytes(log);
-    if (write_failed)
-        g_task_return_new_error(task, G_IO_ERROR, G_IO_ERROR_FAILED, "Could not finish writing the log");
+    if (write_failed || (tio_log_failed(log) && !dropped))
+        g_task_return_new_error(task, G_IO_ERROR, G_IO_ERROR_FAILED, TIO_CATALOG("Could not finish writing the log"));
     else if (dropped)
         g_task_return_new_error(task, G_IO_ERROR, G_IO_ERROR_WOULD_BLOCK,
                                 "Log queue full. Dropped %" G_GUINT64_FORMAT " log bytes.", dropped);
@@ -226,12 +319,12 @@ gboolean tio_log_enqueue(TioLogWriter *log, GBytes *bytes)
     if (ok && length) {
         log->queued += length;
         g_byte_array_append(log->pending, g_bytes_get_data(bytes, NULL), (guint)length);
-        g_cond_signal(&log->ready);
+        g_cond_broadcast(&log->ready);
     }
     g_mutex_unlock(&log->mutex); return ok;
 }
 void tio_log_close(TioLogWriter *log)
 {
     if (!log) return;
-    g_mutex_lock(&log->mutex); log->closing = TRUE; g_cond_signal(&log->ready); g_mutex_unlock(&log->mutex);
+    g_mutex_lock(&log->mutex); log->closing = TRUE; g_cond_broadcast(&log->ready); g_mutex_unlock(&log->mutex);
 }

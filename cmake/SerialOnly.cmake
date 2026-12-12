@@ -14,7 +14,7 @@ if(WIN32)
     src/serial_windows_main.c src/capture.c src/xmodem.c
     src/win_bench.c src/win_bench_storage.c src/win_bench_replay.c
     src/win_bench_transfer.c src/win_bench_xmodem.c
-    src/windows_console_runtime.c
+    src/windows_workspace_ui.c src/windows_console_runtime.c
     src/windows_console_session.c
     src/windows_console_input.c
     src/windows_console_tabs.c
@@ -45,15 +45,17 @@ else()
   link_libraries(PkgConfig::JSON_GLIB)
 endif()
 if(WIN32)
-  add_executable(tio-gui WIN32 ${NATIVE_MAIN} src/release_ui.c src/console_search.c src/log_io.c src/native_i18n.c
-    ${TIO_SERIAL_WORKSPACE_SOURCES} src/native_serial.c src/native_serial_lines.c src/highlighter.c ${TIO_SETTINGS_SOURCES})
+  add_executable(tio-gui WIN32 ${NATIVE_MAIN} src/release_ui.c src/console_search.c ${TIO_LOG_SOURCES} src/native_i18n.c
+    ${TIO_PROFILE_SOURCES} src/highlight_editor.c src/log_rotation_controls.c
+    ${TIO_SERIAL_WORKSPACE_SOURCES} src/native_serial.c src/native_serial_lines.c ${TIO_HIGHLIGHT_SOURCES} ${TIO_SETTINGS_SOURCES})
 else()
-  add_library(native-console STATIC ${NATIVE_TOOLS} ${NATIVE_CONSOLE_SOURCES} src/release_ui.c src/console_search.c src/log_io.c
-    ${TIO_SERIAL_WORKSPACE_SOURCES} src/native_serial.c src/native_serial_lines.c src/highlighter.c ${TIO_SETTINGS_SOURCES})
+  add_library(native-console STATIC ${NATIVE_TOOLS} ${NATIVE_CONSOLE_SOURCES} src/release_ui.c src/console_search.c ${TIO_LOG_SOURCES}
+    ${TIO_PROFILE_SOURCES} src/highlight_editor.c src/log_rotation_controls.c
+    ${TIO_SERIAL_WORKSPACE_SOURCES} src/native_serial.c src/native_serial_lines.c ${TIO_HIGHLIGHT_SOURCES} ${TIO_SETTINGS_SOURCES})
   target_include_directories(native-console PUBLIC src)
   target_link_libraries(native-console PUBLIC tio-release-checker tio-adaptive-ui PkgConfig::GTK4 PkgConfig::PCRE2
     Intl::Intl PkgConfig::VTERM PkgConfig::JSON_GLIB PRIVATE m)
-  target_compile_definitions(native-console PUBLIC TIO_NATIVE_I18N TIO_GUI_VERSION="${PROJECT_VERSION}")
+  target_compile_definitions(native-console PRIVATE TIO_APP_CATALOG PUBLIC TIO_NATIVE_I18N TIO_GUI_VERSION="${PROJECT_VERSION}")
   target_compile_options(native-console PRIVATE
     $<$<C_COMPILER_ID:GNU,Clang,AppleClang>:-Wall;-Wextra;-Wpedantic>)
   add_executable(tio-gui MACOSX_BUNDLE ${NATIVE_MAIN})
@@ -92,7 +94,7 @@ add_dependencies(tio-gui native-catalog)
 if(NOT WIN32)
   add_dependencies(native-console native-catalog)
 endif()
-target_compile_definitions(tio-gui PRIVATE TIO_NATIVE_I18N TIO_GUI_VERSION="${PROJECT_VERSION}")
+target_compile_definitions(tio-gui PRIVATE TIO_APP_CATALOG TIO_NATIVE_I18N TIO_GUI_VERSION="${PROJECT_VERSION}")
 target_compile_options(tio-gui PRIVATE $<$<C_COMPILER_ID:GNU,Clang,AppleClang>:-Wall;-Wextra;-Wpedantic>)
 set_target_properties(tio-gui PROPERTIES
   MACOSX_BUNDLE_BUNDLE_NAME "tio-gui"
@@ -120,7 +122,7 @@ if(BUILD_TESTING)
   target_include_directories(payload-test PRIVATE src)
   target_link_libraries(payload-test PRIVATE PkgConfig::GTK4)
   add_test(NAME payload COMMAND payload-test)
-  add_executable(highlighter-test tests/highlighter_test.c src/highlighter.c)
+  add_executable(highlighter-test tests/highlighter_test.c ${TIO_HIGHLIGHT_SOURCES})
   target_include_directories(highlighter-test PRIVATE src)
   target_link_libraries(highlighter-test PRIVATE PkgConfig::GTK4)
   add_test(NAME highlighter COMMAND highlighter-test)
@@ -202,7 +204,7 @@ if(BUILD_TESTING AND NOT WIN32)
   endif()
 endif()
 if(BUILD_TESTING AND NOT WIN32)
-  add_executable(native-terminal-test tests/native_terminal_test.c src/native_terminal.c)
+  add_executable(native-terminal-test tests/native_terminal_test.c src/native_terminal.c ${TIO_HIGHLIGHT_SOURCES})
   target_include_directories(native-terminal-test PRIVATE src)
   target_link_libraries(native-terminal-test PRIVATE PkgConfig::GTK4)
   if(APPLE)

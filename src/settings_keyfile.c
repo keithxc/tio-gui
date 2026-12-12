@@ -102,6 +102,10 @@ static void session_config_read(GKeyFile *key_file,
     replace_boolean_from_key(key_file, group, "timestamps", &config->timestamps);
     replace_string_from_key(key_file, group, "timestamp-format", &config->timestamp_format);
     replace_uint_from_key(key_file, group, "output-delay", &config->output_delay, 10000);
+    guint timed_interval = config->timed_interval_ms;
+    replace_uint_from_key(key_file, group, "timed-interval-ms", &timed_interval, 3600000);
+    if (timed_interval >= 100) config->timed_interval_ms = timed_interval;
+    replace_uint_from_key(key_file, group, "timed-count", &config->timed_count, 1000000);
     replace_uint_from_key(key_file,
                           group,
                           "output-line-delay",
@@ -111,6 +115,11 @@ static void session_config_read(GKeyFile *key_file,
     replace_string_from_key(key_file, group, "log-directory", &config->log_directory);
     replace_optional_string_from_key(key_file, group, "log-file", &config->log_file);
     replace_boolean_from_key(key_file, group, "log-append", &config->log_append);
+    replace_uint_from_key(key_file, group, "log-rotate-mb", &config->log_rotate_mb, 50);
+    if (config->log_rotate_mb != 1 && config->log_rotate_mb != 5 && config->log_rotate_mb != 10 && config->log_rotate_mb != 50) config->log_rotate_mb = 0;
+    replace_uint_from_key(key_file, group, "log-rotate-seconds", &config->log_rotate_seconds, 86400);
+    if (config->log_rotate_seconds != 3600 && config->log_rotate_seconds != 86400) config->log_rotate_seconds = 0;
+    replace_uint_from_key(key_file, group, "log-keep-files", &config->log_keep_files, 1000);
     replace_boolean_from_key(key_file, group, "log-strip", &config->log_strip);
     for (guint index = 0; index < TIO_GUI_QUICK_BUTTON_COUNT; ++index) {
         g_autofree gchar *label_key = g_strdup_printf("label-%u", index + 1);
@@ -177,6 +186,8 @@ static void session_config_write(GKeyFile *key_file,
     g_key_file_set_boolean(key_file, group, "timestamps", config->timestamps);
     g_key_file_set_string(key_file, group, "timestamp-format", config->timestamp_format);
     g_key_file_set_integer(key_file, group, "output-delay", (gint)config->output_delay);
+    g_key_file_set_integer(key_file, group, "timed-interval-ms", (gint)config->timed_interval_ms);
+    g_key_file_set_integer(key_file, group, "timed-count", (gint)config->timed_count);
     g_key_file_set_integer(key_file,
                            group,
                            "output-line-delay",
@@ -185,6 +196,9 @@ static void session_config_write(GKeyFile *key_file,
     g_key_file_set_string(key_file, group, "log-directory", config->log_directory);
     g_key_file_set_string(key_file, group, "log-file", config->log_file);
     g_key_file_set_boolean(key_file, group, "log-append", config->log_append);
+    g_key_file_set_integer(key_file, group, "log-rotate-mb", (gint)config->log_rotate_mb);
+    g_key_file_set_integer(key_file, group, "log-rotate-seconds", (gint)config->log_rotate_seconds);
+    g_key_file_set_integer(key_file, group, "log-keep-files", (gint)config->log_keep_files);
     g_key_file_set_boolean(key_file, group, "log-strip", config->log_strip);
     for (guint index = 0; index < TIO_GUI_QUICK_BUTTON_COUNT; ++index) {
         g_autofree gchar *label_key = g_strdup_printf("label-%u", index + 1);

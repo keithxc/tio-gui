@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+#include "serial_parity_ui.h"
 #include "native_console_private.h"
 #include "serial_tools.h"
 
@@ -57,11 +58,11 @@ void tio_native_console_snapshot(Tab *tab)
     }
     tio_native_console_replace(&c->device, tio_native_console_entry(tab->device)); tio_native_console_replace(&c->baud, tio_native_console_entry(tab->baud));
     const char *bits[] = {"5", "6", "7", "8"}, *stops[] = {"1", "2"};
-    const char *parity[] = {"none", "odd", "even"}, *flow[] = {"none", "hard", "soft"};
+    const char *flow[] = {"none", "hard", "soft"};
     const char *endings[] = {"none", "lf", "cr", "crlf"};
     tio_native_console_replace(&c->data_bits, bits[MIN(tio_native_console_choice(tab->bits), 3)]);
     tio_native_console_replace(&c->stop_bits, stops[MIN(tio_native_console_choice(tab->stops), 1)]);
-    tio_native_console_replace(&c->parity, parity[MIN(tio_native_console_choice(tab->parity), 2)]);
+    tio_native_console_replace(&c->parity, tio_serial_parity_value(tio_native_console_choice(tab->parity)));
     tio_native_console_replace(&c->flow, flow[MIN(tio_native_console_choice(tab->flow), 2)]);
     tio_native_console_replace(&c->line_ending, endings[MIN(tio_native_console_choice(tab->ending), 3)]);
     tio_native_console_replace(&c->log_file, tio_native_console_entry(tab->log_path));

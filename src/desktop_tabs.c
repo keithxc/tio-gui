@@ -172,7 +172,7 @@ TioTab *tio_app_add_tab(TioApp *app)
 static gboolean close_tab_after_io(gpointer data)
 {
     TioTab *tab = data;
-    if (tab->spawn_pending || !tio_capture_finished(tab->capture)) return G_SOURCE_CONTINUE;
+    if (tab->child_pid > 0 || tab->spawn_pending || tab->log_closing || !tio_capture_finished(tab->capture)) return G_SOURCE_CONTINUE;
     tab->deferred_close_timer = 0;
     tio_app_finish_close_tab(tab->app, tab);
     return G_SOURCE_REMOVE;
@@ -183,7 +183,7 @@ void tio_app_finish_close_tab(TioApp *app, TioTab *tab)
     desktop_instrument_lines_cancel(tab);
     tab->close_requested = TRUE;
     raw_tap_stop(tab);
-    if (tab->spawn_pending || !tio_capture_finished(tab->capture)) {
+    if (tab->child_pid > 0 || tab->spawn_pending || tab->log_closing || !tio_capture_finished(tab->capture)) {
         gtk_widget_set_sensitive(tab->content, FALSE);
         if (!tab->deferred_close_timer) tab->deferred_close_timer = g_timeout_add(50, close_tab_after_io, tab);
         return;
@@ -252,7 +252,7 @@ static void on_close_tab_response(GObject *source, GAsyncResult *result, gpointe
    stray click. */
 void tio_app_close_tab(TioApp *app, TioTab *tab)
 {
-    if (tab->child_pid <= 0 && !tab->spawn_pending && tio_capture_finished(tab->capture) && tab->log_path == NULL) {
+    if (tab->child_pid <= 0 && !tab->spawn_pending && !tab->log_closing && tio_capture_finished(tab->capture) && tab->log_path == NULL) {
         tio_app_finish_close_tab(app, tab);
         return;
     }

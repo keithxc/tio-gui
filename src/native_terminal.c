@@ -11,7 +11,11 @@ struct _TioNativeTerminal {
     GtkTextView *view;
     GQueue history;
     gsize history_bytes;
+    double highlight_scroll, highlight_upper, highlight_page;
+    GtkAdjustment *highlight_adjustment;
+    gulong adjustment_notify, adjustment_changed, adjustment_scrolled;
     GHashTable *tags;
+    TioHighlighter *highlighter;
     GtkTextTagTable *tag_table;
     gulong buffer_handler, removed_handler;
     gboolean paste_probe, bracketed_paste;
@@ -75,15 +79,48 @@ static void tag_removed(GtkTextTagTable *table, GtkTextTag *tag, gpointer data)
         if (value == tag) g_hash_table_iter_remove(&iter);
     t->dirty = TRUE;
 }
+static void scroll_changed(GtkAdjustment *adjustment, gpointer data)
+{
+    TioNativeTerminal *t = data;
+    double value = gtk_adjustment_get_value(adjustment), upper = gtk_adjustment_get_upper(adjustment);
+    double page = gtk_adjustment_get_page_size(adjustment);
+    if (value == t->highlight_scroll && upper == t->highlight_upper && page == t->highlight_page) return;
+    t->highlight_scroll = value; t->highlight_upper = upper; t->highlight_page = page;
+    /* GTK can publish its new scroll geometry after render() returns. React to
+     * actual scrolling/layout too, including manual history inspection. */
+    tio_highlighter_reapply(t->highlighter);
+}
+static void adjustment_changed(GObject *view, GParamSpec *spec, gpointer data)
+{
+    (void)view; (void)spec; TioNativeTerminal *t = data;
+    if (t->highlight_adjustment) {
+        g_signal_handler_disconnect(t->highlight_adjustment, t->adjustment_changed);
+        g_signal_handler_disconnect(t->highlight_adjustment, t->adjustment_scrolled);
+    }
+    g_set_object(&t->highlight_adjustment, gtk_scrollable_get_vadjustment(GTK_SCROLLABLE(t->view)));
+    if (t->highlight_adjustment) {
+        t->adjustment_changed = g_signal_connect(t->highlight_adjustment, "changed", G_CALLBACK(scroll_changed), t);
+        t->adjustment_scrolled = g_signal_connect(t->highlight_adjustment, "value-changed", G_CALLBACK(scroll_changed), t);
+        scroll_changed(t->highlight_adjustment, t);
+    }
+}
 static void buffer_changed(GObject *view, GParamSpec *pspec, gpointer data)
 {
     (void)view; (void)pspec; TioNativeTerminal *t = data;
     if (t->tag_table) g_signal_handler_disconnect(t->tag_table, t->removed_handler);
     g_hash_table_remove_all(t->tags);
+    TioHighlighter *source = tio_highlighter_source(t->highlighter);
+    g_clear_pointer(&t->highlighter, tio_highlighter_free);
     g_set_object(&t->tag_table, gtk_text_buffer_get_tag_table(gtk_text_view_get_buffer(t->view)));
     t->removed_handler = g_signal_connect(t->tag_table, "tag-removed", G_CALLBACK(tag_removed), t);
     gtk_text_buffer_set_enable_undo(gtk_text_view_get_buffer(t->view), FALSE);
+    t->highlighter = tio_highlighter_new_overlay(t->view);
+    if (source) tio_highlighter_mirror(source, t->highlighter);
     t->dirty = TRUE;
+}
+void tio_terminal_set_highlighter(TioNativeTerminal *t, TioHighlighter *source)
+{
+    tio_highlighter_mirror(source, t->highlighter);
 }
 TioNativeTerminal *tio_terminal_new(TioTerminalOutput callback, gpointer data)
 {
@@ -106,6 +143,8 @@ TioNativeTerminal *tio_terminal_new(TioTerminalOutput callback, gpointer data)
     t->tags = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
     t->buffer_handler = g_signal_connect(t->view, "notify::buffer", G_CALLBACK(buffer_changed), t);
     buffer_changed(NULL, NULL, t);
+    t->adjustment_notify = g_signal_connect(t->view, "notify::vadjustment", G_CALLBACK(adjustment_changed), t);
+    adjustment_changed(NULL, NULL, t);
     g_object_set_data(G_OBJECT(t->view), "tio-terminal-owner", t);
     return t;
 }
@@ -164,6 +203,8 @@ void tio_terminal_render(TioNativeTerminal *t, gboolean follow)
     pango_layout_get_pixel_size(layout, &cw, &ch);
     int cols = CLAMP(width / MAX(1, cw), 20, 240), rows = CLAMP(height / MAX(1, ch), 5, 150);
     if (cols != t->cols || rows != t->rows) { t->cols = cols; t->rows = rows; vterm_set_size(t->parser, rows, cols); t->dirty = TRUE; }
+    GtkAdjustment *current = gtk_scrollable_get_vadjustment(GTK_SCROLLABLE(t->view));
+    if (current) scroll_changed(current, t);
     if (!t->dirty) return;
     GtkTextBuffer *buffer = gtk_text_view_get_buffer(t->view);
     /* A selection remains stable while inspecting; the parser continues running. */
@@ -201,7 +242,9 @@ void tio_terminal_render(TioNativeTerminal *t, gboolean follow)
         gtk_text_view_get_iter_location(t->view, &end, &rect);
         double max_scroll = MAX(0.0, gtk_adjustment_get_upper(adj) - gtk_adjustment_get_page_size(adj));
         gtk_adjustment_set_value(adj, (follow || t->alternate) ? max_scroll : CLAMP(saved, 0.0, max_scroll));
+        t->highlight_scroll = gtk_adjustment_get_value(adj);
     }
+    tio_highlighter_reapply(t->highlighter);
 }
 gboolean tio_terminal_key(TioNativeTerminal *t, guint key, GdkModifierType modifiers)
 {
@@ -277,6 +320,13 @@ void tio_terminal_free(TioNativeTerminal *t)
 {
     if (!t) return;
     g_object_set_data(G_OBJECT(t->view), "tio-terminal-owner", NULL);
+    g_signal_handler_disconnect(t->view, t->adjustment_notify);
+    if (t->highlight_adjustment) {
+        g_signal_handler_disconnect(t->highlight_adjustment, t->adjustment_changed);
+        g_signal_handler_disconnect(t->highlight_adjustment, t->adjustment_scrolled);
+        g_clear_object(&t->highlight_adjustment);
+    }
+    g_clear_pointer(&t->highlighter, tio_highlighter_free);
     g_signal_handler_disconnect(t->view, t->buffer_handler);
     g_signal_handler_disconnect(t->tag_table, t->removed_handler);
     g_clear_object(&t->tag_table);

@@ -73,7 +73,8 @@ void win_wave_attach(Tab *tab, GtkMenuButton *history)
 {
     TioComposerBackend backend = {.probe=composer_probe, .send=composer_send,
         .history=composer_history, .history_items=composer_items,
-        .translate=windows_console_native_translate, .user=tab};
+        .translate=windows_console_native_translate, .user=tab,
+        .timed_interval_ms=&tab->config.timed_interval_ms, .timed_count=&tab->config.timed_count};
     tio_composer_attach(tab->page, tab->workspace.root, tab->send, tab->ending, tab->send_button, &backend);
     history_attach(tab, history);
 }

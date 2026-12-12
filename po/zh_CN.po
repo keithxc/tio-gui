@@ -2741,3 +2741,837 @@ msgstr "恢复已忽略的公告"
 #. Software update status, notice, or control.
 msgid "Ignore This Version"
 msgstr "忽略此版本"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/capture_retention.c:204
+msgid "Invalid part basename"
+msgstr "分段文件名无效"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/desktop_backup.c:11
+msgid "Finish closing sessions before importing settings"
+msgstr "请等待会话完全关闭后再导入设置"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/desktop_backup.c:36
+msgid "Portable workspace imported"
+msgstr "便携工作区已导入"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/desktop_backup.c:60 src/native_console_settings.c:201
+msgid "Export workspace JSON…"
+msgstr "导出工作区 JSON…"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/desktop_backup.c:60 src/native_console_settings.c:203
+msgid "Import workspace JSON…"
+msgstr "导入工作区 JSON…"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/desktop_connection.c:127
+msgid "log rotating"
+msgstr "日志轮转中"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/desktop_serial_tools.c:36 src/native_console_dialogs.c:25
+msgid "Saved for all sessions; current receive text is recolored"
+msgstr "已为所有会话保存，当前接收文本已重新着色"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:81 src/highlight_editor.c:131
+#: src/highlight_rules.c:90
+msgid "At most 32 highlight rules"
+msgstr "最多 32 条高亮规则"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:91 src/highlight_editor.c:92
+msgid "Receive keyword or pattern"
+msgstr "接收关键词或模式"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:96
+msgid "Remove"
+msgstr "移除"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:100
+msgid "Literal substring"
+msgstr "文本包含"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:100
+msgid "Safe ERE"
+msgstr "安全 ERE"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:100
+msgid "Legacy regex"
+msgstr "旧式正则"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:101
+msgid "Error"
+msgstr "错误"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:101
+msgid "Warning"
+msgstr "警告"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:101
+msgid "OK"
+msgstr "正常"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:101
+msgid "Info"
+msgstr "信息"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:101
+msgid "Boot"
+msgstr "启动"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:101
+msgid "Custom"
+msgstr "自定义"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:104
+msgid "Match mode"
+msgstr "匹配方式"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:104
+msgid "Semantic color"
+msgstr "语义配色"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:110
+msgid "Custom color (for example #b45e4a)"
+msgstr "自定义颜色（如 #b45e4a）"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:112
+msgid "Ignore case"
+msgstr "忽略大小写"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:113
+msgid "Bold"
+msgstr "粗体"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:148
+msgid "Highlight receive keywords without changing log text. Up to 32 rules; later rules win. Safe ERE supports alternation, groups and single-character repeats; repeated groups and extensions are unavailable."
+msgstr "突出显示接收文本中的关键词，不改变日志内容。最多 32 条规则，后面的规则优先。安全 ERE 支持分支、分组和单字符重复，不支持分组重复或扩展语法。"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:152
+msgid "Add rule"
+msgstr "添加规则"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:152
+msgid "Error / Warning / Ready presets"
+msgstr "错误 / 警告 / 就绪预设"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:152
+msgid "Clear custom rules"
+msgstr "清空自定义规则"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:172
+msgid "Existing rules are invalid. Clear custom rules to replace them."
+msgstr "现有规则无效。请清空自定义规则后重新设置。"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_rules.c:39
+msgid "ERE escapes may only quote punctuation; backreferences and extensions are unavailable"
+msgstr "ERE 只能转义标点符号；不支持反向引用或扩展语法"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_rules.c:45
+msgid "ERE extensions are unavailable; use ordinary groups"
+msgstr "不支持 ERE 扩展语法；请使用普通分组"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_rules.c:48
+msgid "ERE repeats must follow a single character or character class, never a group or another repeat"
+msgstr "ERE 重复符必须紧跟单个字符或字符类，不能跟在分组或其他重复符后"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_rules.c:51 src/highlight_rules.c:53
+msgid "ERE repeat bounds must be between 0 and 256"
+msgstr "ERE 重复次数必须介于 0 到 256 之间"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_rules.c:59
+msgid "Incomplete ERE escape or character class"
+msgstr "ERE 转义或字符类不完整"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_rules.c:73
+msgid "Highlight rules must be valid UTF-8 and fit in 64 KiB"
+msgstr "高亮规则必须为有效的 UTF-8，且不超过 64 KiB"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_rules.c:84
+msgid "Duplicate highlight rule names are unavailable"
+msgstr "高亮规则名称不能重复"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_rules.c:97
+msgid "Each [rule:name] needs a nonempty pattern up to 1024 bytes"
+msgstr "每个 [rule:name] 都需要非空且不超过 1024 字节的匹配模式"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_rules.c:107
+msgid "Choose Error, Warning, OK, Info, Boot or a custom color"
+msgstr "选择错误、警告、正常、信息、启动或自定义颜色"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_rules.c:116
+msgid "Highlight match mode must be literal, ere or regex"
+msgstr "高亮匹配模式必须为 literal、ere 或 regex"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_io.c:102
+msgid "Invalid log rotation policy"
+msgstr "日志轮转策略无效"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_io.c:144
+#, c-format
+msgid "Could not create log pipe: %s"
+msgstr "无法创建日志管道：%s"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_io.c:148
+#, c-format
+msgid "Could not protect log pipe: %s"
+msgstr "无法保护日志管道：%s"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_io.c:166
+msgid "Rotating child logs require asynchronous completion"
+msgstr "子进程轮转日志需要异步完成"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation.c:57
+msgid "Log part number exhausted"
+msgstr "日志分段编号已用尽"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation.c:72
+#, c-format
+msgid "Could not exclusively create log part (Windows error %lu)"
+msgstr "无法以独占方式创建日志分段（Windows 错误 %lu）"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation.c:77
+msgid "Could not pin log identity"
+msgstr "无法锁定日志文件标识"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation.c:80
+msgid "Could not open log descriptor"
+msgstr "无法打开日志文件描述符"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation.c:93
+msgid "Invalid log rotation policy or path"
+msgstr "日志轮转策略或路径无效"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation.c:97
+msgid "Invalid log basename"
+msgstr "日志文件名无效"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation.c:112
+msgid "This directory cannot safely retain a limited number of log files"
+msgstr "此目录无法安全地限制保留的日志文件数"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation.c:125 src/log_rotation.c:150
+msgid "Could not close log part"
+msgstr "无法关闭日志分段"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation.c:144
+msgid "Rotating log is closed"
+msgstr "轮转日志已关闭"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation.c:166
+#, c-format
+msgid "Could not expire owned log part (Windows error %lu)"
+msgstr "无法删除本次记录的过期日志分段（Windows 错误 %lu）"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation_controls.c:50 src/log_rotation_controls.c:51
+#: src/log_rotation_controls.c:59 src/log_rotation_controls.c:60
+msgid "Off"
+msgstr "关闭"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation_controls.c:51 src/log_rotation_controls.c:61
+msgid "Hourly"
+msgstr "每小时"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation_controls.c:51 src/log_rotation_controls.c:62
+msgid "Daily"
+msgstr "每天"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation_controls.c:63 src/log_rotation_controls.c:66
+msgid "Rotate log at"
+msgstr "按大小轮转"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation_controls.c:64 src/log_rotation_controls.c:67
+msgid "Rotate log every"
+msgstr "按时间轮转"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation_controls.c:65 src/log_rotation_controls.c:68
+msgid "Keep log files (0=all)"
+msgstr "保留日志数（0=全部）"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation_controls.c:69
+msgid "Rotation creates dated sibling files on the next connection. Retention removes only files from that recording. Existing files are kept."
+msgstr "下次连接起，轮转会在同一目录创建带日期的文件。保留策略仅清理该次记录的文件，现有文件不受影响。"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/windows_workspace_ui.c:72
+msgid "Highlight rules changed. Reopen the editor before saving."
+msgstr "高亮规则已更改。请重新打开编辑器后再保存。"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/windows_workspace_ui.c:77
+msgid "Invalid highlight rules"
+msgstr "高亮规则无效"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/windows_workspace_ui.c:86
+msgid "Highlight rules saved"
+msgstr "高亮规则已保存"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/windows_workspace_ui.c:92 src/windows_workspace_ui.c:93
+msgid "Highlight rules"
+msgstr "高亮规则"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/windows_workspace_ui.c:142
+msgid "The application is closing"
+msgstr "应用正在关闭"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/windows_workspace_ui.c:148
+msgid "Disconnect all sessions and finish recording before importing a workspace"
+msgstr "导入工作区前，请断开所有会话并结束记录"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/windows_workspace_ui.c:184
+msgid "Export portable workspace…"
+msgstr "导出便携工作区…"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/windows_workspace_ui.c:186
+msgid "Import portable workspace…"
+msgstr "导入便携工作区…"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/windows_workspace_ui.c:193
+msgid "Saved profiles"
+msgstr "已存配置"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/windows_workspace_ui.c:202 src/windows_workspace_ui.c:203
+msgid "Portable workspace and highlighting"
+msgstr "便携工作区与高亮"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/windows_workspace_ui.c:207
+msgid "Highlight rules…"
+msgstr "高亮规则…"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:20
+msgid "unsupported schema_version or unknown root fields"
+msgstr "不支持的 schema_version 或未知的顶层字段"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:24
+msgid "profiles limit"
+msgstr "配置数量超出限制"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:28
+msgid "profile fields"
+msgstr "配置字段无效"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:30
+msgid "invalid or duplicate profile name"
+msgstr "配置名称无效或重复"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:38
+msgid "sessions limit"
+msgstr "会话数量超出限制"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:41
+msgid "session fields"
+msgstr "会话字段无效"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:43
+msgid "session name"
+msgstr "会话名称无效"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:52
+msgid "highlight rules"
+msgstr "高亮规则无效"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:75
+msgid "collection limit"
+msgstr "集合数量超出限制"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:122
+#, c-format
+msgid "\n%s: %s — kept existing"
+msgstr "\n%s：%s — 保留现有项"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:133
+msgid "Quick Command group"
+msgstr "快捷命令分组"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:155
+msgid "Sequence"
+msgstr "序列"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:172
+msgid "Highlight rule"
+msgstr "高亮规则"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:193
+msgid "Replace portable serial defaults, profiles, sessions, Quick Commands, sequences and highlight rules. Incoming sessions replace the tab layout; matching positions keep local devices and paths. An empty session list keeps the open tabs. History and appearance stay on this computer."
+msgstr "替换便携串口默认设置、配置、会话、快捷命令、序列和高亮规则。导入的会话将替换标签页布局，相同位置保留本机设备和路径。会话列表为空时保留已打开的标签页。本机历史记录和外观保持不变。"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:194
+msgid "Merge adds new names. Existing serial defaults and same-name profiles, Quick Command groups, sequences and highlight rules are kept. Matching session positions keep their settings and gain new Quick Command groups; additional sessions open disconnected."
+msgstr "合并会添加新名称。保留现有串口默认设置及同名的配置、快捷命令分组、序列和高亮规则。相同位置的会话保留设置并添加新的快捷命令分组，额外会话以未连接状态打开。"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:239
+msgid "merged collection limit exceeded"
+msgstr "合并后的集合超出数量限制"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_json.c:85
+msgid "choose UTF-8 JSON up to 2 MiB"
+msgstr "请选择不超过 2 MiB 的 UTF-8 JSON 文件"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_json.c:92
+msgid "JSON syntax, depth, token or string limit"
+msgstr "JSON 语法、深度、标记或字符串超出限制"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_json.c:101
+msgid "duplicate JSON member"
+msgstr "JSON 成员重复"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_json.h:11
+#, c-format
+msgid "Invalid portable workspace: %s"
+msgstr "便携工作区无效：%s"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_sequence.c:41 src/workspace_profile_sequence.c:68
+msgid "sequences limit"
+msgstr "序列数量超出限制"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_sequence.c:46
+msgid "sequence fields"
+msgstr "序列字段无效"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_sequence.c:50
+msgid "sequence name or repeat"
+msgstr "序列名称或重复次数无效"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_sequence.c:52
+msgid "sequence steps"
+msgstr "序列步骤无效"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_sequence.c:60
+msgid "sequence payload or expect options"
+msgstr "序列数据或等待匹配选项无效"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_sequence.c:71
+msgid "sequence size"
+msgstr "序列大小超出限制"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:46
+msgid "missing Quick Command groups"
+msgstr "缺少快捷命令分组"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:53
+msgid "repair invalid Quick Command before sharing"
+msgstr "分享前请修复无效的快捷命令"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:60
+msgid "serial fields are missing or unknown"
+msgstr "串口字段缺失或未知"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:11
+msgid "baud"
+msgstr "波特率"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:70
+msgid "baud must use decimal digits without leading zero"
+msgstr "波特率须为十进制数字，且不能以零开头"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:80
+msgid "log rotation policy"
+msgstr "日志轮转策略无效"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:86
+msgid "serial options or timed interval"
+msgstr "串口选项或定时间隔无效"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:88
+msgid "capture policy requires positive part/count and disk budget at least one part"
+msgstr "记录分段大小和保留数量必须大于零，磁盘限额至少须容纳一个分段"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:90
+msgid "quick_groups"
+msgstr "快捷命令分组"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_ui.c:41
+msgid "Settings changed. Close this preview and import again."
+msgstr "设置已更改。请关闭预览后重新导入。"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_ui.c:47
+msgid "Import failed; current settings were kept."
+msgstr "导入失败，已保留当前设置。"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_ui.c:64
+#, c-format
+msgid "This option is unavailable: %s"
+msgstr "此选项不可用：%s"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_ui.c:65
+msgid "Validation failed"
+msgstr "验证失败"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_ui.c:72
+#, c-format
+msgid "Schema 1 · %u sessions · %u profiles · %u sequences"
+msgstr "格式 1 · %u 个会话 · %u 个配置 · %u 个序列"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_ui.c:74
+#, c-format
+msgid "\nDefaults: %s baud · %s/%s/%s · flow %s · ending %s"
+msgstr "\n默认设置：%s 波特 · %s/%s/%s · 流控 %s · 行尾 %s"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_ui.c:77
+#, c-format
+msgid "\nTimed send: %u ms · count %u (0 unlimited)\nLog rotation: %u MiB / %u seconds · retain %u (0 unlimited)"
+msgstr "\n定时发送：%u 毫秒 · 次数 %u（0 为不限）\n日志轮转：%u MiB / %u 秒 · 保留 %u 份（0 为不限）"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_ui.c:82
+#, c-format
+msgid "\nSession %u: %s · %s baud · %u Quick Command groups · timed %u ms × %u"
+msgstr "\n会话 %u：%s · %s 波特 · %u 个快捷命令分组 · 定时 %u 毫秒 × %u"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_ui.c:91 src/workspace_profile_ui.c:173
+msgid "Import portable workspace"
+msgstr "导入便携工作区"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_ui.c:99
+msgid "Review validated portable workspace before applying"
+msgstr "应用前请检查已验证的便携工作区"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_ui.c:101
+msgid "Merge — keep existing names"
+msgstr "合并 — 保留现有名称"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_ui.c:101
+msgid "Replace portable settings"
+msgstr "替换便携设置"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_ui.c:113
+msgid "Apply import"
+msgstr "应用导入"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_ui.c:173
+msgid "Export portable workspace"
+msgstr "导出便携工作区"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_ui.c:174
+msgid "Portable workspace (*.json)"
+msgstr "便携工作区 (*.json)"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:11
+msgid "rs485_config"
+msgstr "RS-485 配置"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:11
+msgid "data_bits"
+msgstr "数据位"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:11
+msgid "stop_bits"
+msgstr "停止位"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:12
+msgid "parity"
+msgstr "校验方式"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:12
+msgid "flow"
+msgstr "流控"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:13
+msgid "line_ending"
+msgstr "行尾"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:13
+msgid "timestamp_format"
+msgstr "时间戳格式"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:18
+msgid "dtr_default"
+msgstr "DTR 默认状态"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:18
+msgid "rts_default"
+msgstr "RTS 默认状态"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:18
+msgid "line_pulse_ms"
+msgstr "信号脉冲时长（毫秒）"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:18
+msgid "auto_connect"
+msgstr "自动连接"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:19
+msgid "capture_part_mb"
+msgstr "记录分段大小（MiB）"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:19
+msgid "capture_part_seconds"
+msgstr "记录分段时长（秒）"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:20
+msgid "capture_keep_files"
+msgstr "记录文件保留数"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:20
+msgid "capture_disk_mb"
+msgstr "记录磁盘限额（MiB）"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:21
+msgid "timed_interval_ms"
+msgstr "定时发送间隔（毫秒）"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:21
+msgid "timed_count"
+msgstr "定时发送次数"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:22
+msgid "output_delay"
+msgstr "字符发送延迟"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:22
+msgid "output_line_delay"
+msgstr "逐行发送延迟"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:23
+msgid "log_rotate_mb"
+msgstr "日志轮转大小（MiB）"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:23
+msgid "log_rotate_seconds"
+msgstr "日志轮转间隔（秒）"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:23
+msgid "log_keep_files"
+msgstr "日志文件保留数"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:26
+msgid "reconnect"
+msgstr "自动重连"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:26
+msgid "connection_notify"
+msgstr "连接通知"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:26
+msgid "connection_sound"
+msgstr "连接提示音"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:26
+msgid "rs485"
+msgstr "RS-485"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:26
+msgid "logging"
+msgstr "记录日志"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:27
+msgid "local_echo"
+msgstr "本地回显"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:27
+msgid "hex_output"
+msgstr "十六进制显示"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:27
+msgid "timestamps"
+msgstr "时间戳"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:27
+msgid "log_append"
+msgstr "追加日志"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:27
+msgid "log_strip"
+msgstr "去除日志控制码"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c
+msgid "none"
+msgstr "无"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c
+msgid "even"
+msgstr "偶校验"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c
+msgid "odd"
+msgstr "奇校验"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c
+msgid "mark"
+msgstr "恒 1"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c
+msgid "space"
+msgstr "恒 0"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c
+msgid "hard"
+msgstr "硬件"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c
+msgid "soft"
+msgstr "软件"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c
+msgid "lf"
+msgstr "LF"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c
+msgid "cr"
+msgstr "CR"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c
+msgid "crlf"
+msgstr "CRLF"
+
+msgid "Mark (unsupported)"
+msgstr "传号（不支持）"
+
+msgid "Space (unsupported)"
+msgstr "空号（不支持）"

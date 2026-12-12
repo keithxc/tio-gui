@@ -124,7 +124,8 @@ void update_session_label(TioTab *tab)
                                _("rx"), received, tab->rx_lines, _("lines"), rate);
     }
 
-    if (tab->log_path != NULL) {
+    if (tab->rotating_log) g_string_append_printf(text, " · %s", _("log rotating"));
+    else if (tab->log_path != NULL) {
         GStatBuf info;
         if (g_stat(tab->log_path, &info) == 0) {
             g_autofree gchar *size = g_format_size((guint64)info.st_size);
@@ -145,10 +146,33 @@ void update_session_label(TioTab *tab)
     g_string_free(text, TRUE);
 }
 
+static void rotating_log_closed(GObject *source, GAsyncResult *result, gpointer data)
+{
+    (void)source; g_autoptr(TabRequest) request = data;
+    g_autoptr(GtkWindow) window = g_weak_ref_get(&request->window);
+    TioTab *tab = NULL; TioApp *app = window ? g_object_get_data(G_OBJECT(window), "tio-gui") : NULL;
+    if (app) for (guint i = 0; i < app->tabs->len; i++) { TioTab *candidate = g_ptr_array_index(app->tabs, i); if (candidate->id == request->id) tab = candidate; }
+    g_autoptr(GError) error = NULL; gboolean ok = tio_log_finish(result, &error);
+    if (!tab) return;
+    tab->log_closing = FALSE; g_clear_pointer(&tab->rotating_log, tio_log_unref);
+    if (ok) return;
+    tab->log_error = TRUE; set_status(tab, _("Could not finish writing the log"));
+    if (tab->close_requested) {
+        for (guint i = 0; i < app->tabs->len; i++) ((TioTab *)g_ptr_array_index(app->tabs, i))->close_requested = FALSE;
+        tab->app->close_confirmed = FALSE; tab->app->close_settings_saved = FALSE;
+        g_clear_handle_id(&tab->app->close_capture_timer, g_source_remove);
+        g_clear_handle_id(&tab->deferred_close_timer, g_source_remove);
+        gtk_widget_set_sensitive(tab->app->window, TRUE); gtk_widget_set_sensitive(tab->content, TRUE);
+        GtkAlertDialog *dialog = gtk_alert_dialog_new("%s", _("Could not finish writing the log"));
+        gtk_alert_dialog_show(dialog, window); g_object_unref(dialog);
+    }
+}
+
 static gboolean on_session_tick(gpointer user_data)
 {
     TioTab *tab = user_data;
 
+    if (tio_log_failed(tab->rotating_log)) { tab->log_error = TRUE; disconnect_tio(tab); set_status(tab, _("Could not finish writing the log")); }
     observe_connection(tab);
     desktop_display_tick(tab);
     desktop_instrument_refresh(tab);
@@ -158,7 +182,7 @@ static gboolean on_session_tick(gpointer user_data)
     tab->rx_bytes_at_tick = tab->rx_bytes;
     update_session_label(tab);
 
-    if (tab->log_path != NULL && !tab->log_warning_shown && tab->app->settings.log_warning_mb > 0) {
+    if (!tab->rotating_log && tab->log_path != NULL && !tab->log_warning_shown && tab->app->settings.log_warning_mb > 0) {
         GStatBuf info;
         guint64 limit = (guint64)tab->app->settings.log_warning_mb * 1024U * 1024U;
         if (g_stat(tab->log_path, &info) == 0 && (guint64)info.st_size > limit) {
@@ -201,7 +225,7 @@ void on_child_exited(VteTerminal *terminal, gint status, gpointer user_data)
     tio_ui_set_connected_visual(tab->connect_button, tab->status_led, FALSE);
 
     g_autofree gchar *message =
-        g_strdup_printf(_("Disconnected (tio exit status: %d)"), status);
+        tab->log_error ? g_strdup(_("Could not finish writing the log")) : g_strdup_printf(_("Disconnected (tio exit status: %d)"), status);
     set_status(tab, message);
     update_session_label(tab);
 }
@@ -355,7 +379,7 @@ static gchar **build_tio_argv(const TioSessionConfig *config,
         g_ptr_array_add(arguments, g_strdup("--log"));
         g_ptr_array_add(arguments, g_strdup("--log-file"));
         g_ptr_array_add(arguments, g_strdup(log_path));
-        if (config->log_append) {
+        if (config->log_append || config->log_rotate_mb || config->log_rotate_seconds) {
             g_ptr_array_add(arguments, g_strdup("--log-append"));
         }
         if (config->log_strip) {
@@ -395,7 +419,8 @@ void disconnect_tio(TioTab *tab)
 
 void connect_tio(TioTab *tab)
 {
-    const char *device = selected_string(tab->device_dropdown);
+    if (tab->log_closing) { set_status(tab, _("Finishing log…")); return; }
+    tab->log_error = FALSE; const char *device = selected_string(tab->device_dropdown);
     const char *baud = selected_baud(tab);
 
     if ((device == NULL && gtk_drop_down_get_selected(tab->auto_connect_dropdown) == 0) || baud == NULL) {
@@ -451,13 +476,18 @@ void connect_tio(TioTab *tab)
             return;
         }
         g_autoptr(GError) log_error = NULL;
-        TioLogWriter *reservation = tio_log_open(tab->log_path, &log_error);
+        TioLogWriter *reservation = tio_log_open_rotating(tab->log_path,
+            &(TioLogRotationPolicy){(guint64)config->log_rotate_mb * 1024 * 1024,
+                config->log_rotate_seconds, config->log_keep_files}, &log_error);
         if (!reservation) {
             set_status(tab, log_error->message); g_clear_pointer(&tab->log_path, g_free); return;
         }
-        log_fd = tio_log_dup_fd(reservation, &log_error);
+        gboolean rotating = config->log_rotate_mb || config->log_rotate_seconds;
+        TabRequest *completion = rotating ? tab_request_new(tab, NULL) : NULL;
+        log_fd = rotating ? tio_log_dup_fd_async(reservation, rotating_log_closed, completion, &log_error)
+                          : tio_log_dup_fd(reservation, &log_error);
         if (log_fd < 0) {
-            tio_log_unref(reservation); set_status(tab, log_error->message);
+            if (completion) tab_request_free(completion); tio_log_unref(reservation); set_status(tab, log_error->message);
             g_clear_pointer(&tab->log_path, g_free); return;
         }
 #ifdef __linux__
@@ -465,7 +495,8 @@ void connect_tio(TioTab *tab)
 #else
         spawn_log_path = g_strdup_printf("/dev/fd/%d", log_child_fd);
 #endif
-        g_object_set_data_full(G_OBJECT(tab->content), "log-reservation", reservation, (GDestroyNotify)tio_log_unref);
+        if (rotating) { tab->rotating_log = reservation; tab->log_closing = TRUE; }
+        else g_object_set_data_full(G_OBJECT(tab->content), "log-reservation", reservation, (GDestroyNotify)tio_log_unref);
     }
 
     raw_tap_stop(tab);

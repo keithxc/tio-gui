@@ -67,6 +67,8 @@ def main():
     for label, tree in [("baseline", args.baseline), ("candidate", args.candidate)]:
         src = tree.resolve() / "src"
         sources = [Path(__file__).with_name("search_benchmark.c").resolve(), src / "highlighter.c"]
+        if (src / "highlight_rules.c").is_file():
+            sources.append(src / "highlight_rules.c")
         if (src / "console_search.c").is_file():
             sources.append(src / "console_search.c")
         cmd = [*compiler, "-std=c17", "-O2", "-I", str(src), *map(str, sources), *flags, "-o", str(work / label)]

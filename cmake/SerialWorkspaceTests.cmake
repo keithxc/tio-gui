@@ -2,6 +2,14 @@
 if(NOT BUILD_TESTING OR WIN32)
   return()
 endif()
+add_executable(serial-log-rotation-test tests/w15_rotation_test.c
+  ${TIO_LOG_SOURCES} src/capture_retention.c)
+target_compile_definitions(serial-log-rotation-test PRIVATE TIO_LOG_WRITER_TEST)
+target_include_directories(serial-log-rotation-test PRIVATE src)
+target_link_libraries(serial-log-rotation-test PRIVATE PkgConfig::GTK4)
+add_test(NAME serial-log-rotation COMMAND serial-log-rotation-test)
+set_tests_properties(serial-log-rotation PROPERTIES TIMEOUT 60)
+
 # Header-only parser vectors require neither GTK nor a display. Keep this shared
 # by the native console (including macOS) and VTE desktop test configurations.
 add_executable(analyzer-binary-test tests/analyzer_binary_test.c)
@@ -18,6 +26,18 @@ else()
   set(workspace_backend_tests instrument_desktop)
   set(adaptive_fixture desktop)
 endif()
+add_executable(serial-highlight-rules-test tests/w15_highlight_test.c)
+target_link_libraries(serial-highlight-rules-test PRIVATE ${workspace_test_library})
+add_test(NAME serial-highlight-rules COMMAND serial-highlight-rules-test)
+add_executable(serial-workspace-profile-test tests/w15_profile_test.c)
+target_link_libraries(serial-workspace-profile-test PRIVATE ${workspace_test_library})
+add_test(NAME serial-workspace-profile COMMAND serial-workspace-profile-test)
+if(TIO_GUI_SERIAL_ONLY)
+  add_executable(serial-highlight-terminal-test tests/w15_highlight_native_test.c)
+  target_link_libraries(serial-highlight-terminal-test PRIVATE native-console)
+  add_test(NAME serial-highlight-terminal COMMAND serial-highlight-terminal-test)
+endif()
+
 add_executable(serial-plotter-test tests/serial_plotter_test.c src/serial_plotter_core.c)
 target_include_directories(serial-plotter-test PRIVATE src)
 target_link_libraries(serial-plotter-test PRIVATE PkgConfig::GTK4 m)
@@ -40,6 +60,13 @@ add_test(NAME xmodem-wire COMMAND ${Python3_EXECUTABLE}
 set_tests_properties(xmodem-wire PROPERTIES TIMEOUT 90)
 
 if(NOT TIO_GUI_SERIAL_ONLY AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  add_executable(serial-log-rotation-vte-test tests/w15_rotation_vte_test.c)
+  target_link_libraries(serial-log-rotation-vte-test PRIVATE tio-gui-desktop)
+  add_test(NAME serial-log-rotation-vte COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/build_environment.py $<TARGET_FILE:serial-log-rotation-vte-test>)
+  set_tests_properties(serial-log-rotation-vte PROPERTIES TIMEOUT 120
+    ENVIRONMENT "GTK_A11Y=none;GSK_RENDERER=cairo;GSETTINGS_BACKEND=memory")
+
   add_executable(desktop-capture-baud-test tests/desktop_capture_baud_test.c)
   target_link_libraries(desktop-capture-baud-test PRIVATE tio-gui-desktop)
   add_test(NAME desktop-capture-baud COMMAND desktop-capture-baud-test)

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+#include "serial_parity_ui.h"
 #include "windows_console_private.h"
 #include "log_io_ui.h"
 #include "windows_console_runtime.h"
@@ -10,6 +11,7 @@
 #include "command_deck.h"
 #include "serial_composer.h"
 #include "win_bench.h"
+#include "windows_workspace_ui.h"
 
 static GtkWidget *button(GtkWidget *box, const char *label, GCallback callback, gpointer data)
 {
@@ -62,6 +64,7 @@ void windows_console_tab_free(Tab *tab)
     windows_console_stop_tab(tab);
     win_bench_shutdown(tab);
     disconnect_tab_signals(tab->page, tab);
+    windows_workspace_shutdown(tab);
     if (tab->sequence_window) gtk_window_destroy(GTK_WINDOW(tab->sequence_window));
     tio_composer_shutdown(tab->page);
     tio_command_deck_page_shutdown(tab->page);
@@ -186,15 +189,24 @@ void windows_console_new_tab(App *app, const TioSessionConfig *config)
     gtk_popover_set_child(GTK_POPOVER(profiles_pop), profiles); gtk_menu_button_set_popover(GTK_MENU_BUTTON(profiles_menu), profiles_pop);
     tab->profile = field(profiles, "Profile", "", 24);
     button(profiles, _("Save"), G_CALLBACK(windows_console_profile_save), tab); button(profiles, _("Open in new tab"), G_CALLBACK(windows_console_profile_load), tab);
+    windows_workspace_profiles(tab, profiles);
     GtkWidget *manual = row(); append(tab->advanced, manual);
     tab->device = field(manual, "Device", config->device, 18); gtk_widget_set_hexpand(GTK_WIDGET(tab->device), TRUE);
     GtkWidget *framing = row(); append(tab->advanced, framing);
     const char *bits[] = {"5", "6", "7", "8", NULL}, *stops[] = {"1", "2", NULL};
-    const char *parity[] = {_("None"), _("Odd"), _("Even"), NULL}, *flow[] = {_("None"), "RTS/CTS", "XON/XOFF", NULL};
+    guint parity_index = tio_serial_parity_index(config->parity);
+    const char *parity[] = {_("None"), _("Odd"), _("Even"), _("Mark (unsupported)"), _("Space (unsupported)"), NULL};
+    if (parity_index < 3) parity[3] = NULL;
+    const char *flow[] = {_("None"), "RTS/CTS", "XON/XOFF", NULL};
     tab->bits = dropdown(framing, "Data bits", bits, (guint)CLAMP(atoi(config->data_bits) - 5, 0, 3));
     tab->stops = dropdown(framing, "Stop bits", stops, g_str_equal(config->stop_bits, "2"));
     framing = row(); append(tab->advanced, framing);
-    tab->parity = dropdown(framing, "Parity", parity, g_str_equal(config->parity, "odd") ? 1 : g_str_equal(config->parity, "even") ? 2 : 0);
+    tab->parity = dropdown(framing, "Parity", parity, parity_index);
+    const char *parity_sources[] = {"None", "Odd", "Even", "Mark (unsupported)", "Space (unsupported)"};
+    for (guint i = 0; i < (parity_index < 3 ? 3u : 5u); ++i) {
+        g_autofree char *key = g_strdup_printf("i18n-choice-%u", i);
+        tio_ui_message(GTK_WIDGET(tab->parity), key, parity_sources[i]);
+    }
     tab->flow = dropdown(framing, "Flow", flow, g_str_equal(config->flow, "hard") ? 1 : g_str_equal(config->flow, "soft") ? 2 : 0);
     framing = row(); append(tab->advanced, framing);
     tab->echo = check(framing, _("Local echo"), config->local_echo);
@@ -204,6 +216,7 @@ void windows_console_new_tab(App *app, const TioSessionConfig *config)
     g_autofree gchar *default_log = g_build_filename(config->log_directory, name, NULL);
     tab->log_path = field(logrow, "Log filename", *config->log_file ? config->log_file : default_log, 30);
     gtk_widget_set_hexpand(GTK_WIDGET(tab->log_path), TRUE); button(logrow, _("Browse…"), G_CALLBACK(windows_console_log_choose), tab);
+    windows_workspace_rotation(tab, tab->advanced);
     GtkWidget *line_exp = gtk_expander_new(_("Serial lines")); append(tab->advanced, line_exp);
     GtkWidget *line_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6); gtk_expander_set_child(GTK_EXPANDER(line_exp), line_box);
     const char *defaults[] = {_("Unchanged"), _("Low"), _("High"), NULL};
@@ -237,6 +250,9 @@ void windows_console_new_tab(App *app, const TioSessionConfig *config)
     tab->view = GTK_TEXT_VIEW(gtk_text_view_new()); tio_ui_console_text(tab->view);
     windows_console_apply_font(tab);
     tab->highlighter = tio_highlighter_new(gtk_text_view_get_buffer(tab->view));
+    g_autoptr(GError) rules_error = NULL;
+    if (!tio_highlighter_rules(tab->highlighter, app->settings.highlight_rules, &rules_error))
+        set_status(tab, rules_error->message);
     g_signal_connect(gtk_text_view_get_buffer(tab->view), "changed", G_CALLBACK(windows_console_serial_search_buffer_changed), tab);
     tab->scroll = GTK_SCROLLED_WINDOW(gtk_scrolled_window_new()); gtk_widget_set_vexpand(GTK_WIDGET(tab->scroll), TRUE);
     gtk_scrolled_window_set_child(tab->scroll, GTK_WIDGET(tab->view));

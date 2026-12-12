@@ -4,26 +4,25 @@
 #include "release_ui.h"
 #include "serial_tools.h"
 #include "dialog_layout.h"
+#include "highlight_editor.h"
 #include "ui_vertical_layout.h"
 
 static void replay_clicked(GtkButton *b, gpointer data) { (void)b; App *app = data; tio_analyzer_open_replay(app->window); }
-typedef struct { App *app; GtkTextView *text; GtkLabel *status; } HighlightEditor;
+typedef struct { App *app; GtkWidget *rules; GtkLabel *status; } HighlightEditor;
 static void highlight_rules_save(GtkButton *button, gpointer data)
 {
     (void)button; HighlightEditor *editor = data;
-    GtkTextIter begin, end;
-    GtkTextBuffer *buffer = gtk_text_view_get_buffer(editor->text);
-    gtk_text_buffer_get_bounds(buffer, &begin, &end);
-    g_autofree gchar *ini = gtk_text_buffer_get_text(buffer, &begin, &end, FALSE);
     g_autoptr(GError) error = NULL;
+    g_autofree gchar *ini = tio_highlight_editor_text(editor->rules, &error);
+    if (!ini) { gtk_label_set_text(editor->status, error->message); return; }
     for (guint i = 0; i < editor->app->tabs->len; ++i) {
         TioTab *tab = g_ptr_array_index(editor->app->tabs, i);
-        if (!tio_highlighter_rules(tab->highlighter, ini, &error)) { gtk_label_set_text(editor->status, error->message); return; }
+        if (!tio_highlighter_rules(tab->highlighter, ini, &error)) { gtk_label_set_text(editor->status, _(error->message)); return; }
     }
     g_free(editor->app->settings.highlight_rules);
     editor->app->settings.highlight_rules = g_strdup(ini);
     if (!tio_native_console_save(editor->app, &error)) gtk_label_set_text(editor->status, error->message);
-    else gtk_label_set_text(editor->status, _("Saved for all sessions; applies to incoming lines"));
+    else gtk_label_set_text(editor->status, _("Saved for all sessions; current receive text is recolored"));
 }
 static void on_highlight_rules(GtkButton *button, gpointer data)
 {
@@ -32,25 +31,15 @@ static void on_highlight_rules(GtkButton *button, gpointer data)
     gtk_window_set_title(GTK_WINDOW(window), _("Custom highlight rules"));
     gtk_window_set_transient_for(GTK_WINDOW(window), GTK_WINDOW(app->window));
     gtk_window_set_destroy_with_parent(GTK_WINDOW(window), TRUE);
-    gtk_window_set_default_size(GTK_WINDOW(window), 650, 460);
+    gtk_window_set_default_size(GTK_WINDOW(window), 680, 520);
     HighlightEditor *editor = g_new0(HighlightEditor, 1); editor->app = app;
     g_object_set_data_full(G_OBJECT(window), "highlight-editor", editor, g_free);
     GtkWidget *box = tio_ui_vertical(8);
     gtk_widget_set_margin_start(box, 12); gtk_widget_set_margin_end(box, 12);
     gtk_widget_set_margin_top(box, 12); gtk_widget_set_margin_bottom(box, 12);
     tio_dialog_scroll_content(GTK_WINDOW(window), box);
-    GtkWidget *hint = gtk_label_new(_("Add up to 32 [rule:name] sections with pattern, color and optional bold=true. Rules are case-insensitive with bounded regex matching. Clear the text to reset. Included in configuration exports."));
-    tio_dialog_wrap(GTK_LABEL(hint)); gtk_box_append(GTK_BOX(box), hint);
-    editor->text = GTK_TEXT_VIEW(gtk_text_view_new());
-    gtk_text_view_set_monospace(editor->text, TRUE);
-    const char *text = app->settings.highlight_rules;
-    gtk_text_buffer_set_text(gtk_text_view_get_buffer(editor->text), text && *text ? text :
-        "[rule:board-alert]\npattern=OVERCURRENT|WATCHDOG\ncolor=#ff6699\nbold=true\n", -1);
-    GtkWidget *scroll = gtk_scrolled_window_new(); gtk_widget_set_vexpand(scroll, TRUE);
-    gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(scroll), TRUE);
-    gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(scroll), 460);
-    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll), GTK_WIDGET(editor->text));
-    gtk_box_append(GTK_BOX(box), scroll);
+    editor->rules = tio_highlight_editor_new(app->settings.highlight_rules, native_translate);
+    gtk_box_append(GTK_BOX(box), editor->rules);
     editor->status = GTK_LABEL(gtk_label_new("")); tio_dialog_wrap(editor->status);
     gtk_box_append(GTK_BOX(box), GTK_WIDGET(editor->status));
     GtkWidget *save = gtk_button_new_with_label(_("Validate and save"));

@@ -36,10 +36,13 @@ typedef struct {
     gchar *line_ending; /* none, lf, cr or crlf */
     guint output_delay;
     guint output_line_delay;
+    guint timed_interval_ms; /* 100..3600000; preset only, never auto-start */
+    guint timed_count; /* 0 unlimited, otherwise 1..1000000 */
     gboolean logging;
     gchar *log_directory;
     gchar *log_file; /* empty means tio-gui generates a dated name */
     gboolean log_append;
+    guint log_rotate_mb, log_rotate_seconds, log_keep_files;
     gboolean log_strip;
     GPtrArray *quick_groups; /* TioQuickGroup *, NULL until legacy migration */
     gchar *quick_labels[TIO_GUI_QUICK_BUTTON_COUNT];

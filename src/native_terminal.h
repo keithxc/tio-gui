@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #pragma once
 #include <gtk/gtk.h>
+#include "highlighter.h"
 typedef struct _TioNativeTerminal TioNativeTerminal;
 typedef void (*TioTerminalOutput)(const char *, gsize, gpointer);
 typedef gboolean (*TioTerminalPasteCheck)(guint64 generation, gpointer data);
@@ -16,3 +17,6 @@ void tio_terminal_paste_checked(TioNativeTerminal *terminal, const char *text,
                                 guint64 generation, TioTerminalPasteCheck check);
 void tio_terminal_clear(TioNativeTerminal *terminal);
 void tio_terminal_free(TioNativeTerminal *terminal);
+
+/* Share receive keyword rules with the native ANSI CRT without rewriting text. */
+void tio_terminal_set_highlighter(TioNativeTerminal *terminal, TioHighlighter *source);

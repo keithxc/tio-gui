@@ -20,6 +20,10 @@ typedef struct {
     gboolean clear_on_send;
     guint initial_mode; /* 0 escaped text, 1 HEX, 2 literal UTF-8 bytes */
     void (*status)(const char *message, gpointer user); /* optional diagnostics */
+    /* Optional preset storage, owned by the backend until shutdown. Appended
+     * for standalone callers: NULL preserves the historical 1000/0 defaults.
+     * Only interval/count are stored; drafts and live run tokens stay private. */
+    guint *timed_interval_ms, *timed_count;
 } TioComposerBackend;
 
 /* Owns entry::activate and send::clicked; callers must not also connect them.
@@ -40,7 +44,9 @@ void tio_composer_complete(GtkWidget *page, guint64 token, gboolean ok);
  * sufficient). Token-based backends should use complete instead. */
 void tio_composer_tx(GtkWidget *page, gsize length);
 /* Call after backend connection/busy state changes (native tick may call it
- * cheaply). Cached payload/preview and unchanged GTK properties stay intact. */
+ * cheaply). Also call after replacing a tab's config, including profile load.
+ * Bound timed presets sync without starting/stopping a run or changing its
+ * snapshot. Cached payload/preview and unchanged GTK properties stay intact. */
 void tio_composer_refresh(GtkWidget *page);
 
 /* Must run before freeing the backend/tab, even if page has external refs. */

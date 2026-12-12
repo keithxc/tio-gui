@@ -27,6 +27,12 @@ if(NOT TIO_GUI_BUILD_DESKTOP)
 endif()
 
 include(cmake/SettingsSources.cmake)
+set(TIO_HIGHLIGHT_SOURCES src/highlighter.c src/highlight_rules.c)
+set(TIO_PROFILE_SOURCES
+  src/workspace_profile.c src/workspace_profile_json.c src/workspace_profile_serial.c
+  src/workspace_profile_sequence.c src/workspace_profile_ui.c src/serial_options.c
+)
+set(TIO_LOG_SOURCES src/log_io.c src/log_rotation.c)
 set(TIO_PLOTTER_SOURCES
   src/serial_plotter.c src/serial_plotter_core.c src/serial_plotter_draw.c src/serial_plotter_export.c
 )
@@ -115,14 +121,14 @@ set(TIO_GUI_DESKTOP_SOURCES
 
 add_library(tio-gui-desktop STATIC
   src/release_ui.c
-  src/log_io.c
+  ${TIO_LOG_SOURCES} src/log_rotation_controls.c
+  ${TIO_PROFILE_SOURCES} src/highlight_editor.c
   src/console_search.c
   ${TIO_GUI_DESKTOP_SOURCES}
   ${TIO_SETTINGS_SOURCES}
-  src/highlighter.c
+  ${TIO_HIGHLIGHT_SOURCES}
   src/quick_presets.c
   ${TIO_SERIAL_WORKSPACE_SOURCES}
-  src/serial_options.c
   src/connection_state.c
   src/log_model.c
   src/analyzer.c
@@ -146,7 +152,7 @@ target_link_libraries(tio-gui-desktop PUBLIC
   PkgConfig::PCRE2
   PkgConfig::JSON_GLIB
 )
-target_compile_definitions(tio-gui-desktop PUBLIC
+target_compile_definitions(tio-gui-desktop PRIVATE TIO_APP_CATALOG PUBLIC
   TIO_GUI_VERSION="${PROJECT_VERSION}"
   TIO_GUI_LOCALE_DIR="${CMAKE_INSTALL_FULL_LOCALEDIR}"
   TIO_GUI_BUILD_LOCALE_DIR="${CMAKE_CURRENT_BINARY_DIR}/locale"
@@ -219,7 +225,7 @@ if(BUILD_TESTING)
   add_test(NAME payload COMMAND payload-test)
   add_executable(highlighter-test
     tests/highlighter_test.c
-    src/highlighter.c
+    ${TIO_HIGHLIGHT_SOURCES}
   )
   target_include_directories(highlighter-test PRIVATE src)
   target_link_libraries(highlighter-test PRIVATE PkgConfig::GTK4)

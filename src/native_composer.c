@@ -35,7 +35,8 @@ void tio_native_composer_setup(Tab *tab)
 {
     if (!tab || !tab->page) return;
     TioComposerBackend backend = {.probe=probe, .send=send, .history=history,
-        .history_items=items, .translate=native_translate, .user=tab, .initial_mode=0, .status=status};
+        .history_items=items, .translate=native_translate, .user=tab, .initial_mode=0, .status=status,
+        .timed_interval_ms=&tab->config.timed_interval_ms, .timed_count=&tab->config.timed_count};
     tio_composer_attach(tab->page, tab->workspace.root, tab->send, tab->ending, tab->send_button, &backend);
     tio_composer_bind_hex(tab->page, tab->hex_tx);
 }

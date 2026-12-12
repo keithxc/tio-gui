@@ -3,6 +3,7 @@
 #include "serial_tools.h"
 #include "native_instrument.h"
 #include "transfer_controls.h"
+#include "log_rotation_controls.h"
 
 static GtkSpinButton *tool_spin(GtkWidget *box, const char *label, guint maximum, guint value)
 {
@@ -100,7 +101,11 @@ void tio_native_console_tools_controls(Tab *tab)
     GtkWidget *b = tio_native_console_button(r, _("Receive into folder…"), G_CALLBACK(tio_native_console_transfer_choose), tab); g_object_set_data(G_OBJECT(b), "receive", GINT_TO_POINTER(1));
     tio_native_console_button(r, _("Cancel transfer"), G_CALLBACK(tio_native_console_transfer_cancel), tab);
     tab->transfer_status = GTK_LABEL(tio_native_console_tool_hint(box, _("Choose an empty receive directory to protect existing files")));
-    box = tool_section(tab, _("Recording")); r = tio_ui_wrap_row(8); tio_native_console_append(box, r);
+    box = tool_section(tab, _("Recording"));
+    GtkWidget *rotation = tio_log_rotation_controls(&tab->config);
+    g_object_set_data(G_OBJECT(tab->page), "log-rotation-controls", rotation);
+    tio_native_console_append(box, rotation);
+    r = tio_ui_wrap_row(8); tio_native_console_append(box, r);
     tab->capture_part_spin = tool_spin(r, _("Part MiB"), 128, MAX(1, tab->config.capture_part_mb));
     gtk_spin_button_set_range(tab->capture_part_spin, 1, 128);
     tab->capture_time_spin = tool_spin(r, _("Part seconds (0=off)"), 86400, tab->config.capture_part_seconds);

@@ -5,13 +5,14 @@
 #include "desktop_instrument.h"
 #include "serial_composer.h"
 #include "command_deck.h"
+#include "log_rotation_controls.h"
 
 static gboolean close_after_capture(gpointer data)
 {
     TioApp *app = data;
     for (guint i = 0; i < app->tabs->len; ++i) {
         TioTab *tab = g_ptr_array_index(app->tabs, i);
-        if (tab->spawn_pending || !tio_capture_finished(tab->capture)) return G_SOURCE_CONTINUE;
+        if (tab->child_pid > 0 || tab->spawn_pending || tab->log_closing || !tio_capture_finished(tab->capture)) return G_SOURCE_CONTINUE;
     }
     app->close_capture_timer = 0;
     gtk_widget_set_sensitive(app->window, TRUE);
@@ -23,7 +24,7 @@ gboolean app_has_live_sessions(TioApp *app)
 {
     for (guint i = 0; i < app->tabs->len; ++i) {
         TioTab *tab = g_ptr_array_index(app->tabs, i);
-        if (tab->child_pid > 0 || tab->spawn_pending || !tio_capture_finished(tab->capture)) return TRUE;
+        if (tab->child_pid > 0 || tab->spawn_pending || tab->log_closing || !tio_capture_finished(tab->capture)) return TRUE;
     }
     return FALSE;
 }
@@ -146,7 +147,7 @@ gboolean on_window_close_request(GtkWindow *window, gpointer user_data)
     gboolean draining = FALSE;
     for (guint i = 0; i < app->tabs->len; ++i) {
         TioTab *tab = g_ptr_array_index(app->tabs, i);
-        draining |= tab->spawn_pending || !tio_capture_finished(tab->capture);
+        draining |= tab->child_pid > 0 || tab->spawn_pending || tab->log_closing || !tio_capture_finished(tab->capture);
     }
     if (draining) {
         gtk_widget_set_sensitive(app->window, FALSE);
@@ -189,6 +190,7 @@ void tio_tab_free(TioTab *tab)
     if (tab->sequence_window) gtk_window_destroy(GTK_WINDOW(tab->sequence_window));
     if (tab->analyzer_window) gtk_window_destroy(GTK_WINDOW(tab->analyzer_window));
     g_clear_pointer(&tab->log_model, tio_log_model_free);
+    g_clear_pointer(&tab->rotating_log, tio_log_unref);
     stop_session_timer(tab);
     raw_tap_stop(tab);
     if (tab->deferred_close_timer) g_source_remove(tab->deferred_close_timer);
@@ -205,6 +207,7 @@ void tio_tab_free(TioTab *tab)
     g_clear_pointer(&tab->pending_profile_delete, g_free);
     g_clear_pointer(&tab->observed_device, g_free);
     g_clear_pointer(&tab->disconnect_reason, g_free);
+    tio_log_rotation_controls_shutdown(g_object_get_data(G_OBJECT(tab->content), "log-rotation-controls"));
     tio_session_config_clear(&tab->config);
     g_clear_object(&tab->content);
     g_free(tab);

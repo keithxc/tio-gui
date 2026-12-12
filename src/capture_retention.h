@@ -35,3 +35,11 @@ void tio_capture_retention_written(TioCaptureRetention *retention, gsize bytes,
  * in the private directory, and reports that path in the error. */
 gboolean tio_capture_retention_prune(TioCaptureRetention *retention, guint keep_files,
                                     guint64 disk_limit, GError **error);
+
+#ifndef G_OS_WIN32
+/* Shared receive-log rotation: names must be single basenames. Forget drops
+ * identity anchors without deleting public files (unlimited retention). */
+gboolean tio_capture_retention_create_named(TioCaptureRetention *retention, const char *name,
+                                           int *fd, gchar **path, GError **error);
+void tio_capture_retention_forget(TioCaptureRetention *retention);
+#endif

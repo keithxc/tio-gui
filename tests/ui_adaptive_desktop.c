@@ -82,12 +82,38 @@ void matrix_workspace_dialogs(gpointer workspace, MatrixInspect inspect, gpointe
     MatrixWorkspace *f = workspace; TioTab *tab = f->tab; GtkWindow *window = GTK_WINDOW(f->app->window);
     g_assert_true(tab->observed_connected);
     matrix_folded(window, inspect, data);
+    matrix_inspect(GTK_WIDGET(window), "semantic-baseline", inspect, data);
+    graphene_rect_t normal_bounds;
+    g_assert_true(gtk_widget_compute_bounds(GTK_WIDGET(tab->terminal), GTK_WIDGET(window), &normal_bounds));
+    g_autofree char *custom = matrix_w15_highlight_editor(window, &f->app->settings, inspect, data);
+    g_assert_false(gtk_check_button_get_active(tab->highlight_toggle));
+    g_autofree char *vte_before = vte_terminal_get_text(tab->terminal, NULL, NULL, NULL);
+    guint previous_lines = matrix_w15_occurrences(vte_before, "semantic-complete");
+    matrix_w15_receive_text(f->master, &tab->rx_bytes, tab->highlight_view);
+    guint received_lines = 0;
+    const gint64 semantic_deadline = g_get_monotonic_time() + 5 * G_TIME_SPAN_SECOND;
+    do {
+        g_autofree char *text = vte_terminal_get_text(tab->terminal, NULL, NULL, NULL);
+        received_lines = matrix_w15_occurrences(text, "semantic-complete");
+        if (received_lines > previous_lines) break;
+        matrix_spin(5);
+    } while (g_get_monotonic_time() < semantic_deadline);
+    g_assert_cmpuint(received_lines, ==, previous_lines + 1);
+    /* VTE keeps its transport terminal. Its production semantic page uses
+     * GtkTextBuffer spans; verify those while proving the normal VTE viewport
+     * survives the editor and page switch with exactly its previous bounds. */
+    matrix_w15_semantic_spans(tab->highlight_view, custom, TRUE);
+    matrix_inspect(GTK_WIDGET(window), "semantic-normal-restored", inspect, data);
+    matrix_w15_same_viewport(GTK_WIDGET(tab->terminal), window, &normal_bounds);
     gtk_check_button_set_active(tab->highlight_toggle, TRUE);
+    matrix_inspect(GTK_WIDGET(window), "wave15-vte-semantic", inspect, data);
     inspect(GTK_WIDGET(tab->highlight_view), "connected-highlighted", data);
     gtk_search_bar_set_search_mode(tab->search_bar, TRUE);
     matrix_inspect(GTK_WIDGET(window), "search-highlighted", inspect, data);
     gtk_search_bar_set_search_mode(tab->search_bar, FALSE);
     gtk_check_button_set_active(tab->highlight_toggle, FALSE);
+    matrix_inspect(GTK_WIDGET(window), "semantic-normal-restored", inspect, data);
+    matrix_w15_same_viewport(GTK_WIDGET(tab->terminal), window, &normal_bounds);
     GtkWidget *disclosure = tab->session_settings_expander; g_assert_nonnull(disclosure);
     GtkWidget *advanced;
     if (GTK_IS_MENU_BUTTON(disclosure)) advanced = matrix_open_menu(disclosure);
@@ -106,6 +132,7 @@ void matrix_workspace_dialogs(gpointer workspace, MatrixInspect inspect, gpointe
         if (!strcmp(states[i], "transfer"))
             matrix_transfer_modes(advanced, tab->transfer_protocol, inspect, data);
         if (!strcmp(states[i], "recording")) {
+            matrix_w15_rotation(tab->content, advanced, &tab->config, inspect, data);
             GtkSpinButton *spins[] = {tab->capture_part_spin, tab->capture_time_spin,
                                      tab->capture_keep_spin, tab->capture_disk_spin};
             matrix_recording_controls(advanced, spins, inspect, data);
@@ -126,8 +153,30 @@ void matrix_workspace_dialogs(gpointer workspace, MatrixInspect inspect, gpointe
     matrix_telemetry(tab->analyzer_window, window, &tab->capture, tab->log_model,
                      f->master, g_get_user_config_dir(), f, matrix_receive, inspect, data);
     matrix_plugin(tab->analyzer_window, window, inspect, data); matrix_close_popup(tab->analyzer_window);
+    if (!tio_settings_find_profile(&f->app->settings, "W15 portable")) {
+        /* Save through the real localized profile action before exporting it. */
+        if (GTK_IS_EXPANDER(disclosure)) gtk_expander_set_expanded(GTK_EXPANDER(disclosure), TRUE);
+        matrix_w15_reveal(GTK_WIDGET(tab->profile_button));
+        GtkWidget *profiles = matrix_open_menu(GTK_WIDGET(tab->profile_button));
+        matrix_click(matrix_w15_label(profiles, "Save as new profile…"));
+        matrix_close_popup(profiles);
+        GtkWidget *dialog = matrix_transient(window, "profile-dialog");
+        GtkWidget *entry = matrix_w15_type(dialog, GTK_TYPE_ENTRY);
+        g_assert_true(GTK_IS_ENTRY(entry));
+        g_assert_cmpstr(gtk_entry_get_placeholder_text(GTK_ENTRY(entry)), ==, _("Profile name"));
+        gtk_editable_set_text(GTK_EDITABLE(entry), "W15 portable");
+        matrix_click(matrix_w15_label(dialog, "Save"));
+        g_assert_nonnull(tio_settings_find_profile(&f->app->settings, "W15 portable"));
+        if (GTK_IS_EXPANDER(disclosure)) gtk_expander_set_expanded(GTK_EXPANDER(disclosure), FALSE);
+    }
     GtkWidget *preferences = matrix_open_menu(GTK_WIDGET(f->app->settings_button));
-    matrix_inspect(preferences, "preferences", inspect, data); matrix_close_popup(preferences);
+    matrix_inspect(preferences, "preferences", inspect, data);
+    capture_all_settings(tab);
+    capture_session_config(tab, &tab->config);
+    tio_settings_clear_tabs(&f->app->settings);
+    tio_settings_add_tab(&f->app->settings, &tab->config);
+    matrix_w15_profiles(preferences, window, &f->app->settings, inspect, data);
+    matrix_close_popup(preferences);
     on_about_clicked(NULL, f->app); GtkWidget *about = matrix_transient(window, "diagnostic-buffer");
     matrix_dialog(about, window, "about", inspect, data);
     /* About owns a bounded asynchronous tio --version query. Drain it before

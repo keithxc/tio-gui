@@ -159,7 +159,9 @@ void windows_console_connect_clicked(GtkButton *button_, gpointer data)
         if (!*entry(tab->log_path)) { set_status(tab, _("Choose a log file first")); return; }
         g_autofree gchar *directory = g_path_get_dirname(entry(tab->log_path));
         g_mkdir_with_parents(directory, 0700);
-        tab->log = tio_log_open(entry(tab->log_path), &error);
+        tab->log = tio_log_open_rotating(entry(tab->log_path),
+            &(TioLogRotationPolicy){(guint64)tab->config.log_rotate_mb * 1024 * 1024,
+                tab->config.log_rotate_seconds, tab->config.log_keep_files}, &error);
         if (!tab->log) { set_status(tab, error->message); return; }
     }
     tab->serial = tio_native_start(&config, &error);

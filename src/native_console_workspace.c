@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+#include "serial_parity_ui.h"
 #include "native_console_private.h"
 #include "native_composer.h"
 #include "native_display.h"
@@ -6,6 +7,7 @@
 #include "native_deck.h"
 #include "command_deck.h"
 #include "log_io_ui.h"
+#include "log_rotation_controls.h"
 #include "serial_tools.h"
 #include "ui_vertical_layout.h"
 static void rename_tab(GtkGestureClick *gesture, int presses, double x, double y, gpointer data);
@@ -37,6 +39,7 @@ static void console_bar_attach(GtkGrid *grid, Tab *tab, GtkScrolledWindow *scrol
 
 void tio_native_console_tab_free(Tab *tab)
 {
+    tio_log_rotation_controls_shutdown(g_object_get_data(G_OBJECT(tab->page), "log-rotation-controls"));
     tio_command_deck_page_shutdown(tab->page);
     tio_composer_shutdown(tab->page);
     tab->closing = TRUE; g_object_set_data(G_OBJECT(tab->page), "tab", NULL);
@@ -250,10 +253,18 @@ void tio_native_console_new_tab(App *app, const TioSessionConfig *config)
     tab->device = GTK_ENTRY(gtk_entry_new()); tio_native_console_text(tab->device, config->device);
     connection_field(card, _("Device"), GTK_WIDGET(tab->device));
     const char *bits[] = {"5", "6", "7", "8", NULL}, *stops[] = {"1", "2", NULL};
-    const char *parity[] = {_("None"), _("Odd"), _("Even"), NULL}, *flow[] = {_("None"), "RTS/CTS", "XON/XOFF", NULL};
+    guint parity_index = tio_serial_parity_index(config->parity);
+    const char *parity[] = {_("None"), _("Odd"), _("Even"), _("Mark (unsupported)"), _("Space (unsupported)"), NULL};
+    if (parity_index < 3) parity[3] = NULL;
+    const char *flow[] = {_("None"), "RTS/CTS", "XON/XOFF", NULL};
     tab->bits = tio_native_console_dropdown(NULL, NULL, bits, (guint)CLAMP(atoi(config->data_bits) - 5, 0, 3));
     tab->stops = tio_native_console_dropdown(NULL, NULL, stops, g_str_equal(config->stop_bits, "2"));
-    tab->parity = tio_native_console_dropdown(NULL, NULL, parity, g_str_equal(config->parity, "odd") ? 1 : g_str_equal(config->parity, "even") ? 2 : 0);
+    tab->parity = tio_native_console_dropdown(NULL, NULL, parity, parity_index);
+    const char *parity_sources[] = {"None", "Odd", "Even", "Mark (unsupported)", "Space (unsupported)"};
+    for (guint i = 0; i < (parity_index < 3 ? 3u : 5u); ++i) {
+        g_autofree char *key = g_strdup_printf("i18n-choice-%u", i);
+        tio_ui_message(GTK_WIDGET(tab->parity), key, parity_sources[i]);
+    }
     tab->flow = tio_native_console_dropdown(NULL, NULL, flow, g_str_equal(config->flow, "hard") ? 1 : g_str_equal(config->flow, "soft") ? 2 : 0);
     /* Framing reads as one sentence: compact pairs packed from the left. */
     GtkWidget *framing = tio_ui_wrap_row(8); tio_native_console_append(card, framing);
@@ -321,6 +332,7 @@ void tio_native_console_new_tab(App *app, const TioSessionConfig *config)
     tab->console_stack = GTK_STACK(gtk_stack_new()); gtk_stack_set_vhomogeneous(tab->console_stack, FALSE);
     gtk_stack_add_named(tab->console_stack, GTK_WIDGET(tab->scroll), "highlight");
     tab->terminal = tio_terminal_new(tio_native_console_terminal_output, tab);
+    tio_terminal_set_highlighter(tab->terminal, tab->highlighter);
     GtkTextView *terminal_view = tio_terminal_view(tab->terminal); tio_native_console_font(GTK_WIDGET(terminal_view), app->settings.font_size);
     GtkWidget *terminal_scroll = gtk_scrolled_window_new();
     gtk_widget_add_css_class(terminal_scroll, "tio-terminal-viewport");

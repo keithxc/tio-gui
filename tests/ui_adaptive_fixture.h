@@ -35,7 +35,7 @@ static GtkWidget *matrix_find(GtkWidget *root, const char *id, gboolean menu)
         GTK_IS_EXPANDER(root) ? gtk_expander_get_label(GTK_EXPANDER(root)) :
         GTK_IS_LABEL(root) ? gtk_label_get_text(GTK_LABEL(root)) : NULL;
     if ((!menu || GTK_IS_MENU_BUTTON(root)) &&
-        (!g_strcmp0(source, id) || !g_strcmp0(label, _(id)) ||
+        (!g_strcmp0(source, id) || !g_strcmp0(gtk_widget_get_name(root), id) || !g_strcmp0(label, _(id)) ||
          !g_strcmp0(gtk_widget_get_tooltip_text(root), _(id)))) return root;
     for (GtkWidget *child = gtk_widget_get_first_child(root); child; child = gtk_widget_get_next_sibling(child)) {
         GtkWidget *found = matrix_find(child, id, menu);
@@ -362,3 +362,7 @@ static void matrix_plugin(GtkWidget *analyzer, GtkWindow *window, MatrixInspect 
 }
 #include "ui_adaptive_telemetry.h"
 #include "ui_adaptive_update.h"
+#include "ui_adaptive_wave15.h"
+#include "ui_adaptive_wave15_rotation.h"
+#include "ui_adaptive_wave15_semantic.h"
+#include "ui_adaptive_wave15_profiles.h"

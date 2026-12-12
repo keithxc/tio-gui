@@ -215,7 +215,9 @@ void tio_native_console_connect_clicked(GtkButton *button_, gpointer data)
         if (!*tio_native_console_entry(tab->log_path)) { tio_native_console_set_status(tab, _("Choose a log file first")); return; }
         g_autofree gchar *directory = g_path_get_dirname(tio_native_console_entry(tab->log_path));
         g_mkdir_with_parents(directory, 0700);
-        tab->log = tio_log_open(tio_native_console_entry(tab->log_path), &error);
+        tab->log = tio_log_open_rotating(tio_native_console_entry(tab->log_path),
+            &(TioLogRotationPolicy){(guint64)tab->config.log_rotate_mb * 1024 * 1024,
+                tab->config.log_rotate_seconds, tab->config.log_keep_files}, &error);
         if (!tab->log) { tio_native_console_set_status(tab, error->message); return; }
     }
     config.auto_connect = tio_native_console_choice(tab->auto_connect); config.exclude_devices = tio_native_console_entry(tab->exclude_devices); config.device_id = tab->config.device_id;

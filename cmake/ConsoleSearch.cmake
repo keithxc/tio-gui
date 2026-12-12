@@ -2,7 +2,7 @@ if(BUILD_TESTING)
   add_executable(console-search-test
     tests/console_search_test.c
     src/console_search.c
-    src/highlighter.c)
+    ${TIO_HIGHLIGHT_SOURCES})
   target_compile_definitions(console-search-test PRIVATE TIO_SEARCH_TEST_CLOCK)
   target_include_directories(console-search-test PRIVATE src)
   target_link_libraries(console-search-test PRIVATE PkgConfig::GTK4 PkgConfig::PCRE2)

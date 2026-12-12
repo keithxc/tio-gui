@@ -2746,3 +2746,837 @@ msgstr "무시한 공지 복원"
 #. Software update status, notice, or control.
 msgid "Ignore This Version"
 msgstr "이 버전 무시"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/capture_retention.c:204
+msgid "Invalid part basename"
+msgstr "분할 파일 이름이 올바르지 않습니다"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/desktop_backup.c:11
+msgid "Finish closing sessions before importing settings"
+msgstr "세션이 완전히 닫힌 후 설정을 가져오세요"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/desktop_backup.c:36
+msgid "Portable workspace imported"
+msgstr "휴대용 작업 공간을 가져왔습니다"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/desktop_backup.c:60 src/native_console_settings.c:201
+msgid "Export workspace JSON…"
+msgstr "작업 공간 JSON 내보내기…"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/desktop_backup.c:60 src/native_console_settings.c:203
+msgid "Import workspace JSON…"
+msgstr "작업 공간 JSON 가져오기…"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/desktop_connection.c:127
+msgid "log rotating"
+msgstr "로그 분할 중"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/desktop_serial_tools.c:36 src/native_console_dialogs.c:25
+msgid "Saved for all sessions; current receive text is recolored"
+msgstr "모든 세션에 저장하고 현재 수신 텍스트의 색상을 갱신했습니다"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:81 src/highlight_editor.c:131
+#: src/highlight_rules.c:90
+msgid "At most 32 highlight rules"
+msgstr "강조 규칙은 최대 32개입니다"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:91 src/highlight_editor.c:92
+msgid "Receive keyword or pattern"
+msgstr "수신 키워드 또는 패턴"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:96
+msgid "Remove"
+msgstr "삭제"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:100
+msgid "Literal substring"
+msgstr "문자열 포함"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:100
+msgid "Safe ERE"
+msgstr "안전한 ERE"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:100
+msgid "Legacy regex"
+msgstr "기존 정규식"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:101
+msgid "Error"
+msgstr "오류"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:101
+msgid "Warning"
+msgstr "경고"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:101
+msgid "OK"
+msgstr "정상"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:101
+msgid "Info"
+msgstr "정보"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:101
+msgid "Boot"
+msgstr "부팅"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:101
+msgid "Custom"
+msgstr "사용자 지정"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:104
+msgid "Match mode"
+msgstr "일치 방식"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:104
+msgid "Semantic color"
+msgstr "의미별 색상"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:110
+msgid "Custom color (for example #b45e4a)"
+msgstr "사용자 지정 색상(예: #b45e4a)"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:112
+msgid "Ignore case"
+msgstr "대소문자 무시"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:113
+msgid "Bold"
+msgstr "굵게"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:148
+msgid "Highlight receive keywords without changing log text. Up to 32 rules; later rules win. Safe ERE supports alternation, groups and single-character repeats; repeated groups and extensions are unavailable."
+msgstr "로그 내용을 바꾸지 않고 수신 키워드를 강조합니다. 최대 32개 규칙을 지원하며 뒤의 규칙이 우선합니다. 안전한 ERE는 선택, 그룹, 단일 문자 반복을 지원합니다. 그룹 반복과 확장은 지원하지 않습니다."
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:152
+msgid "Add rule"
+msgstr "규칙 추가"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:152
+msgid "Error / Warning / Ready presets"
+msgstr "오류 / 경고 / 준비 프리셋"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:152
+msgid "Clear custom rules"
+msgstr "사용자 규칙 지우기"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_editor.c:172
+msgid "Existing rules are invalid. Clear custom rules to replace them."
+msgstr "기존 규칙이 올바르지 않습니다. 사용자 규칙을 지운 뒤 다시 설정하세요."
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_rules.c:39
+msgid "ERE escapes may only quote punctuation; backreferences and extensions are unavailable"
+msgstr "ERE에서는 문장 부호만 이스케이프할 수 있습니다. 역참조와 확장은 지원하지 않습니다"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_rules.c:45
+msgid "ERE extensions are unavailable; use ordinary groups"
+msgstr "ERE 확장은 지원하지 않습니다. 일반 그룹을 사용하세요"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_rules.c:48
+msgid "ERE repeats must follow a single character or character class, never a group or another repeat"
+msgstr "ERE 반복 기호는 단일 문자나 문자 클래스 뒤에 와야 합니다. 그룹이나 다른 반복 기호 뒤에는 올 수 없습니다"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_rules.c:51 src/highlight_rules.c:53
+msgid "ERE repeat bounds must be between 0 and 256"
+msgstr "ERE 반복 횟수는 0~256이어야 합니다"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_rules.c:59
+msgid "Incomplete ERE escape or character class"
+msgstr "ERE 이스케이프 또는 문자 클래스가 완성되지 않았습니다"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_rules.c:73
+msgid "Highlight rules must be valid UTF-8 and fit in 64 KiB"
+msgstr "강조 규칙은 올바른 UTF-8이며 64 KiB 이하여야 합니다"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_rules.c:84
+msgid "Duplicate highlight rule names are unavailable"
+msgstr "강조 규칙 이름은 중복될 수 없습니다"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_rules.c:97
+msgid "Each [rule:name] needs a nonempty pattern up to 1024 bytes"
+msgstr "각 [rule:name]에는 비어 있지 않은 1024바이트 이하의 패턴이 필요합니다"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_rules.c:107
+msgid "Choose Error, Warning, OK, Info, Boot or a custom color"
+msgstr "오류, 경고, 정상, 정보, 부팅 또는 사용자 지정 색상을 선택하세요"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/highlight_rules.c:116
+msgid "Highlight match mode must be literal, ere or regex"
+msgstr "강조 일치 모드는 literal, ere 또는 regex여야 합니다"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_io.c:102
+msgid "Invalid log rotation policy"
+msgstr "로그 순환 설정이 올바르지 않습니다"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_io.c:144
+#, c-format
+msgid "Could not create log pipe: %s"
+msgstr "로그 파이프를 만들 수 없습니다: %s"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_io.c:148
+#, c-format
+msgid "Could not protect log pipe: %s"
+msgstr "로그 파이프를 보호할 수 없습니다: %s"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_io.c:166
+msgid "Rotating child logs require asynchronous completion"
+msgstr "하위 프로세스의 순환 로그는 비동기로 완료해야 합니다"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation.c:57
+msgid "Log part number exhausted"
+msgstr "로그 분할 번호를 모두 사용했습니다"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation.c:72
+#, c-format
+msgid "Could not exclusively create log part (Windows error %lu)"
+msgstr "로그 분할 파일을 단독으로 만들 수 없습니다(Windows 오류 %lu)"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation.c:77
+msgid "Could not pin log identity"
+msgstr "로그 파일 식별 정보를 고정할 수 없습니다"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation.c:80
+msgid "Could not open log descriptor"
+msgstr "로그 파일 디스크립터를 열 수 없습니다"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation.c:93
+msgid "Invalid log rotation policy or path"
+msgstr "로그 순환 설정 또는 경로가 올바르지 않습니다"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation.c:97
+msgid "Invalid log basename"
+msgstr "로그 파일 이름이 올바르지 않습니다"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation.c:112
+msgid "This directory cannot safely retain a limited number of log files"
+msgstr "이 폴더에서는 보관할 로그 파일 수를 안전하게 제한할 수 없습니다"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation.c:125 src/log_rotation.c:150
+msgid "Could not close log part"
+msgstr "로그 분할 파일을 닫을 수 없습니다"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation.c:144
+msgid "Rotating log is closed"
+msgstr "순환 로그가 닫혀 있습니다"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation.c:166
+#, c-format
+msgid "Could not expire owned log part (Windows error %lu)"
+msgstr "이번 기록의 만료된 로그 분할 파일을 삭제할 수 없습니다(Windows 오류 %lu)"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation_controls.c:50 src/log_rotation_controls.c:51
+#: src/log_rotation_controls.c:59 src/log_rotation_controls.c:60
+msgid "Off"
+msgstr "끄기"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation_controls.c:51 src/log_rotation_controls.c:61
+msgid "Hourly"
+msgstr "매시간"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation_controls.c:51 src/log_rotation_controls.c:62
+msgid "Daily"
+msgstr "매일"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation_controls.c:63 src/log_rotation_controls.c:66
+msgid "Rotate log at"
+msgstr "분할 크기"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation_controls.c:64 src/log_rotation_controls.c:67
+msgid "Rotate log every"
+msgstr "분할 간격"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation_controls.c:65 src/log_rotation_controls.c:68
+msgid "Keep log files (0=all)"
+msgstr "보관 수(0=모두)"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/log_rotation_controls.c:69
+msgid "Rotation creates dated sibling files on the next connection. Retention removes only files from that recording. Existing files are kept."
+msgstr "다음 연결부터 같은 폴더에 날짜가 붙은 분할 파일을 만듭니다. 보관 정책은 해당 기록의 파일에만 적용되며 기존 파일은 유지됩니다."
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/windows_workspace_ui.c:72
+msgid "Highlight rules changed. Reopen the editor before saving."
+msgstr "강조 규칙이 변경되었습니다. 편집기를 다시 연 뒤 저장하세요."
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/windows_workspace_ui.c:77
+msgid "Invalid highlight rules"
+msgstr "강조 규칙이 올바르지 않습니다"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/windows_workspace_ui.c:86
+msgid "Highlight rules saved"
+msgstr "강조 규칙을 저장했습니다"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/windows_workspace_ui.c:92 src/windows_workspace_ui.c:93
+msgid "Highlight rules"
+msgstr "강조 규칙"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/windows_workspace_ui.c:142
+msgid "The application is closing"
+msgstr "앱을 종료하고 있습니다"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/windows_workspace_ui.c:148
+msgid "Disconnect all sessions and finish recording before importing a workspace"
+msgstr "작업 공간을 가져오기 전에 모든 세션의 연결을 끊고 기록을 끝내세요"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/windows_workspace_ui.c:184
+msgid "Export portable workspace…"
+msgstr "휴대용 작업 공간 내보내기…"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/windows_workspace_ui.c:186
+msgid "Import portable workspace…"
+msgstr "휴대용 작업 공간 가져오기…"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/windows_workspace_ui.c:193
+msgid "Saved profiles"
+msgstr "저장된 프로필"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/windows_workspace_ui.c:202 src/windows_workspace_ui.c:203
+msgid "Portable workspace and highlighting"
+msgstr "휴대용 작업 공간 및 강조"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/windows_workspace_ui.c:207
+msgid "Highlight rules…"
+msgstr "강조 규칙…"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:20
+msgid "unsupported schema_version or unknown root fields"
+msgstr "지원하지 않는 schema_version 또는 알 수 없는 최상위 필드"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:24
+msgid "profiles limit"
+msgstr "프로필 수 제한 초과"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:28
+msgid "profile fields"
+msgstr "프로필 필드가 올바르지 않습니다"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:30
+msgid "invalid or duplicate profile name"
+msgstr "프로필 이름이 올바르지 않거나 중복됩니다"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:38
+msgid "sessions limit"
+msgstr "세션 수 제한 초과"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:41
+msgid "session fields"
+msgstr "세션 필드가 올바르지 않습니다"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:43
+msgid "session name"
+msgstr "세션 이름이 올바르지 않습니다"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:52
+msgid "highlight rules"
+msgstr "강조 규칙이 올바르지 않습니다"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:75
+msgid "collection limit"
+msgstr "항목 수 제한 초과"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:122
+#, c-format
+msgid "\n%s: %s — kept existing"
+msgstr "\n%s: %s — 기존 항목 유지"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:133
+msgid "Quick Command group"
+msgstr "빠른 명령 그룹"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:155
+msgid "Sequence"
+msgstr "시퀀스"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:172
+msgid "Highlight rule"
+msgstr "강조 규칙"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:193
+msgid "Replace portable serial defaults, profiles, sessions, Quick Commands, sequences and highlight rules. Incoming sessions replace the tab layout; matching positions keep local devices and paths. An empty session list keeps the open tabs. History and appearance stay on this computer."
+msgstr "휴대용 직렬 포트 기본값, 프로필, 세션, 빠른 명령, 시퀀스, 강조 규칙을 교체합니다. 가져온 세션으로 탭 구성을 바꾸며 같은 위치의 로컬 장치와 경로는 유지됩니다. 세션 목록이 비어 있으면 열린 탭을 유지합니다. 이 컴퓨터의 기록과 모양은 유지됩니다."
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:194
+msgid "Merge adds new names. Existing serial defaults and same-name profiles, Quick Command groups, sequences and highlight rules are kept. Matching session positions keep their settings and gain new Quick Command groups; additional sessions open disconnected."
+msgstr "병합하면 새로운 이름의 항목이 추가됩니다. 기존 직렬 포트 기본값과 이름이 같은 프로필, 빠른 명령 그룹, 시퀀스, 강조 규칙은 유지됩니다. 같은 위치의 세션은 설정을 유지하고 새 빠른 명령 그룹을 추가합니다. 추가 세션은 연결되지 않은 상태로 열립니다."
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile.c:239
+msgid "merged collection limit exceeded"
+msgstr "병합된 항목 수 제한 초과"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_json.c:85
+msgid "choose UTF-8 JSON up to 2 MiB"
+msgstr "2 MiB 이하의 UTF-8 JSON을 선택하세요"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_json.c:92
+msgid "JSON syntax, depth, token or string limit"
+msgstr "JSON 구문, 깊이, 토큰 또는 문자열 제한 위반"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_json.c:101
+msgid "duplicate JSON member"
+msgstr "중복된 JSON 멤버"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_json.h:11
+#, c-format
+msgid "Invalid portable workspace: %s"
+msgstr "휴대용 작업 공간이 올바르지 않습니다: %s"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_sequence.c:41 src/workspace_profile_sequence.c:68
+msgid "sequences limit"
+msgstr "시퀀스 수 제한 초과"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_sequence.c:46
+msgid "sequence fields"
+msgstr "시퀀스 필드가 올바르지 않습니다"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_sequence.c:50
+msgid "sequence name or repeat"
+msgstr "시퀀스 이름 또는 반복 횟수가 올바르지 않습니다"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_sequence.c:52
+msgid "sequence steps"
+msgstr "시퀀스 단계가 올바르지 않습니다"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_sequence.c:60
+msgid "sequence payload or expect options"
+msgstr "시퀀스 전송 데이터 또는 응답 대기 옵션이 올바르지 않습니다"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_sequence.c:71
+msgid "sequence size"
+msgstr "시퀀스 크기 제한 초과"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:46
+msgid "missing Quick Command groups"
+msgstr "빠른 명령 그룹이 없습니다"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:53
+msgid "repair invalid Quick Command before sharing"
+msgstr "공유하기 전에 잘못된 빠른 명령을 수정하세요"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:60
+msgid "serial fields are missing or unknown"
+msgstr "직렬 포트 필드가 없거나 알 수 없습니다"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:11
+msgid "baud"
+msgstr "전송 속도"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:70
+msgid "baud must use decimal digits without leading zero"
+msgstr "전송 속도는 앞에 0이 없는 십진수여야 합니다"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:80
+msgid "log rotation policy"
+msgstr "로그 순환 설정이 올바르지 않습니다"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:86
+msgid "serial options or timed interval"
+msgstr "직렬 포트 옵션 또는 시간 간격이 올바르지 않습니다"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:88
+msgid "capture policy requires positive part/count and disk budget at least one part"
+msgstr "기록 분할 크기와 보관 수는 양수여야 하며 디스크 한도는 분할 파일 하나 이상이어야 합니다"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:90
+msgid "quick_groups"
+msgstr "빠른 명령 그룹"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_ui.c:41
+msgid "Settings changed. Close this preview and import again."
+msgstr "설정이 변경되었습니다. 미리보기를 닫고 다시 가져오세요."
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_ui.c:47
+msgid "Import failed; current settings were kept."
+msgstr "가져오지 못했습니다. 현재 설정은 유지됩니다."
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_ui.c:64
+#, c-format
+msgid "This option is unavailable: %s"
+msgstr "이 옵션을 사용할 수 없습니다: %s"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_ui.c:65
+msgid "Validation failed"
+msgstr "검증 실패"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_ui.c:72
+#, c-format
+msgid "Schema 1 · %u sessions · %u profiles · %u sequences"
+msgstr "스키마 1 · 세션 %u개 · 프로필 %u개 · 시퀀스 %u개"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_ui.c:74
+#, c-format
+msgid "\nDefaults: %s baud · %s/%s/%s · flow %s · ending %s"
+msgstr "\n기본값: %s보 · %s/%s/%s · 흐름 제어 %s · 줄 끝 %s"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_ui.c:77
+#, c-format
+msgid "\nTimed send: %u ms · count %u (0 unlimited)\nLog rotation: %u MiB / %u seconds · retain %u (0 unlimited)"
+msgstr "\n정기 전송: %u ms · 횟수 %u(0은 무제한)\n로그 분할: %u MiB / %u초 · 보관 %u개(0은 무제한)"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_ui.c:82
+#, c-format
+msgid "\nSession %u: %s · %s baud · %u Quick Command groups · timed %u ms × %u"
+msgstr "\n세션 %u: %s · %s보 · 빠른 명령 그룹 %u개 · 정기 전송 %u ms × %u"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_ui.c:91 src/workspace_profile_ui.c:173
+msgid "Import portable workspace"
+msgstr "휴대용 작업 공간 가져오기"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_ui.c:99
+msgid "Review validated portable workspace before applying"
+msgstr "적용하기 전에 검증된 휴대용 작업 공간을 확인하세요"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_ui.c:101
+msgid "Merge — keep existing names"
+msgstr "병합 — 기존 이름 유지"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_ui.c:101
+msgid "Replace portable settings"
+msgstr "휴대용 설정 교체"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_ui.c:113
+msgid "Apply import"
+msgstr "가져오기 적용"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_ui.c:173
+msgid "Export portable workspace"
+msgstr "휴대용 작업 공간 내보내기"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_ui.c:174
+msgid "Portable workspace (*.json)"
+msgstr "휴대용 작업 공간 (*.json)"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:11
+msgid "rs485_config"
+msgstr "RS-485 설정"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:11
+msgid "data_bits"
+msgstr "데이터 비트"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:11
+msgid "stop_bits"
+msgstr "정지 비트"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:12
+msgid "parity"
+msgstr "패리티"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:12
+msgid "flow"
+msgstr "흐름 제어"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:13
+msgid "line_ending"
+msgstr "줄 끝"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:13
+msgid "timestamp_format"
+msgstr "타임스탬프 형식"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:18
+msgid "dtr_default"
+msgstr "DTR 기본 상태"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:18
+msgid "rts_default"
+msgstr "RTS 기본 상태"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:18
+msgid "line_pulse_ms"
+msgstr "신호 펄스 길이(ms)"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:18
+msgid "auto_connect"
+msgstr "자동 연결"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:19
+msgid "capture_part_mb"
+msgstr "기록 분할 크기(MiB)"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:19
+msgid "capture_part_seconds"
+msgstr "기록 분할 시간(초)"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:20
+msgid "capture_keep_files"
+msgstr "기록 파일 보관 수"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:20
+msgid "capture_disk_mb"
+msgstr "기록 디스크 한도(MiB)"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:21
+msgid "timed_interval_ms"
+msgstr "정기 전송 간격(ms)"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:21
+msgid "timed_count"
+msgstr "정기 전송 횟수"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:22
+msgid "output_delay"
+msgstr "문자 전송 지연"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:22
+msgid "output_line_delay"
+msgstr "줄 전송 지연"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:23
+msgid "log_rotate_mb"
+msgstr "로그 분할 크기(MiB)"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:23
+msgid "log_rotate_seconds"
+msgstr "로그 분할 간격(초)"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:23
+msgid "log_keep_files"
+msgstr "로그 파일 보관 수"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:26
+msgid "reconnect"
+msgstr "자동 재연결"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:26
+msgid "connection_notify"
+msgstr "연결 알림"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:26
+msgid "connection_sound"
+msgstr "연결 알림음"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:26
+msgid "rs485"
+msgstr "RS-485"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:26
+msgid "logging"
+msgstr "로그 기록"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:27
+msgid "local_echo"
+msgstr "로컬 에코"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:27
+msgid "hex_output"
+msgstr "16진수 표시"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:27
+msgid "timestamps"
+msgstr "타임스탬프"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:27
+msgid "log_append"
+msgstr "로그에 추가"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c:27
+msgid "log_strip"
+msgstr "로그 제어 코드 제거"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c
+msgid "none"
+msgstr "없음"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c
+msgid "even"
+msgstr "짝수"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c
+msgid "odd"
+msgstr "홀수"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c
+msgid "mark"
+msgstr "마크"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c
+msgid "space"
+msgstr "스페이스"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c
+msgid "hard"
+msgstr "하드웨어"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c
+msgid "soft"
+msgstr "소프트웨어"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c
+msgid "lf"
+msgstr "LF"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c
+msgid "cr"
+msgstr "CR"
+
+#. Wave15: log rotation, receive highlighting, or portable workspace.
+#: src/workspace_profile_serial.c
+msgid "crlf"
+msgstr "CRLF"
+
+msgid "Mark (unsupported)"
+msgstr "마크(지원 안 됨)"
+
+msgid "Space (unsupported)"
+msgstr "스페이스(지원 안 됨)"

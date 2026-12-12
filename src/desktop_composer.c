@@ -46,6 +46,7 @@ void tio_desktop_composer_setup(TioTab *tab)
 {
     if (!tab || !tab->content) return;
     TioComposerBackend backend = {.probe=probe, .send=send, .history=history, .history_items=items,
-        .translate=ui_translate, .user=tab, .clear_on_send=TRUE, .initial_mode=2, .status=status};
+        .translate=ui_translate, .user=tab, .clear_on_send=TRUE, .initial_mode=2, .status=status,
+        .timed_interval_ms=&tab->config.timed_interval_ms, .timed_count=&tab->config.timed_count};
     tio_composer_attach(tab->content, tab->workspace.root, tab->send_entry, tab->line_ending_dropdown, tab->send_button, &backend);
 }

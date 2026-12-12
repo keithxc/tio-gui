@@ -22,6 +22,7 @@
 #include "connection_state.h"
 #include "analyzer.h"
 #include "capture.h"
+#include "log_io.h"
 #include "transfer.h"
 #include "modbus_ui.h"
 #include "highlighter.h"
@@ -124,6 +125,8 @@ struct _TioTab {
     gchar **spawn_argv;
     gchar *log_path;
     gboolean log_warning_shown;
+    TioLogWriter *rotating_log;
+    gboolean log_closing, log_error;
     gint64 connected_at;
     guint session_timer;
 
