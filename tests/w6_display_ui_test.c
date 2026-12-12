@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "crt_display.h"
+#include "mapped_snapshot.h"
 #include <string.h>
 typedef struct { GtkTextView *source; GtkStack *stack; guint live_calls; gboolean bottom; } Backend;
 static const char *tr(const char *id) { return id; }
@@ -419,12 +420,9 @@ static void binary_freeze_resume_prune(void)
  * Fatal GTK warnings make a stale thumb allocation fail instead of hiding it. */
 static void snapshot_window(Fixture *f)
 {
-    GdkPaintable *paintable = gtk_widget_paintable_new(f->window);
-    GtkSnapshot *snapshot = gtk_snapshot_new();
-    gdk_paintable_snapshot(paintable, GDK_SNAPSHOT(snapshot),
-        gtk_widget_get_width(f->window), gtk_widget_get_height(f->window));
-    GskRenderNode *node = gtk_snapshot_free_to_node(snapshot);
-    g_assert_nonnull(node); gsk_render_node_unref(node); g_object_unref(paintable);
+    g_assert_true(gtk_widget_get_mapped(f->window));
+    g_autoptr(GskRenderNode) node = tio_test_mapped_snapshot(f->window, NULL, NULL);
+    g_assert_nonnull(node);
 }
 static GtkWidget *assert_external_rails(GtkWidget *scroll)
 {
