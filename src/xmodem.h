@@ -21,8 +21,8 @@ typedef struct {
     int receive;
     uint32_t timeout_ms;       /* 10..60000; sender frame/ACK wire budget; receiver
                                * interbyte inactivity. Unframed noise cannot
-                               * extend it. EOT retries use at most 500 ms;
-                               * receiver linger is twice that, never extended. */
+                               * extend it. EOT retries use at most 2 seconds.
+                               * Receiver linger is twice that interval. */
     unsigned max_retries;     /* 1..100, per block/handshake */
     uint64_t max_bytes;        /* nonzero transfer/file bound */
     int known_receive_size;   /* never infer a binary length from trailing SUBs */
