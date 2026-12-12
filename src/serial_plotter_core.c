@@ -171,8 +171,7 @@ guint tio_plotter_model_feed(TioPlotterModel *m, const guint8 *data, gsize len, 
 {
     g_return_val_if_fail(m != NULL && (data != NULL || !len), 0);
     if (m->frozen) {
-        for (gsize i = 0; i < len; ++i)
-            m->dropping = data[i] != '\r' && data[i] != '\n';
+        if (len) m->dropping = data[len - 1] != '\r' && data[len - 1] != '\n';
         return 0;
     }
     guint added = 0;

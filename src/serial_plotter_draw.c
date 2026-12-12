@@ -61,6 +61,12 @@ static void theme(GtkWidget *widget, GdkRGBA *fg, GdkRGBA *bg)
     *bg = dark ? (GdkRGBA){.12f, .13f, .14f, 1} : (GdkRGBA){.98f, .98f, .97f, 1};
 }
 
+static guint grid_rows(const PlotRect *r)
+{
+    /* Even divisions keep the central scope axis on a labeled grid line. */
+    return (guint)CLAMP((int)(r->height / (r->text_height * 2.5)) / 2 * 2, 2, 8);
+}
+
 static PlotRect geometry(TioPlotterView *v, int width, int height)
 {
     TioPlotterStats stats = tio_plotter_model_stats(v->model);
@@ -71,18 +77,22 @@ static PlotRect geometry(TioPlotterView *v, int width, int height)
         r.low = v->low; r.high = v->high;
         r.valid = isfinite(r.low) && isfinite(r.high) && r.low < r.high;
     }
-    char low[64], high[64];
-    g_snprintf(low, sizeof low, "%.4g", r.low);
-    g_snprintf(high, sizeof high, "%.4g", r.high);
-    PangoLayout *layout = gtk_widget_create_pango_layout(v->plot, low);
-    int w, h, second;
-    pango_layout_get_pixel_size(layout, &w, &h);
-    pango_layout_set_text(layout, high, -1);
-    pango_layout_get_pixel_size(layout, &second, NULL);
-    g_object_unref(layout);
+    PangoLayout *layout = gtk_widget_create_pango_layout(v->plot, "0");
+    int w = 0, h;
+    pango_layout_get_pixel_size(layout, NULL, &h);
     r.text_height = MAX(1, h);
-    r.x = MAX(w, second) + 20; r.y = h / 2.0 + 12;
-    r.width = width - r.x - 18; r.height = height - r.y - h * 2 - 22;
+    r.y = h / 2.0 + 12; r.height = height - r.y - h * 2 - 22;
+    guint divisions = grid_rows(&r);
+    for (guint i = 0; i <= divisions; ++i) {
+        double fraction = (double)i / divisions;
+        char label[64];
+        g_snprintf(label, sizeof label, "%.4g", r.high * (1 - fraction) + r.low * fraction);
+        pango_layout_set_text(layout, label, -1);
+        int measured; pango_layout_get_pixel_size(layout, &measured, NULL);
+        w = MAX(w, measured);
+    }
+    g_object_unref(layout);
+    r.x = w + 20; r.width = width - r.x - 18;
     return r;
 }
 
@@ -152,7 +162,7 @@ static void surface(cairo_t *cr, const PlotRect *r, gboolean dark)
 static void graticule(cairo_t *cr, const PlotRect *r, const GdkRGBA *fg)
 {
     guint columns = (guint)CLAMP((int)(r->width / 70), 2, 10);
-    guint rows = (guint)CLAMP((int)(r->height / 55), 2, 8);
+    guint rows = grid_rows(r);
     cairo_set_line_width(cr, 1);
     for (guint minor = 0; minor < 2; ++minor) {
         guint subdivisions = minor ? 5 : 1;
@@ -248,7 +258,7 @@ void tio_plotter_render(TioPlotterView *v, cairo_t *cr, int width, int height, g
         tio_plotter_model_get(v->model, r.first, &first);
         tio_plotter_model_get(v->model, r.first + r.count - 1, &last);
     }
-    guint divisions = (guint)CLAMP((int)(r.height / (r.text_height * 2.5)), 1, 4);
+    guint divisions = grid_rows(&r);
     for (guint i = 0; i <= divisions; ++i) {
         double fraction = (double)i / divisions;
         double y = r.y + r.height * fraction;
@@ -259,11 +269,17 @@ void tio_plotter_render(TioPlotterView *v, cairo_t *cr, int width, int height, g
     }
     if (r.count) {
         g_snprintf(label, sizeof label, "%" G_GUINT64_FORMAT, first.sequence);
-        text(v->plot, cr, r.x, r.y + r.height + 3, label, (int)r.width);
-        g_snprintf(label, sizeof label, "%" G_GUINT64_FORMAT, last.sequence);
         PangoLayout *layout = gtk_widget_create_pango_layout(v->plot, label);
+        int first_width; pango_layout_get_pixel_size(layout, &first_width, NULL);
+        g_object_unref(layout);
+        double x = r.count == 1 ? r.x + (r.width - first_width) / 2 : r.x;
+        if (first_width <= r.width)
+            text(v->plot, cr, x, r.y + r.height + 3, label, first_width + 1);
+        g_snprintf(label, sizeof label, "%" G_GUINT64_FORMAT, last.sequence);
+        layout = gtk_widget_create_pango_layout(v->plot, label);
         int w; pango_layout_get_pixel_size(layout, &w, NULL); g_object_unref(layout);
-        if (r.width > w * 3) text(v->plot, cr, r.x + r.width - w, r.y + r.height + 3, label, w + 1);
+        if (r.count > 1 && r.width > first_width + w + 12)
+            text(v->plot, cr, r.x + r.width - w, r.y + r.height + 3, label, w + 1);
     }
     text(v->plot, cr, r.x, height - r.text_height - 2, _("Sample index"), (int)r.width);
     if (!r.data) {
