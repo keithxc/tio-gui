@@ -384,11 +384,22 @@ static void metrics_queue(MetricsEngine *engine)
         engine->idle = g_idle_add_full(G_PRIORITY_DEFAULT_IDLE, metrics_update, engine, NULL);
 }
 
+static void metrics_queue_early(MetricsEngine *engine)
+{
+    /* First-paint styling must precede GTK resize; routine refresh stays idle.
+     * Queue first, then promote the pending source so styling is not duplicated. */
+    metrics_queue(engine);
+    if (engine->idle) {
+        GSource *source = g_main_context_find_source_by_id(NULL, engine->idle);
+        if (source) g_source_set_priority(source, GTK_PRIORITY_RESIZE - 1);
+    }
+}
+
 static void metrics_windows_changed(GListModel *model, guint position, guint removed,
                                     guint added, gpointer data)
 {
-    (void)model; (void)position; (void)removed; (void)added;
-    metrics_queue(data);
+    (void)model; (void)position; (void)removed;
+    if (added) metrics_queue_early(data); else metrics_queue(data);
 }
 
 static void metrics_engine_free(gpointer data)
@@ -424,7 +435,7 @@ void tio_ui_adaptive_metrics_install(GdkDisplay *display)
                                                GTK_STYLE_PROVIDER_PRIORITY_APPLICATION + 2);
     g_signal_connect(engine->settings, "notify", G_CALLBACK(metrics_notify), engine);
     g_signal_connect(engine->windows, "items-changed", G_CALLBACK(metrics_windows_changed), engine);
-    metrics_queue(engine);
+    metrics_queue_early(engine);
 }
 
 void tio_ui_adaptive_metrics_refresh(GdkDisplay *display)
