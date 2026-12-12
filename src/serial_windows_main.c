@@ -7,6 +7,7 @@
 #include "windows_console_session.h"
 #include "windows_console_input.h"
 #include "windows_console_tabs.h"
+#include "win_bench.h"
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
 #elif defined(G_OS_WIN32)
@@ -29,7 +30,7 @@ static gboolean finish_quit(gpointer data)
     gboolean io_error = FALSE;
     for (guint i = 0; i < app->tabs->len; i++) {
         Tab *tab = g_ptr_array_index(app->tabs, i);
-        if (tab->log_closing || g_object_get_data(G_OBJECT(tab->page), "close-log-error-pending")) return G_SOURCE_CONTINUE;
+        if (tab->log_closing || win_bench_pending(tab) || g_object_get_data(G_OBJECT(tab->page), "close-log-error-pending")) return G_SOURCE_CONTINUE;
         if (tab->log_error && !g_object_get_data(G_OBJECT(tab->page), "log-error-acknowledged")) {
             log_error = TRUE;
             io_error |= tab->log_io_error;

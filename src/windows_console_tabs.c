@@ -9,6 +9,7 @@
 #include "win_wave.h"
 #include "command_deck.h"
 #include "serial_composer.h"
+#include "win_bench.h"
 
 static GtkWidget *button(GtkWidget *box, const char *label, GCallback callback, gpointer data)
 {
@@ -59,6 +60,7 @@ void windows_console_tab_free(Tab *tab)
     g_clear_handle_id(&tab->search_refresh, g_source_remove);
     g_clear_pointer(&tab->search_query_key, g_free);
     windows_console_stop_tab(tab);
+    win_bench_shutdown(tab);
     disconnect_tab_signals(tab->page, tab);
     if (tab->sequence_window) gtk_window_destroy(GTK_WINDOW(tab->sequence_window));
     tio_composer_shutdown(tab->page);
@@ -89,7 +91,7 @@ static gboolean close_after_log(gpointer data)
     GtkWidget *page = data; Tab *tab = g_object_get_data(G_OBJECT(page), "tab");
     /* App shutdown takes over waiting, including an already visible error. */
     if (!tab || tab->app->closing) return G_SOURCE_REMOVE;
-    if (tab->log_closing) return G_SOURCE_CONTINUE;
+    if (tab->log_closing || win_bench_pending(tab)) return G_SOURCE_CONTINUE;
     if (tab->log_error && !g_object_get_data(G_OBJECT(page), "log-error-acknowledged")) {
         if (!g_object_get_data(G_OBJECT(page), "close-log-error-pending")) {
             g_object_set_data(G_OBJECT(page), "close-log-error-pending", GINT_TO_POINTER(1));

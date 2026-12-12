@@ -11,7 +11,7 @@
 typedef struct {
     const char *locale, *theme, *proof_dir;
     int font, width, height, inset_width, inset_height;
-    guint dialogs, popups, defects, inspectors;
+    guint dialogs, popups, defects, inspectors, plotters, replays, transfer_modes;
     gboolean proof;
     GtkWindow *window;
     GtkWidget *terminal;
@@ -142,11 +142,16 @@ static void capture(Matrix *m, GtkWidget *target, const char *state)
     dimensions(m);
     measurements(target, gtk_widget_get_native(target), name);
     gboolean inspector = !strcmp(state, "analyzer-binary-inspector");
-    gboolean save = m->proof && (inspector || (m->height == 760 && (!strcmp(state, "collapsed") ||
+    gboolean plotter = !strcmp(state, "telemetry-plotter");
+    gboolean replay = !strcmp(state, "offline-replay");
+    gboolean save = m->proof && (inspector || plotter || replay || (m->height == 760 && (!strcmp(state, "collapsed") ||
         (m->width == 680 && (!strcmp(state, "quick-deck") || strstr(state, "overflow"))))));
     guint offenders = tio_ui_audit_capture(target, save ? m->proof_dir : NULL, name);
     m->defects += offenders;
     if (inspector) ++m->inspectors;
+    if (plotter) ++m->plotters;
+    if (replay) ++m->replays;
+    if (g_str_has_prefix(state, "advanced-transfer-mode-")) ++m->transfer_modes;
 }
 
 /* The backend fixture presents each real application page explicitly. Only
@@ -218,12 +223,12 @@ static void viewport(Matrix *m, const char *state, double required)
     graphene_rect_t window_bounds = GRAPHENE_RECT_INIT(0, 0, m->width, m->height);
     if (!tio_audit_contains(&window_bounds, &bounds)) g_error("MATRIX terminal lies outside real window");
     double ratio = bounds.size.height / gtk_widget_get_height(GTK_WIDGET(m->window));
-    g_print("MATRIX_VIEWPORT %s %s font=%d width=%d state=%s terminal=%.1fx%.1f ratio=%.5f required=%.2f height=%d\n",
+    g_print("MATRIX_VIEWPORT %s %s font=%d width=%d state=%s terminal=%.1fx%.1f ratio=%.5f required=%.3f height=%d\n",
             m->locale, m->theme, m->font, m->width, state, bounds.size.width, bounds.size.height,
             ratio, required, m->height);
     if (ratio < required) {
         ++m->defects;
-        g_printerr("MATRIX %s terminal height ratio %.5f < %.2f\n", state, ratio, required);
+        g_printerr("MATRIX %s terminal height ratio %.5f < %.3f\n", state, ratio, required);
     }
     capture(m, GTK_WIDGET(m->window), state);
 }
@@ -238,10 +243,15 @@ static void resize_workspace(Matrix *m, int height)
 
 static void workspace_case(Matrix *m, gpointer workspace)
 {
+#ifdef __APPLE__
+    const double collapsed_minimum = .865;
+#else
+    const double collapsed_minimum = .826;
+#endif
     resize_workspace(m, 760);
-    viewport(m, "collapsed", .82);
+    viewport(m, "collapsed", collapsed_minimum);
     resize_workspace(m, 720);
-    viewport(m, "collapsed", .82);
+    viewport(m, "collapsed", collapsed_minimum);
     resize_workspace(m, 760);
     guint before = m->popups;
     overflow(m, GTK_WIDGET(m->window));
@@ -250,9 +260,14 @@ static void workspace_case(Matrix *m, gpointer workspace)
         g_error("MATRIX expected at least one usable overflow menu at 680px");
     before = m->dialogs;
     guint inspectors_before = m->inspectors;
+    guint plotters_before = m->plotters, replays_before = m->replays;
+    guint modes_before = m->transfer_modes;
     matrix_workspace_dialogs(workspace, inspect_dialog, m);
     if (m->dialogs == before) g_error("MATRIX backend supplied no dialog combinations");
     g_assert_cmpuint(m->inspectors, ==, inspectors_before + 1);
+    g_assert_cmpuint(m->plotters, ==, plotters_before + 1);
+    g_assert_cmpuint(m->replays, ==, replays_before + 1);
+    g_assert_cmpuint(m->transfer_modes, ==, modes_before + 3);
 }
 
 static guint run_axes(const char *locale, const char *theme, int font, int width, const char *proof_dir)

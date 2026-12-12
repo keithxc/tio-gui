@@ -52,6 +52,7 @@ static void status(TioNativeSerial *s, gboolean connected, const char *message)
     if (s->event_count < EVENT_LIMIT - 1) {
         TioNativeEvent *e = g_new0(TioNativeEvent, 1);
         e->kind = TIO_NATIVE_STATUS; e->connected = connected; e->message = g_strdup(message); e->device = g_strdup(s->device);
+        e->arrival_us = g_get_monotonic_time();
         ++s->event_count; g_async_queue_push(s->events, e);
     }
     g_mutex_unlock(&s->mutex);

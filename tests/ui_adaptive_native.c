@@ -59,6 +59,17 @@ GtkWindow *matrix_workspace_window(gpointer workspace) { return ((MatrixWorkspac
 GtkWidget *matrix_workspace_terminal(gpointer workspace)
 { return GTK_WIDGET(tio_terminal_view(((MatrixWorkspace *)workspace)->tab->terminal)); }
 
+static void matrix_receive(gpointer workspace, const char *bytes)
+{
+    MatrixWorkspace *f = workspace;
+    guint64 expected = f->tab->rx + strlen(bytes);
+    matrix_write(f->master, bytes);
+    const gint64 deadline = g_get_monotonic_time() + 5 * G_TIME_SPAN_SECOND;
+    while (f->tab->rx < expected && g_get_monotonic_time() < deadline) matrix_spin(2);
+    g_assert_cmpuint(f->tab->rx, ==, expected);
+    g_assert_true(matrix_buffer_contains(tio_terminal_view(f->tab->terminal), "setpoint="));
+}
+
 void matrix_workspace_dialogs(gpointer workspace, MatrixInspect inspect, gpointer data)
 {
     MatrixWorkspace *f = workspace; Tab *tab = f->tab; GtkWindow *window = f->app.window;
@@ -82,6 +93,13 @@ void matrix_workspace_dialogs(gpointer workspace, MatrixInspect inspect, gpointe
         gtk_stack_set_visible_child(tab->settings_stack, gtk_stack_page_get_child(page));
         g_autofree char *state = g_strdup_printf("advanced-%s", states[i]);
         matrix_inspect(advanced, state, inspect, data);
+        if (!strcmp(states[i], "transfer"))
+            matrix_transfer_modes(advanced, tab->transfer_protocol, inspect, data);
+        if (!strcmp(states[i], "recording")) {
+            GtkSpinButton *spins[] = {tab->capture_part_spin, tab->capture_time_spin,
+                                     tab->capture_keep_spin, tab->capture_disk_spin};
+            matrix_recording_controls(advanced, spins, inspect, data);
+        }
     }
     gtk_stack_set_visible_child_name(tab->settings_stack, "connection"); gtk_expander_set_expanded(GTK_EXPANDER(disclosure), FALSE);
     gtk_window_set_default_size(tab->quick_window, gtk_widget_get_width(GTK_WIDGET(window)), 760);
@@ -99,6 +117,10 @@ void matrix_workspace_dialogs(gpointer workspace, MatrixInspect inspect, gpointe
     matrix_record_modbus(tab->page);
     tio_native_console_on_analyzer_clicked(NULL, tab); g_assert_nonnull(tab->analyzer_window);
     matrix_analyzer(tab->analyzer_window, window, inspect, data);
+    guint64 tx_before = tab->tx;
+    matrix_telemetry(tab->analyzer_window, window, &tab->capture, tab->log_model,
+                     f->master, f->directory, f, matrix_receive, inspect, data);
+    g_assert_cmpuint(tab->tx, ==, tx_before);
     matrix_plugin(tab->analyzer_window, window, inspect, data); matrix_close_popup(tab->analyzer_window);
     GtkWidget *settings = matrix_find(GTK_WIDGET(window), "Application settings", FALSE); g_assert_nonnull(settings);
     GListModel *windows = gtk_window_get_toplevels();

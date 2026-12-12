@@ -5,6 +5,9 @@
 GtkWidget *tio_analyzer_new(GtkWindow *parent, TioLogModel *model);
 
 GtkWidget *tio_analyzer_open_replay(GtkWindow *parent);
+/* Local path loads asynchronously through the chooser's production flow.
+ * NULL opens the chooser. Playback owns a separate model and no transport. */
+GtkWidget *tio_analyzer_open_replay_file(GtkWindow *parent, const char *path);
 
 /* UI thread only; owner retains latest 128 chunks, at most 4096 bytes each.
  * time_us is the supplied transport timestamp (monotonic microseconds live). */

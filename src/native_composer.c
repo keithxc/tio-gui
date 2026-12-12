@@ -19,7 +19,7 @@ static gboolean send(GBytes *bytes, guint64 token, gpointer data, GError **error
     gboolean ok = tio_native_send_exclusive(tab->serial, bytes, error);
     if (ok && tab->capture) {
         gsize length; const guint8 *value = g_bytes_get_data(bytes, &length);
-        tio_capture_record(tab->capture, TIO_CAPTURE_INPUT, value, length, g_get_real_time());
+        tio_capture_record(tab->capture, TIO_CAPTURE_INPUT, value, length, g_get_monotonic_time());
     }
     return ok;
 }

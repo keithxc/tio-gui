@@ -7,6 +7,7 @@
 #include "session_request.h"
 #include "win_wave.h"
 #include "serial_composer.h"
+#include "win_bench.h"
 
 static void connection_sensitive(Tab *tab, gboolean sensitive);
 
@@ -52,11 +53,12 @@ gboolean windows_console_tick(gpointer data)
     Tab *tab = data;
     tio_composer_refresh(tab->page);
     win_wave_display_tick(tab);
-    if (!tab->serial) return G_SOURCE_CONTINUE;
+    if (!tab->serial) { win_bench_tick(tab); return G_SOURCE_CONTINUE; }
     TioNativeEvent *event;
     /* Bound work per frame; backend has an explicit queue-overflow disconnect. */
     gsize budget = 0; guint events = 0; gboolean log_failed = FALSE, ended = FALSE, displayed = FALSE;
     while (events++ < 256 && budget < 256 * 1024 && (event = tio_native_poll(tab->serial))) {
+        win_bench_event(tab, event);
         if (event->kind == TIO_NATIVE_DONE) { ended = TRUE; tio_native_event_free(event); continue; }
         if (event->kind == TIO_NATIVE_STATUS) {
             if (tab->connected != event->connected) ++tab->connection_generation;
@@ -97,11 +99,13 @@ gboolean windows_console_tick(gpointer data)
         g_autofree gchar *message = g_strdup(gtk_label_get_text(tab->status));
         if (windows_console_stop_tab(tab) && !tab->log_closing) set_status(tab, message);
     }
+    win_bench_tick(tab);
     return G_SOURCE_CONTINUE;
 }
 gboolean windows_console_stop_tab(Tab *tab)
 {
     tab->stopping = TRUE;
+    win_bench_transfer_stop(tab);
     win_wave_stop(tab);
     ++tab->connection_generation;
     /* Join first, then drain all confirmed RX/TX events before closing the log. */
@@ -111,6 +115,7 @@ gboolean windows_console_stop_tab(Tab *tab)
         while (tio_native_pending(s)) windows_console_tick(tab);
         tab->serial = NULL; tio_native_stop(s);
     }
+    win_bench_stop(tab);
     if (tab->log) {
         tab->log_error |= tio_log_failed(tab->log);
         tab->log_dropped = tio_log_overflow_bytes(tab->log);
@@ -132,6 +137,7 @@ void windows_console_connect_clicked(GtkButton *button_, gpointer data)
 {
     (void)button_; Tab *tab = data;
     if (tab->serial) { if (windows_console_stop_tab(tab) && !tab->log_closing) set_status(tab, _("Disconnected")); return; }
+    if (win_bench_pending(tab)) { set_status(tab, _("Finishing capture or transfer…")); return; }
     if (tab->log_closing) { set_status(tab, _("Finishing log…")); return; }
     if (!*entry(tab->device)) { set_status(tab, _("Choose a serial port first")); return; }
     windows_console_snapshot(tab);

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "windows_console_private.h"
 #include "windows_console_runtime.h"
+#include "win_bench.h"
 #include "ui_adaptive_metrics.h"
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
@@ -168,6 +169,7 @@ GtkWidget *windows_console_preferences(App *app)
     TioAppearanceUi ui = tio_appearance_ui_new(native_language_names(), native_language_index(app->settings.language),
         !g_strcmp0(app->settings.theme, "dark") ? 2 : !g_strcmp0(app->settings.theme, "light") ? 1 : 0);
     append(ui.root, win_wave_mouse_preference(app));
+    win_bench_menu(ui.root, app);
     app->theme = ui.theme; app->language = ui.language;
     tio_adaptive_dropdown_configure(app->theme, FALSE);
     tio_adaptive_dropdown_configure(app->language, FALSE);

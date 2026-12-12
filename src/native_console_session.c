@@ -7,6 +7,7 @@
 #include "log_io_ui.h"
 #include "serial_tools.h"
 #include "session_request.h"
+#include "transfer_controls.h"
 static void transfer_update(Tab *tab);
 
 static GtkScrolledWindow *visible_console(Tab *tab)
@@ -71,13 +72,12 @@ gboolean tio_native_console_tick(gpointer data)
 {
     Tab *tab = data;
     native_display_tick(tab);
-    native_instrument_refresh(tab);
     transfer_update(tab);
     gboolean can_send = tab->connected && !tab->bridge && !tab->quick_send_timer && !tio_sequence_runner_active(tab->sequence_runner);
     can_send = can_send && !tio_composer_active(tab->page);
     tio_composer_refresh(tab->page);
     for (guint i = 0; i < 4; i++) tio_ui_set_sensitive_if_changed(GTK_WIDGET(tab->quick.buttons[i]), can_send);
-    if (!tab->serial) { tio_terminal_render(tab->terminal, tio_native_console_checked(tab->follow) && !tio_ui_console_pointer_down(visible_console(tab))); return G_SOURCE_CONTINUE; }
+    if (!tab->serial) { native_instrument_refresh(tab); tio_terminal_render(tab->terminal, tio_native_console_checked(tab->follow) && !tio_ui_console_pointer_down(visible_console(tab))); return G_SOURCE_CONTINUE; }
     TioNativeEvent *event;
     /* Bound work per frame; backend has an explicit queue-overflow disconnect. */
     gsize budget = 0; guint events = 0; gboolean log_failed = FALSE, ended = FALSE, displayed = FALSE;
@@ -107,7 +107,11 @@ gboolean tio_native_console_tick(gpointer data)
             if (!event->connected) tio_native_console_cancel_sends(tab);
             if (tab->capture && was_connected != event->connected)
                 tio_capture_record(tab->capture, event->connected ? TIO_CAPTURE_CONNECT : TIO_CAPTURE_DISCONNECT,
-                    (const guint8 *)event->message, strlen(event->message), g_get_real_time());
+                    (const guint8 *)event->message, event->message ? strlen(event->message) : 0, event->arrival_us);
+            /* Typed worker acknowledgements, never RX or queued UI requests. */
+            if (tab->capture && event->connected && event->line_control && event->message)
+                tio_capture_record(tab->capture, TIO_CAPTURE_LINES, (const guint8 *)event->message,
+                    strlen(event->message), event->arrival_us);
             if (!event->connected && !tab->config.reconnect && !tab->config.auto_connect) ended = TRUE;
             tio_ui_device_status(tab->status, tio_native_console_entry(tab->device), event->message);
         } else {
@@ -115,7 +119,7 @@ gboolean tio_native_console_tick(gpointer data)
             tio_analyzer_record_frame(tab->page, event->kind == TIO_NATIVE_RX, bytes, length, event->arrival_us);
             native_display_feed(tab, event->kind == TIO_NATIVE_RX, bytes, length, event->arrival_us);
             if (tab->capture) tio_capture_record(tab->capture,
-                event->kind == TIO_NATIVE_RX ? TIO_CAPTURE_RX : TIO_CAPTURE_TX, bytes, length, g_get_real_time());
+                event->kind == TIO_NATIVE_RX ? TIO_CAPTURE_RX : TIO_CAPTURE_TX, bytes, length, event->arrival_us);
             if (event->kind == TIO_NATIVE_RX) {
                 tab->rx += length;
                 tio_sequence_runner_feed_at(tab->sequence_runner, bytes, length, event->arrival_us);
@@ -135,6 +139,7 @@ gboolean tio_native_console_tick(gpointer data)
         }
         tio_native_event_free(event);
     }
+    native_instrument_refresh(tab);
     tio_terminal_render(tab->terminal, tio_native_console_checked(tab->follow) && !tio_ui_console_pointer_down(visible_console(tab)));
     if (displayed && tio_native_console_checked(tab->highlight_toggle)) tio_native_console_follow_bottom(tab);
     log_failed |= tio_log_failed(tab->log);
@@ -220,6 +225,8 @@ void tio_native_console_connect_clicked(GtkButton *button_, gpointer data)
     tab->started_us = g_get_real_time(); tab->last_line_us = tab->started_us; tab->display_line_start = TRUE;
     tab->serial = tio_native_start(&config, &error);
     if (!tab->serial) { if (tab->log) tio_log_unref(tab->log); tab->log = NULL; tio_native_console_set_status(tab, error->message); return; }
+    tab->session_baud = config.baud;
+    tab->session_frame_bits = 1 + config.bits + config.stops + (config.parity != 0);
     ++tab->connection_generation; tab->ever_connected = FALSE; tab->reconnect_count = 0;
     tab->log_error = FALSE;
     tab->log_dropped = 0;
@@ -240,7 +247,7 @@ gboolean tio_native_console_send_bytes(Tab *tab, GBytes *bytes)
     if (!tio_native_send(tab->serial, bytes, &error)) { tio_native_console_set_status(tab, error->message); return FALSE; }
     else if (tab->capture) {
         gsize length; const guint8 *data = g_bytes_get_data(bytes, &length);
-        tio_capture_record(tab->capture, TIO_CAPTURE_INPUT, data, length, g_get_real_time());
+        tio_capture_record(tab->capture, TIO_CAPTURE_INPUT, data, length, g_get_monotonic_time());
     }
     return TRUE;
 }
@@ -326,8 +333,8 @@ gboolean tio_native_console_start_capture(Tab *tab, const char *path, GError **e
         (guint64)tab->config.capture_disk_mb * 1024 * 1024, metadata, error);
     if (!capture) return FALSE;
     g_clear_pointer(&tab->capture, tio_capture_unref); tab->capture = capture;
-    tio_capture_record(capture, TIO_CAPTURE_PARAMETERS, (const guint8 *)metadata, strlen(metadata), g_get_real_time());
-    tio_capture_record(capture, TIO_CAPTURE_CONNECT, (const guint8 *)tio_native_console_entry(tab->device), strlen(tio_native_console_entry(tab->device)), g_get_real_time());
+    tio_capture_record(capture, TIO_CAPTURE_PARAMETERS, (const guint8 *)metadata, strlen(metadata), g_get_monotonic_time());
+    tio_capture_record(capture, TIO_CAPTURE_CONNECT, (const guint8 *)tio_native_console_entry(tab->device), strlen(tio_native_console_entry(tab->device)), g_get_monotonic_time());
     gtk_button_set_label(tab->capture_button, _("Stop recording"));
     g_clear_handle_id(&tab->capture_timer, g_source_remove); tab->capture_timer = g_timeout_add(200, capture_ui_tick, tab);
     return TRUE;
@@ -346,7 +353,7 @@ void tio_native_console_on_capture_clicked(GtkButton *b, gpointer data)
     if (tab->capture && !tio_capture_finished(tab->capture)) { tio_capture_stop(tab->capture); return; }
     if (!tab->connected) { tio_native_console_set_status(tab, _("Connect before starting a recording")); return; }
     g_autoptr(GtkFileDialog) dialog = gtk_file_dialog_new();
-    gtk_file_dialog_set_initial_name(dialog, "serial.tiocap");
+    gtk_file_dialog_set_initial_name(dialog, "serial.tio-cap");
     gtk_file_dialog_save(dialog, tab->app->window, NULL, capture_selected, g_object_ref(tab->page));
 }
 static void transfer_update(Tab *tab)
@@ -387,12 +394,20 @@ gboolean tio_native_console_start_transfer(Tab *tab, const char *path, gboolean 
         tio_sequence_runner_active(tab->sequence_runner) || tab->quick_send_timer) {
         g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_BUSY, "Connect and stop pending sends before transferring files"); return FALSE;
     }
+    guint protocol = tio_native_console_choice(tab->transfer_protocol);
+    guint timeout = gtk_spin_button_get_value_as_int(tab->transfer_timeout);
+    TioTransferXmodemOptions options;
+    if (!tio_transfer_ui_options(tab->transfer_receive_size, protocol, receive,
+        tab->session_baud, tab->session_frame_bits, &options, error)) return FALSE;
+    if (!path || !g_path_is_absolute(path) || protocol > 4 || !timeout || timeout > 86400) {
+        g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT, _("Choose a local transfer path and protocol")); return FALSE;
+    }
     g_clear_pointer(&tab->transfer, tio_transfer_free);
     tab->transfer_drain_failed = FALSE;
     tab->transfer_drain_deadline = 0;
     tab->bridge = tio_native_bridge_new(tab->serial, error); if (!tab->bridge) return FALSE;
-    tab->transfer = tio_transfer_start(tio_native_bridge_path(tab->bridge), path, tio_native_console_choice(tab->transfer_protocol), receive,
-        gtk_spin_button_get_value_as_int(tab->transfer_timeout), error);
+    tab->transfer = tio_transfer_start_with_options(tio_native_bridge_path(tab->bridge), path, protocol, receive,
+        timeout, tio_transfer_is_xmodem(protocol) ? &options : NULL, error);
     if (!tab->transfer) { g_clear_pointer(&tab->bridge, tio_native_bridge_free); return FALSE; }
     return TRUE;
 }

@@ -220,9 +220,10 @@ TIO_SEQUENCE_UI_API void on_analyzer_clicked(GtkButton *button, gpointer data)
     TioTab *tab = data;
     if (!tab->analyzer_window) {
         tab->analyzer_window = tio_analyzer_new(GTK_WINDOW(tab->app->window), tab->log_model);
-        tio_analyzer_set_frame_source(tab->analyzer_window, sequence_analyzer_source(tab));
         g_object_add_weak_pointer(G_OBJECT(tab->analyzer_window), (gpointer *)&tab->analyzer_window);
-    } else gtk_window_present(GTK_WINDOW(tab->analyzer_window));
+    }
+    tio_analyzer_set_frame_source(tab->analyzer_window, sequence_analyzer_source(tab));
+    gtk_window_present(GTK_WINDOW(tab->analyzer_window));
 }
 #endif
 

@@ -2,6 +2,7 @@
 #include "native_console_private.h"
 #include "serial_tools.h"
 #include "native_instrument.h"
+#include "transfer_controls.h"
 
 static GtkSpinButton *tool_spin(GtkWidget *box, const char *label, guint maximum, guint value)
 {
@@ -91,10 +92,10 @@ void tio_native_console_tools_controls(Tab *tab)
     tio_native_console_tool_hint(box, _("USB adapters with a unique serial number reconnect by identity. Others retry the same path. New/latest selects a device when Connect is pressed."));
     tio_native_console_button(tab->settings_actions, _("Modbus RTU…"), G_CALLBACK(tio_native_console_modbus_rtu), tab);
     box = tool_section(tab, _("File transfer")); r = tio_ui_wrap_row(8); tio_native_console_append(box, r);
-    const char *protocols[] = {"XMODEM-CRC", "YMODEM", "ZMODEM", NULL};
-    tab->transfer_protocol = tool_dropdown(r, _("Protocol"), protocols, 0);
+    tab->transfer_protocol = tool_dropdown(r, _("Protocol"), tio_transfer_protocols, 0);
     tab->transfer_timeout = tool_spin(r, _("Timeout (s)"), 86400, 120);
     gtk_spin_button_set_range(tab->transfer_timeout, 1, 86400);
+    tio_native_console_append(box, tio_transfer_size_control(tab->transfer_protocol, &tab->transfer_receive_size));
     r = tio_ui_wrap_row(8); tio_native_console_append(box, r); tio_native_console_button(r, _("Send file…"), G_CALLBACK(tio_native_console_transfer_choose), tab);
     GtkWidget *b = tio_native_console_button(r, _("Receive into folder…"), G_CALLBACK(tio_native_console_transfer_choose), tab); g_object_set_data(G_OBJECT(b), "receive", GINT_TO_POINTER(1));
     tio_native_console_button(r, _("Cancel transfer"), G_CALLBACK(tio_native_console_transfer_cancel), tab);

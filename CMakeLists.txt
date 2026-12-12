@@ -27,7 +27,12 @@ if(NOT TIO_GUI_BUILD_DESKTOP)
 endif()
 
 include(cmake/SettingsSources.cmake)
+set(TIO_PLOTTER_SOURCES
+  src/serial_plotter.c src/serial_plotter_core.c src/serial_plotter_draw.c src/serial_plotter_export.c
+)
+set(TIO_TRANSFER_SOURCES src/transfer.c src/xmodem.c src/xmodem_io.c)
 set(TIO_SERIAL_WORKSPACE_SOURCES
+  ${TIO_PLOTTER_SOURCES}
   src/sequence.c src/sequence_runner.c
   src/periodic.c src/serial_composer.c
   src/serial_frame.c src/crt_display.c src/crt_mouse.c src/crt_lines.c
@@ -85,7 +90,7 @@ pkg_check_modules(JSON_GLIB REQUIRED IMPORTED_TARGET json-glib-1.0>=1.6)
 include(cmake/Catalogs.cmake)
 
 set(TIO_GUI_DESKTOP_SOURCES
-  src/desktop_composer.c src/desktop_display.c src/desktop_instrument.c src/desktop_instrument_lines.c src/desktop_deck.c
+  src/desktop_composer.c src/desktop_display.c src/desktop_instrument.c src/desktop_instrument_lines.c src/desktop_capture_baud.c src/desktop_deck.c
   src/desktop_about.c
   src/desktop_actions.c
   src/desktop_appearance.c
@@ -122,7 +127,7 @@ add_library(tio-gui-desktop STATIC
   src/log_model.c
   src/analyzer.c
   src/capture.c src/capture_retention.c
-  src/transfer.c
+  ${TIO_TRANSFER_SOURCES}
   src/plugin.c
   src/plugin_ui.c
   src/modbus.c
@@ -177,14 +182,14 @@ if(BUILD_TESTING)
   add_executable(plugin-test tests/plugin_test.c src/plugin.c)
   target_include_directories(plugin-test PRIVATE src)
   target_link_libraries(plugin-test PRIVATE PkgConfig::GTK4)
-  add_executable(transfer-test tests/transfer_test.c src/transfer.c)
+  add_executable(transfer-test tests/transfer_test.c ${TIO_TRANSFER_SOURCES})
   target_include_directories(transfer-test PRIVATE src)
   target_link_libraries(transfer-test PRIVATE PkgConfig::GTK4)
   add_executable(capture-test tests/capture_test.c src/capture.c src/capture_retention.c)
   target_include_directories(capture-test PRIVATE src)
   target_link_libraries(capture-test PRIVATE PkgConfig::GIO_UNIX PkgConfig::GTK4 PkgConfig::JSON_GLIB)
   add_test(NAME capture COMMAND capture-test)
-  add_executable(analyzer-test tests/analyzer_test.c src/log_model.c src/capture.c src/capture_retention.c src/plugin.c src/plugin_ui.c)
+  add_executable(analyzer-test tests/analyzer_test.c ${TIO_PLOTTER_SOURCES} src/log_model.c src/capture.c src/capture_retention.c src/plugin.c src/plugin_ui.c)
   target_include_directories(analyzer-test PRIVATE src)
   target_link_libraries(analyzer-test PRIVATE tio-adaptive-ui tio-ui-language PkgConfig::GIO_UNIX PkgConfig::GTK4 PkgConfig::PCRE2 PkgConfig::JSON_GLIB)
   add_executable(log-model-test tests/log_model_test.c src/log_model.c)

@@ -2,6 +2,7 @@
 #define _GNU_SOURCE
 #include "desktop_internal.h"
 #include "desktop_instrument.h"
+#include "desktop_capture_baud.h"
 #include "crt_lines.h"
 #include "serial_composer.h"
 #include <fcntl.h>
@@ -23,6 +24,7 @@ typedef struct {
     gint64 next_read;
     struct stat tty;
     gboolean have_tty;
+    TioDesktopCaptureBaud capture_baud;
 } Modem;
 typedef struct {
     GWeakRef host;
@@ -51,7 +53,7 @@ static gboolean busy(TioTab *t)
         tio_sequence_runner_active(t->sequence_runner) || (t->raw && t->raw->sending);
 }
 static void modem_free(gpointer data)
-{ Modem *m = data; g_free(m->device); g_free(m); }
+{ Modem *m = data; tio_desktop_capture_baud_reset(&m->capture_baud); g_free(m->device); g_free(m); }
 static Modem *modem(TioTab *t)
 {
     Modem *m = g_object_get_data(G_OBJECT(t->content), "instrument-modem");
@@ -64,6 +66,7 @@ static Modem *modem(TioTab *t)
 static void publish(TioTab *t, guint supported, guint high)
 {
     if (!g_strcmp0(t->config.flow, "hard") || t->config.rs485) supported &= ~2u;
+    tio_capture_lines(t->capture, supported, ~high, supported, g_get_monotonic_time());
     g_object_set_data(G_OBJECT(t->content), "lines-supported", GUINT_TO_POINTER(supported));
     g_object_set_data(G_OBJECT(t->content), "lines-high", GUINT_TO_POINTER(high & supported));
     GtkWidget *row = g_object_get_data(G_OBJECT(t->content), "instrument-lines");
@@ -192,6 +195,10 @@ static gboolean reset_pulse(TioTab *t, Command *c)
         ok = ok && !!(bits & c->bit) == !!c->restore;
     }
     close(fd);
+    if (ok && !c->bit && t->capture) {
+        const char *message = "Break cleared (driver acknowledged)";
+        tio_capture_record(t->capture, TIO_CAPTURE_LINES, (const guint8 *)message, strlen(message), g_get_monotonic_time());
+    }
     if (!ok) failure(t, _("Serial pulse reset failed"), error ? error : EIO);
     return ok;
 }
@@ -220,6 +227,7 @@ void desktop_instrument_lines_cancel(TioTab *t)
     if (!t) return;
     if (t->line_command_timer) { guint timer = t->line_command_timer; g_source_remove(timer); t->line_command_timer = 0; }
     if (!t->content) return;
+    tio_desktop_capture_baud_reset(&modem(t)->capture_baud);
     g_object_set_data(G_OBJECT(t->content), "line-preparing", NULL);
     publish(t, 0, 0);
 }
@@ -275,11 +283,13 @@ void desktop_instrument_lines_tick(TioTab *t)
         m->start = connected(t) ? process_start(t->child_pid) : 0; m->next_read = 0;
         m->have_tty = m->device && !stat(m->device, &m->tty) && S_ISCHR(m->tty.st_mode);
     }
+    gboolean sample_baud = tio_desktop_capture_baud_sync(&m->capture_baud, connected(t) ? t->capture : NULL);
     if (!connected(t) || busy(t) || g_get_monotonic_time() < m->next_read) return;
     /* Failed permission/unsupported probes back off; neither path touches PTY. */
     m->next_read = g_get_monotonic_time() + 3 * G_TIME_SPAN_SECOND;
     int fd = borrow(t), bits;
     if (fd < 0) { publish(t, 0, 0); m->next_read += 7 * G_TIME_SPAN_SECOND; return; }
+    if (sample_baud) tio_desktop_capture_baud_sample(&m->capture_baud, t->capture, fd);
     if (!read_lines(t, fd, &bits)) m->next_read += 7 * G_TIME_SPAN_SECOND;
     close(fd);
 }
@@ -506,6 +516,10 @@ void desktop_instrument_line_command(GtkButton *button, gpointer data)
                 _("Serial pulse readback and reset failed; inspect the adapter"), error ? error : EIO);
             close(fd); return;
         }
+    }
+    if (ok && line == 2 && t->capture) {
+        const char *message = "Break asserted (driver acknowledged; electrical level not measured)";
+        tio_capture_record(t->capture, TIO_CAPTURE_LINES, (const guint8 *)message, strlen(message), g_get_monotonic_time());
     }
     if (ok && (line == 2 || operation == 2)) {
         Command *c = command_new(t); c->pulse = TRUE; c->bit = bit; c->restore = original & bit;

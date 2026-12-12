@@ -299,6 +299,12 @@ Hide individual curves with the legend checkboxes. Selecting text or an entry
 pauses following; enable Follow to catch up. Capture and tio logging continue.
 Export filtered CSV includes discovered fields and protects spreadsheet formulas.
 
+Open **Telemetry Plotter** in Analyze to graph incoming UART lines such as
+`temp=23.50, vref=3.300`, `temp:23.50` or `23.50,3.300`. Up to six
+channels share a bounded sample history. Lock the Y range to compare runs at
+the same scale, freeze the trace to inspect a sample with the crosshair, or
+export the retained samples as CSV. Freezing the plot leaves serial I/O running.
+
 The analyzer retains at most 10,000 normalized lines / 8 MiB, limits each line to
 16 KiB, and shows the latest 1000 matches. Counters cover all lines since analysis
 was cleared. Numeric curves retain at most 5000 points each. Regex matching and
@@ -307,10 +313,13 @@ emulation or byte-exact archival.
 
 ## Recording and serial tools
 
-Use the session's **Recording / safe rotation** controls for timestamped, byte-exact
-`.tiocap` files. Configure part size/time, retained parts and disk budget. Open a
-recording or retained part from Analyze or **Tools → Open recording / replay…** for
-offline playback at 0.1–32× speed; playback never sends data to devices. Recording
+Use the session's recording controls to save RX, TX and serial control events
+in a `.tio-cap` file. Timestamps are microseconds relative to the first event.
+A CRC on each record and a checked footer on each part detect corruption and
+truncation. Linux and macOS support configurable part size, duration and
+retention. Open a recording or retained part from Analyze or **Tools → Open
+recording / replay…**. Play at 1× or 5×, pause, or step through one event at a
+time in a read-only view. Older `.tiocap` files remain readable. Recording
 and analyzer retention are separate. Socket attachment has a startup gap; recording
 cannot recover earlier bytes.
 
@@ -318,14 +327,17 @@ The session expander contains DTR/RTS/Break, RS-485, reconnect policy, Modbus RT
 (functions 01–06 over the active serial session, zero-based addresses, validated CRC
 and echo responses, no automatic retry) and XMODEM/YMODEM/ZMODEM file transfers.
 Transfers support cancellation and timeouts; receive into an empty directory.
-XMODEM may retain final-block padding.
+The built-in XMODEM sender and receiver support 128-byte checksum, 128-byte
+CRC and 1 KiB CRC blocks. XMODEM carries no original file length. Leave the
+receive size unspecified to preserve every byte, or enter the known byte
+count to remove final-block padding while preserving trailing binary data.
 
 The **Tools** menu focuses strictly on serial workflows across Linux and macOS:
 
 | Tool | Scope |
 | --- | --- |
 | Compare sessions | Read-only latest 200 raw log entries per side, shared filter and pause/follow |
-| Open recording / replay | Offline `.tiocap` capture playback (0.1–32×) with filtering and curve plots |
+| Open recording / replay | Offline recording playback with single-event stepping, filtering and curve plots |
 | Custom highlight rules | Up to 32 user-defined bounded regex rules applied across all serial tabs |
 
 Analyze can save declarative parser rules and run manually reviewed Lua/JavaScript

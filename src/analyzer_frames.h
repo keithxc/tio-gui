@@ -1,6 +1,32 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* Private implementation, included by analyzer.c after Analyzer and i18n. */
 #include "analyzer_binary.h"
+#include "serial_plotter.h"
+
+typedef struct {
+    GWeakRef owner;
+    GWeakRef parent;
+} AnalyzerPlotterAction;
+
+static void analyzer_plotter_action_free(gpointer data)
+{
+    AnalyzerPlotterAction *action = data;
+    g_weak_ref_clear(&action->owner);
+    g_weak_ref_clear(&action->parent);
+    g_free(action);
+}
+
+static void analyzer_plotter_clicked(GtkButton *button, gpointer data)
+{
+    (void)button;
+    AnalyzerPlotterAction *action = g_object_get_data(G_OBJECT(data), "analyzer-plotter-action");
+    if (!action) return;
+    g_autoptr(GtkWidget) owner = g_weak_ref_get(&action->owner);
+    g_autoptr(GtkWindow) parent = g_weak_ref_get(&action->parent);
+    /* A closed source must never fall back to another tab or the app window. */
+    if (owner && parent) tio_plotter_open(owner, parent);
+}
+
 #define ANALYZER_FRAME_LIMIT 128u
 #define ANALYZER_BYTE_LIMIT 4096u
 typedef struct {
@@ -26,6 +52,8 @@ static GPtrArray *analyzer_frames(GtkWidget *owner)
 void tio_analyzer_record_frame(GtkWidget *owner, gboolean received, const guint8 *bytes, gsize length, gint64 time)
 {
     if (!owner || !bytes || !length) return;
+    /* Feed original RX chunks before the binary inspector's retention limit. */
+    if (received) tio_plotter_feed(owner, bytes, length);
     GPtrArray *frames = analyzer_frames(owner);
     AnalyzerFrame *frame = g_new0(AnalyzerFrame, 1);
     AnalyzerFrame *last = frames->len ? g_ptr_array_index(frames, frames->len - 1) : NULL;
@@ -137,6 +165,8 @@ void tio_analyzer_set_frame_source(GtkWidget *window, GtkWidget *owner)
 {
     Analyzer *view = g_object_get_data(G_OBJECT(window), "analyzer");
     if (!view || !owner) return;
+    AnalyzerPlotterAction *action = g_object_get_data(G_OBJECT(window), "analyzer-plotter-action");
+    if (action) g_weak_ref_set(&action->owner, owner);
     GPtrArray *frames = analyzer_frames(owner);
     if (frames == view->frames) return;
     g_ptr_array_unref(view->frames); view->frames = g_ptr_array_ref(frames);
@@ -150,6 +180,19 @@ static void binary_expanded(GObject *object, GParamSpec *spec, gpointer data)
 }
 static GtkWidget *binary_panel(Analyzer *view)
 {
+    GtkWidget *panel = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
+    GtkWidget *plotter = gtk_button_new_with_label(_("Telemetry Plotter…"));
+    gtk_widget_set_name(plotter, "telemetry-plotter-launch");
+    gtk_widget_set_halign(plotter, GTK_ALIGN_START);
+    gtk_widget_set_tooltip_text(plotter, _("Plot received telemetry from this source, including recording playback"));
+    AnalyzerPlotterAction *action = g_new0(AnalyzerPlotterAction, 1);
+    /* Replay uses this window as its independent, offline RX owner. Live
+     * launchers replace only the owner through set_frame_source below. */
+    g_weak_ref_init(&action->owner, view->window);
+    g_weak_ref_init(&action->parent, view->window);
+    g_object_set_data_full(G_OBJECT(view->window), "analyzer-plotter-action", action, analyzer_plotter_action_free);
+    g_signal_connect_object(plotter, "clicked", G_CALLBACK(analyzer_plotter_clicked), view->window, 0);
+    gtk_box_append(GTK_BOX(panel), plotter);
     GtkWidget *expander = gtk_expander_new(_("Binary frame inspector"));
     view->binary_expander = GTK_EXPANDER(expander);
     g_signal_connect(expander, "notify::expanded", G_CALLBACK(binary_expanded), view);
@@ -181,5 +224,6 @@ static GtkWidget *binary_panel(Analyzer *view)
     tio_dialog_wrap(view->binary_result); gtk_label_set_selectable(view->binary_result, TRUE);
     gtk_box_append(GTK_BOX(box), GTK_WIDGET(view->binary_result));
     gtk_expander_set_child(GTK_EXPANDER(expander), box);
-    return expander;
+    gtk_box_append(GTK_BOX(panel), expander);
+    return panel;
 }

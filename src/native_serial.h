@@ -18,10 +18,11 @@ typedef struct {
 typedef enum { TIO_NATIVE_STATUS, TIO_NATIVE_RX, TIO_NATIVE_TX, TIO_NATIVE_DONE } TioNativeEventKind;
 typedef struct {
     TioNativeEventKind kind;
-    gint64 arrival_us; /* Monotonic time at RX or confirmed TX, before UI dispatch. */
+    gint64 arrival_us; /* Monotonic transport timestamp before UI dispatch. */
     GBytes *bytes;
     gchar *message;
     gboolean connected;
+    gboolean line_control; /* STATUS from a driver-acknowledged line operation. */
     gchar *device;
 } TioNativeEvent;
 

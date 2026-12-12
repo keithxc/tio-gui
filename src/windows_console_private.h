@@ -24,6 +24,7 @@ const char *windows_console_native_translate(const char *id) G_GNUC_FORMAT(1);
 #include "sequence.h"
 
 typedef struct _App App;
+typedef struct _TioCapture TioCapture;
 typedef struct {
     App *app;
     TioWorkspaceUi workspace;
@@ -66,6 +67,10 @@ typedef struct {
     GtkWidget *sequence_window;
     GCancellable *dialogs;
     guint display_mode;
+    TioCapture *capture;
+    gint64 capture_started;
+    gboolean capture_closing, capture_alert;
+    gchar *capture_error;
 } Tab;
 typedef Tab TioTab;
 struct _App {

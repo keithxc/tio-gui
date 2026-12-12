@@ -1,0 +1,272 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+#include "serial_plotter_core.h"
+#include <float.h>
+#include <math.h>
+#include <string.h>
+
+struct _TioPlotterModel {
+    TioPlotterSample *samples;
+    guint capacity, head, count, channels, used;
+    char names[TIO_PLOTTER_CHANNELS][TIO_PLOTTER_NAME_BYTES];
+    char pending[TIO_PLOTTER_MAX_LINE + 1];
+    gboolean dropping, frozen, has_origin;
+    gint64 origin;
+    double last_seconds;
+    guint64 accepted, rejected, overlong;
+};
+
+TioPlotterModel *tio_plotter_model_new(guint capacity)
+{
+    TioPlotterModel *m = g_new0(TioPlotterModel, 1);
+    m->capacity = CLAMP(capacity, 1, TIO_PLOTTER_MAX_POINTS);
+    m->samples = g_new0(TioPlotterSample, m->capacity);
+    return m;
+}
+
+void tio_plotter_model_free(TioPlotterModel *m)
+{
+    if (!m) return;
+    g_free(m->samples);
+    g_free(m);
+}
+
+void tio_plotter_model_discard_pending(TioPlotterModel *m)
+{
+    g_return_if_fail(m != NULL);
+    m->used = 0;
+    m->dropping = FALSE;
+}
+
+void tio_plotter_model_clear(TioPlotterModel *m)
+{
+    g_return_if_fail(m != NULL);
+    m->head = m->count = m->channels = 0;
+    m->accepted = m->rejected = m->overlong = 0;
+    m->has_origin = FALSE;
+    m->last_seconds = 0;
+    memset(m->names, 0, sizeof m->names);
+    tio_plotter_model_discard_pending(m);
+}
+
+void tio_plotter_model_freeze(TioPlotterModel *m, gboolean frozen)
+{
+    g_return_if_fail(m != NULL);
+    if (m->frozen != !!frozen) tio_plotter_model_discard_pending(m);
+    m->frozen = !!frozen;
+}
+
+static gboolean space(char c)
+{
+    return c == ' ' || c == '\t' || c == '\v' || c == '\f';
+}
+
+static gboolean separator(char c)
+{
+    return space(c) || c == ',' || c == ';';
+}
+
+static gboolean number(const char *p, char **end, double *value)
+{
+    const char *s = p;
+    if (*s == '+' || *s == '-') ++s;
+    gboolean digits = FALSE;
+    while (g_ascii_isdigit(*s)) { digits = TRUE; ++s; }
+    if (*s == '.') {
+        ++s;
+        while (g_ascii_isdigit(*s)) { digits = TRUE; ++s; }
+    }
+    if (!digits) return FALSE;
+    if (*s == 'e' || *s == 'E') {
+        ++s;
+        if (*s == '+' || *s == '-') ++s;
+        const char *exponent = s;
+        while (g_ascii_isdigit(*s)) ++s;
+        if (s == exponent) return FALSE;
+    }
+    *value = g_ascii_strtod(p, end);
+    return *end == s && isfinite(*value);
+}
+
+/* Parse into scratch first: neither names nor samples change on failure. */
+static gboolean parse(TioPlotterModel *m, gint64 arrival_us)
+{
+    char names[TIO_PLOTTER_CHANNELS][TIO_PLOTTER_NAME_BYTES];
+    memcpy(names, m->names, sizeof names);
+    guint channels = m->channels, fields = 0;
+    gboolean named = FALSE;
+    TioPlotterSample sample = {0};
+    char *p = m->pending;
+    while (space(*p)) ++p;
+    if (!*p) return FALSE;
+    while (*p) {
+        if (fields == TIO_PLOTTER_CHANNELS) return FALSE;
+        char *start = p, *label_end = p;
+        while (*label_end && !separator(*label_end) && *label_end != ':' && *label_end != '=') ++label_end;
+        char *mark = label_end;
+        while (space(*mark)) ++mark;
+        gboolean labeled = *mark == ':' || *mark == '=';
+        if (fields && labeled != named) return FALSE;
+        named = labeled;
+        guint slot = fields;
+        if (labeled) {
+            gsize size = (gsize)(label_end - start);
+            if (!size || size >= TIO_PLOTTER_NAME_BYTES || !g_utf8_validate(start, (gssize)size, NULL)) return FALSE;
+            char label[TIO_PLOTTER_NAME_BYTES] = {0};
+            memcpy(label, start, size);
+            for (slot = 0; slot < channels; ++slot)
+                if (!strcmp(names[slot], label)) break;
+            if (slot == channels) {
+                if (channels == TIO_PLOTTER_CHANNELS) return FALSE;
+                g_strlcpy(names[channels++], label, TIO_PLOTTER_NAME_BYTES);
+            }
+            p = mark + 1;
+            while (space(*p)) ++p;
+        } else if (slot >= channels) {
+            g_snprintf(names[slot], TIO_PLOTTER_NAME_BYTES, "Channel %u", slot + 1);
+            channels = slot + 1;
+        }
+        if (sample.mask & (1u << slot)) return FALSE;
+        char *end;
+        if (!number(p, &end, &sample.value[slot])) return FALSE;
+        sample.mask |= 1u << slot;
+        ++fields;
+        p = end;
+        if (*p && !separator(*p)) return FALSE;
+        while (space(*p)) ++p;
+        if (*p == ',' || *p == ';') {
+            ++p;
+            while (space(*p)) ++p;
+            if (!*p || *p == ',' || *p == ';') return FALSE;
+        }
+    }
+    if (!m->has_origin) { m->origin = arrival_us; m->has_origin = TRUE; }
+    long double elapsed = ((long double)arrival_us - (long double)m->origin) / 1000000.0L;
+    sample.seconds = MAX(m->last_seconds, (double)elapsed);
+    m->last_seconds = sample.seconds;
+    sample.sequence = ++m->accepted;
+    memcpy(m->names, names, sizeof names);
+    m->channels = channels;
+    guint slot = (m->head + m->count) % m->capacity;
+    if (m->count == m->capacity) m->head = (m->head + 1) % m->capacity;
+    else ++m->count;
+    m->samples[slot] = sample;
+    return TRUE;
+}
+
+guint tio_plotter_model_feed(TioPlotterModel *m, const guint8 *data, gsize len, gint64 arrival_us)
+{
+    g_return_val_if_fail(m != NULL && (data != NULL || !len), 0);
+    if (m->frozen) return 0;
+    guint added = 0;
+    for (gsize i = 0; i < len; ++i) {
+        guint8 c = data[i];
+        if (c == '\r' || c == '\n') {
+            if (!m->dropping && m->used) {
+                m->pending[m->used] = 0;
+                gboolean blank = TRUE;
+                for (guint j = 0; j < m->used; ++j) blank &= space(m->pending[j]);
+                if (!blank) {
+                    if (parse(m, arrival_us)) ++added;
+                    else ++m->rejected;
+                }
+            }
+            tio_plotter_model_discard_pending(m);
+        } else if (!m->dropping) {
+            if (m->used == TIO_PLOTTER_MAX_LINE || c == 0 || (c < 32 && !space((char)c)) || c == 127) {
+                ++m->rejected;
+                if (m->used == TIO_PLOTTER_MAX_LINE) ++m->overlong;
+                m->dropping = TRUE;
+                m->used = 0;
+            } else m->pending[m->used++] = (char)c;
+        }
+    }
+    return added;
+}
+
+TioPlotterStats tio_plotter_model_stats(const TioPlotterModel *m)
+{
+    g_return_val_if_fail(m != NULL, ((TioPlotterStats){0}));
+    return (TioPlotterStats){m->accepted, m->rejected, m->overlong, m->count,
+                             m->channels, m->used, m->frozen};
+}
+
+const char *tio_plotter_model_name(const TioPlotterModel *m, guint channel)
+{
+    g_return_val_if_fail(m != NULL, "");
+    return channel < m->channels ? m->names[channel] : "";
+}
+
+gboolean tio_plotter_model_get(const TioPlotterModel *m, guint index, TioPlotterSample *sample)
+{
+    g_return_val_if_fail(m != NULL && sample != NULL, FALSE);
+    if (index >= m->count) return FALSE;
+    *sample = m->samples[(m->head + index) % m->capacity];
+    return TRUE;
+}
+
+gboolean tio_plotter_model_range(const TioPlotterModel *m, guint mask, guint limit, double *low, double *high)
+{
+    g_return_val_if_fail(m != NULL && low != NULL && high != NULL, FALSE);
+    double lo = INFINITY, hi = -INFINITY;
+    for (guint i = m->count - MIN(m->count, limit); i < m->count; ++i) {
+        TioPlotterSample s;
+        tio_plotter_model_get(m, i, &s);
+        for (guint c = 0; c < TIO_PLOTTER_CHANNELS; ++c) {
+            if (!(mask & s.mask & (1u << c))) continue;
+            lo = MIN(lo, s.value[c]); hi = MAX(hi, s.value[c]);
+        }
+    }
+    if (!isfinite(lo)) { *low = -1; *high = 1; return FALSE; }
+    /* arm64 macOS has no wider long double. Normalize before subtraction so
+     * opposite DBL_MAX values cannot overflow during autoscaling. */
+    double scale = MAX(1.0, MAX(fabs(lo), fabs(hi)));
+    double a = lo / scale, b = hi / scale;
+    double pad = lo == hi ? MAX(1.0 / scale, fabs(a) * .05) : (b - a) * .05;
+    double bound = DBL_MAX / scale;
+    *low = MAX(-bound, a - pad) * scale;
+    *high = MIN(bound, b + pad) * scale;
+    if (!isfinite(*low)) *low = -DBL_MAX;
+    if (!isfinite(*high)) *high = DBL_MAX;
+    return TRUE;
+}
+
+double tio_plotter_fraction(double value, double low, double high)
+{
+    if (!isfinite(value) || !isfinite(low) || !isfinite(high) || low >= high) return .5;
+    double scale = MAX(1.0, MAX(fabs(low), fabs(high)));
+    return CLAMP((value / scale - low / scale) / (high / scale - low / scale), 0.0, 1.0);
+}
+
+static void csv_number(GString *csv, double value)
+{
+    char buffer[G_ASCII_DTOSTR_BUF_SIZE];
+    g_string_append(csv, g_ascii_dtostr(buffer, sizeof buffer, value));
+}
+
+gchar *tio_plotter_model_csv(const TioPlotterModel *m)
+{
+    g_return_val_if_fail(m != NULL, NULL);
+    GString *csv = g_string_new("sample,time_s");
+    for (guint c = 0; c < m->channels; ++c) {
+        g_string_append(csv, ",\"");
+        if (strchr("=+-@", m->names[c][0])) g_string_append_c(csv, '\'');
+        for (const char *p = m->names[c]; *p; ++p) {
+            if (*p == '"') g_string_append_c(csv, '"');
+            g_string_append_c(csv, *p);
+        }
+        g_string_append_c(csv, '"');
+    }
+    g_string_append(csv, "\r\n");
+    for (guint i = 0; i < m->count; ++i) {
+        TioPlotterSample s;
+        tio_plotter_model_get(m, i, &s);
+        g_string_append_printf(csv, "%" G_GUINT64_FORMAT ",", s.sequence);
+        csv_number(csv, s.seconds);
+        for (guint c = 0; c < m->channels; ++c) {
+            g_string_append_c(csv, ',');
+            if (s.mask & (1u << c)) csv_number(csv, s.value[c]);
+        }
+        g_string_append(csv, "\r\n");
+    }
+    return g_string_free(csv, FALSE);
+}

@@ -134,6 +134,7 @@ struct _TioTab {
     TioTransfer *transfer;
     guint transfer_timer;
     GtkDropDown *transfer_protocol;
+    GtkEntry *transfer_receive_size;
     GtkSpinButton *transfer_timeout;
     GtkLabel *transfer_status;
     TioCapture *capture;

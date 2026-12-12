@@ -3,12 +3,13 @@
 #include "serial_composer.h"
 #include "windows_console_runtime.h"
 #include "windows_console_session.h"
+#include "win_bench.h"
 
 static TioComposerReady composer_probe(gpointer user)
 {
     Tab *tab = user;
     if (!tab->connected || tab->closing || tab->stopping) return TIO_COMPOSER_DISCONNECTED;
-    if (tio_sequence_runner_active(tab->sequence_runner) || tab->quick_send_timer ||
+    if (win_bench_transfer_busy(tab) || tio_sequence_runner_active(tab->sequence_runner) || tab->quick_send_timer ||
         !tio_native_send_ready(tab->serial))
         return TIO_COMPOSER_BUSY;
     return TIO_COMPOSER_READY;
@@ -77,7 +78,7 @@ void win_wave_attach(Tab *tab, GtkMenuButton *history)
     history_attach(tab, history);
 }
 gboolean win_wave_busy(Tab *tab)
-{ return tab->quick_send_timer || tio_composer_active(tab->page) || tio_sequence_runner_active(tab->sequence_runner); }
+{ return win_bench_transfer_busy(tab) || tab->quick_send_timer || tio_composer_active(tab->page) || tio_sequence_runner_active(tab->sequence_runner); }
 void win_wave_stop(Tab *tab)
 {
     g_clear_handle_id(&tab->quick_send_timer, g_source_remove);
@@ -90,8 +91,8 @@ void win_wave_received(Tab *tab, const guint8 *bytes, gsize length, gint64 arriv
     tio_sequence_runner_feed_at(tab->sequence_runner, bytes, length, arrival_us);
 }
 static gboolean sequence_connected(Tab *tab)
-{ return tab->connected && !tab->closing && !tab->stopping && !tab->quick_send_timer && !tio_composer_active(tab->page); }
-static gboolean sequence_composer_active(Tab *tab) { return tio_composer_active(tab->page); }
+{ return tab->connected && !tab->closing && !tab->stopping && !win_bench_transfer_busy(tab) && !tab->quick_send_timer && !tio_composer_active(tab->page); }
+static gboolean sequence_composer_active(Tab *tab) { return win_bench_transfer_busy(tab) || tio_composer_active(tab->page); }
 static gboolean sequence_save(Tab *tab, GError **error)
 { return windows_console_save(tab->app, error); }
 static TioSequenceSendResult sequence_send(TioSequenceOperation operation, const GByteArray *payload, gpointer data)

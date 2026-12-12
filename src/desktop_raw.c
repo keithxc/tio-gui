@@ -43,7 +43,7 @@ void raw_tap_stop(TioTab *tab)
     tio_transfer_cancel(tab->transfer);
     if (tab->capture) {
         const char *message = "Session stopped";
-        tio_capture_record(tab->capture, TIO_CAPTURE_DISCONNECT, (const guint8 *)message, strlen(message), g_get_real_time());
+        tio_capture_record(tab->capture, TIO_CAPTURE_DISCONNECT, (const guint8 *)message, strlen(message), g_get_monotonic_time());
         tio_capture_stop(tab->capture);
     }
     g_clear_pointer(&tab->line_command_path, g_free);
@@ -120,7 +120,7 @@ static void on_raw_tap_read(GObject *source, GAsyncResult *result, gpointer user
     }
     update_highlight_display(tap->tab, tap->buffer, (gsize)count);
     tio_analyzer_record_frame(tap->tab->content, TRUE, tap->buffer, (gsize)count, g_get_monotonic_time());
-    if (tap->tab->capture) tio_capture_record(tap->tab->capture, TIO_CAPTURE_RX, tap->buffer, (gsize)count, g_get_real_time());
+    if (tap->tab->capture) tio_capture_record(tap->tab->capture, TIO_CAPTURE_RX, tap->buffer, (gsize)count, g_get_monotonic_time());
     if (tap->tab->log_model) tio_log_model_feed(tap->tab->log_model, tap->buffer, (gsize)count, g_get_real_time());
     raw_tap_read(tap);
     raw_tap_unref(tap);
@@ -209,7 +209,7 @@ void send_bytes(TioTab *tab, const char *data, gsize length)
     if (tio_composer_active(tab->content) || tab->child_pid <= 0 || length == 0 || tio_transfer_active(tab->transfer)) {
         return;
     }
-    if (tab->capture) tio_capture_record(tab->capture, TIO_CAPTURE_INPUT, (const guint8 *)data, length, g_get_real_time());
+    if (tab->capture) tio_capture_record(tab->capture, TIO_CAPTURE_INPUT, (const guint8 *)data, length, g_get_monotonic_time());
     vte_terminal_feed_child(tab->terminal, data, (gssize)length);
 }
 
@@ -228,7 +228,7 @@ static void on_payload_written(GObject *source, GAsyncResult *result, gpointer d
     if (ok && tap->tab && tap->tab->capture) {
         gsize length;
         const guint8 *bytes = g_bytes_get_data(tap->sending, &length);
-        tio_capture_record(tap->tab->capture, TIO_CAPTURE_TX, bytes, length, g_get_real_time());
+        tio_capture_record(tap->tab->capture, TIO_CAPTURE_TX, bytes, length, g_get_monotonic_time());
     }
     if (ok && tap->tab && tap->tab->log_model) {
         gsize length;

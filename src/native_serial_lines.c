@@ -14,6 +14,8 @@ static void line_acknowledged(TioNativeSerial *s, guint line, gboolean high)
     if (s->events && s->connected && !s->stop && s->event_count < 4094) {
         TioNativeEvent *event = g_new0(TioNativeEvent, 1);
         event->kind = TIO_NATIVE_STATUS; event->connected = TRUE;
+        event->line_control = TRUE;
+        event->arrival_us = g_get_monotonic_time();
         event->message = line == 2 ? g_strdup("Break completed (driver acknowledged)") :
             g_strdup_printf("%s %s (driver acknowledged; electrical level not measured)", names[line], high ? "High" : "Low");
         event->device = g_strdup(s->device); ++s->event_count;

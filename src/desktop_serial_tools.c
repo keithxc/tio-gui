@@ -5,10 +5,11 @@
 #include "serial_composer.h"
 #include "ui_vertical_layout.h"
 #include "dialog_layout.h"
+#include "transfer_controls.h"
 
 typedef struct { GWeakRef window; guint64 tab_id; } CaptureRequest;
 
-typedef struct { GWeakRef window; guint64 tab_id; gboolean receive; } TransferRequest;
+typedef struct { GWeakRef window; guint64 tab_id, generation; gboolean receive; } TransferRequest;
 
 typedef struct { TioApp *app; GtkTextView *text; GtkLabel *status; } HighlightEditor;
 
@@ -84,6 +85,12 @@ void on_highlight_rules(GtkButton *button, gpointer data)
 }
 
 /* ----------------------------------------------------------- file transfer */
+static const char *transfer_session_argument(TioTab *tab, const char *name, const char *fallback)
+{
+    for (guint i = 0; tab->spawn_argv && tab->spawn_argv[i]; ++i)
+        if (!strcmp(tab->spawn_argv[i], name) && tab->spawn_argv[i + 1]) return tab->spawn_argv[i + 1];
+    return fallback;
+}
 static gboolean transfer_tick(gpointer data)
 {
     TioTab *tab = data;
@@ -97,7 +104,7 @@ static void transfer_file_selected(GObject *source, GAsyncResult *result, gpoint
 {
     TransferRequest *request = data;
     g_autoptr(GObject) window = g_weak_ref_get(&request->window);
-    guint64 id = request->tab_id; gboolean receive = request->receive;
+    guint64 id = request->tab_id, generation = request->generation; gboolean receive = request->receive;
     g_weak_ref_clear(&request->window); g_free(request);
     g_autoptr(GError) error = NULL;
     g_autoptr(GFile) file = receive ? gtk_file_dialog_select_folder_finish(GTK_FILE_DIALOG(source), result, &error)
@@ -109,16 +116,25 @@ static void transfer_file_selected(GObject *source, GAsyncResult *result, gpoint
         TioTab *candidate = g_ptr_array_index(app->tabs, i);
         if (candidate->id == id) { tab = candidate; break; }
     }
-    if (!tab) return;
+    if (!tab || generation != tab->connection_generation) return;
     if (tio_composer_active(tab->content) || !tab->raw || !tab->observed_connected || tio_transfer_active(tab->transfer) ||
         tab->line_command_timer || tab->quick_send_timer || tab->raw->sending || tio_sequence_runner_active(tab->sequence_runner)) {
         set_status(tab, _("Connect and stop pending sends before transferring files")); return;
     }
     g_autofree gchar *path = g_file_get_path(file);
+    if (!path) { gtk_label_set_text(tab->transfer_status, _("Choose a local file")); return; }
+    guint protocol = gtk_drop_down_get_selected(tab->transfer_protocol);
+    guint baud = (guint)g_ascii_strtoull(transfer_session_argument(tab, "--baudrate", "0"), NULL, 10);
+    guint frame_bits = 1 + (guint)g_ascii_strtoull(transfer_session_argument(tab, "--databits", "8"), NULL, 10)
+        + (guint)g_ascii_strtoull(transfer_session_argument(tab, "--stopbits", "1"), NULL, 10)
+        + (g_strcmp0(transfer_session_argument(tab, "--parity", "none"), "none") != 0);
+    TioTransferXmodemOptions options;
+    if (!tio_transfer_ui_options(tab->transfer_receive_size, protocol, receive, baud, frame_bits, &options, &error)) {
+        gtk_label_set_text(tab->transfer_status, error->message); return;
+    }
     g_clear_pointer(&tab->transfer, tio_transfer_free);
-    tab->transfer = tio_transfer_start(tab->socket_path, path,
-        gtk_drop_down_get_selected(tab->transfer_protocol), receive,
-        (guint)gtk_spin_button_get_value_as_int(tab->transfer_timeout), &error);
+    tab->transfer = tio_transfer_start_with_options(tab->socket_path, path, protocol, receive,
+        (guint)gtk_spin_button_get_value_as_int(tab->transfer_timeout), tio_transfer_is_xmodem(protocol) ? &options : NULL, &error);
     if (!tab->transfer) { gtk_label_set_text(tab->transfer_status, error->message); return; }
     vte_terminal_set_input_enabled(tab->terminal, FALSE);
     if (tab->transfer_timer) g_source_remove(tab->transfer_timer);
@@ -132,6 +148,7 @@ static void transfer_choose(GtkButton *button, gpointer data)
     if (!tab->observed_connected) { set_status(tab, _("Connect before transferring files")); return; }
     TransferRequest *request = g_new0(TransferRequest, 1);
     request->tab_id = tab->id;
+    request->generation = tab->connection_generation;
     request->receive = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(button), "receive"));
     g_weak_ref_init(&request->window, tab->app->window);
     g_autoptr(GtkFileDialog) dialog = gtk_file_dialog_new();
@@ -147,8 +164,7 @@ GtkWidget *transfer_controls_new(TioTab *tab)
 {
     GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
     GtkWidget *row = tio_ui_wrap_row(6);
-    const char *protocols[] = {"XMODEM-CRC", "YMODEM", "ZMODEM", NULL};
-    tab->transfer_protocol = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(protocols));
+    tab->transfer_protocol = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(tio_transfer_protocols));
     tio_adaptive_dropdown_configure(tab->transfer_protocol, FALSE);
     tab->transfer_timeout = GTK_SPIN_BUTTON(gtk_spin_button_new_with_range(5, 86400, 5));
     gtk_spin_button_set_value(tab->transfer_timeout, 300);
@@ -162,6 +178,7 @@ GtkWidget *transfer_controls_new(TioTab *tab)
         gtk_box_append(GTK_BOX(row), button);
     }
     gtk_box_append(GTK_BOX(box), row);
+    gtk_box_append(GTK_BOX(box), tio_transfer_size_control(tab->transfer_protocol, &tab->transfer_receive_size));
     tab->transfer_status = GTK_LABEL(gtk_label_new(_("Start the matching protocol on the peer. XMODEM receives as received.bin; its final block may contain padding.")));
     tio_ui_wrap_label(tab->transfer_status, 90);
     gtk_label_set_xalign(tab->transfer_status, 0);
@@ -223,9 +240,9 @@ static void capture_file_finished(GObject *source, GAsyncResult *result, gpointe
     tab->config.capture_part_mb = part; tab->config.capture_part_seconds = seconds;
     tab->config.capture_keep_files = keep; tab->config.capture_disk_mb = disk;
     const char *metadata = tab->running_metadata ? tab->running_metadata : "";
-    tio_capture_record(capture, TIO_CAPTURE_PARAMETERS, (const guint8 *)metadata, strlen(metadata), g_get_real_time());
+    tio_capture_record(capture, TIO_CAPTURE_PARAMETERS, (const guint8 *)metadata, strlen(metadata), g_get_monotonic_time());
     if (tab->observed_device) tio_capture_record(capture, TIO_CAPTURE_CONNECT,
-        (const guint8 *)tab->observed_device, strlen(tab->observed_device), g_get_real_time());
+        (const guint8 *)tab->observed_device, strlen(tab->observed_device), g_get_monotonic_time());
     gtk_button_set_label(tab->capture_button, _("Stop recording"));
     if (tab->capture_timer) g_source_remove(tab->capture_timer);
     tab->capture_timer = g_timeout_add(200, capture_ui_tick, tab);
@@ -244,7 +261,7 @@ static void on_capture_clicked(GtkButton *button, gpointer data)
     g_autoptr(GtkFileDialog) dialog = gtk_file_dialog_new();
     g_autoptr(GDateTime) now = g_date_time_new_now_local();
     g_autofree gchar *stamp = g_date_time_format(now, "%Y%m%d-%H%M%S");
-    g_autofree gchar *name = g_strdup_printf("serial-%s.tiocap", stamp);
+    g_autofree gchar *name = g_strdup_printf("serial-%s.tio-cap", stamp);
     gtk_file_dialog_set_initial_name(dialog, name);
     CaptureRequest *request = g_new0(CaptureRequest, 1);
     g_weak_ref_init(&request->window, tab->app->window); request->tab_id = tab->id;
@@ -255,7 +272,7 @@ void on_terminal_commit(VteTerminal *terminal, const char *text, guint length, g
 {
     (void)terminal;
     TioTab *tab = data;
-    if (tab->capture) tio_capture_record(tab->capture, TIO_CAPTURE_INPUT, (const guint8 *)text, length, g_get_real_time());
+    if (tab->capture) tio_capture_record(tab->capture, TIO_CAPTURE_INPUT, (const guint8 *)text, length, g_get_monotonic_time());
 }
 
 GtkWidget *capture_controls_new(TioTab *tab)

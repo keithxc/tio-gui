@@ -31,6 +31,7 @@ static GtkWidget *matrix_find(GtkWidget *root, const char *id, gboolean menu)
     const char *source = g_object_get_data(G_OBJECT(root), "i18n-label");
     const char *label = GTK_IS_BUTTON(root) ? gtk_button_get_label(GTK_BUTTON(root)) :
         GTK_IS_MENU_BUTTON(root) ? gtk_menu_button_get_label(GTK_MENU_BUTTON(root)) :
+        GTK_IS_CHECK_BUTTON(root) ? gtk_check_button_get_label(GTK_CHECK_BUTTON(root)) :
         GTK_IS_EXPANDER(root) ? gtk_expander_get_label(GTK_EXPANDER(root)) :
         GTK_IS_LABEL(root) ? gtk_label_get_text(GTK_LABEL(root)) : NULL;
     if ((!menu || GTK_IS_MENU_BUTTON(root)) &&
@@ -359,3 +360,4 @@ static void matrix_plugin(GtkWidget *analyzer, GtkWindow *window, MatrixInspect 
     matrix_dialog(plugin, window, "analysis-plugin", inspect, data);
     matrix_close_popup(plugin);
 }
+#include "ui_adaptive_telemetry.h"

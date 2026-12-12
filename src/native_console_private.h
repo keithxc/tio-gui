@@ -65,6 +65,7 @@ typedef struct {
     GtkDropDown *quick_ending[4];
     TioHighlighter *highlighter;
     TioNativeSerial *serial;
+    guint session_baud, session_frame_bits;
     TioNativeTerminal *terminal;
     GtkStack *console_stack;
     GtkCheckButton *highlight_toggle;
@@ -89,6 +90,7 @@ typedef struct {
     gint64 transfer_drain_deadline;
     gboolean transfer_drain_failed;
     GtkDropDown *transfer_protocol;
+    GtkEntry *transfer_receive_size;
     GtkSpinButton *transfer_timeout;
     GtkLabel *transfer_status;
     GtkDropDown *quick_crc[4], *timestamp_format, *dtr_default, *rts_default;

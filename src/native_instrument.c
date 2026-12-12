@@ -71,6 +71,7 @@ void native_instrument_refresh(Tab *tab)
     attach_view(tab, GTK_WIDGET(native_display_active_view(tab)));
     GPtrArray *buttons = g_object_get_data(G_OBJECT(tab->page), "instrument-hardware");
     TioCrtLinesState s = state(tab->page);
+    tio_capture_lines(tab->capture, s.connected ? s.supported : 0, s.high, s.acknowledged, g_get_monotonic_time());
     for (guint i = 0; buttons && i < buttons->len; i++) {
         GtkWidget *button = g_ptr_array_index(buttons, i);
         guint line_id = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(button), "instrument-line"));

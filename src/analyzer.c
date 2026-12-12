@@ -22,7 +22,7 @@ typedef struct {
     GtkWidget *replay_controls;
     GtkCheckButton *replay_pause, *replay_hex;
     GtkSpinButton *replay_speed;
-    GtkLabel *replay_status;
+    GtkLabel *replay_status, *replay_event_status;
     guint load_serial, rules_serial;
     gboolean replay_status_locked;
     GCancellable *rule_cancel;
@@ -449,12 +449,17 @@ GtkWidget *tio_analyzer_new(GtkWindow *parent, TioLogModel *model)
     gtk_spin_button_set_value(view->replay_speed, 1);
     gtk_spin_button_set_digits(view->replay_speed, 1);
     view->replay_status = GTK_LABEL(gtk_label_new(_("Playback never sends data to a device")));
+    replay_buttons(view, playback);
     tio_adaptive_wrap_box_append(playback, GTK_WIDGET(view->replay_pause));
     tio_adaptive_wrap_box_append(playback, GTK_WIDGET(view->replay_hex));
     tio_adaptive_wrap_box_append(playback, gtk_label_new(_("Speed ×")));
     tio_adaptive_wrap_box_append(playback, GTK_WIDGET(view->replay_speed));
     tio_dialog_wrap(view->replay_status);
     gtk_box_append(GTK_BOX(view->replay_controls), GTK_WIDGET(view->replay_status));
+    view->replay_event_status = GTK_LABEL(gtk_label_new(_("Read-only event preview")));
+    tio_dialog_wrap(view->replay_event_status);
+    gtk_label_set_selectable(view->replay_event_status, TRUE);
+    gtk_box_append(GTK_BOX(view->replay_controls), GTK_WIDGET(view->replay_event_status));
     g_signal_connect(view->replay_pause, "toggled", G_CALLBACK(replay_controls_changed), view);
     g_signal_connect(view->replay_speed, "value-changed", G_CALLBACK(replay_controls_changed), view);
     gtk_box_append(GTK_BOX(filter_panel), view->replay_controls);
@@ -538,6 +543,11 @@ GtkWidget *tio_analyzer_new(GtkWindow *parent, TioLogModel *model)
 
 GtkWidget *tio_analyzer_open_replay(GtkWindow *parent)
 {
+    return tio_analyzer_open_replay_file(parent, NULL);
+}
+
+GtkWidget *tio_analyzer_open_replay_file(GtkWindow *parent, const char *path)
+{
     TioLogModel *model = tio_log_model_new();
     GtkWidget *window = tio_analyzer_new(parent, model);
     Analyzer *view = g_object_get_data(G_OBJECT(window), "analyzer");
@@ -545,6 +555,7 @@ GtkWidget *tio_analyzer_open_replay(GtkWindow *parent)
     view->owns_model = TRUE;
     gtk_window_set_title(GTK_WINDOW(window), _("Recording playback"));
     gtk_widget_set_visible(view->replay_controls, TRUE);
-    choose_replay(view);
+    if (path) replay_load_path(view, path);
+    else choose_replay(view);
     return window;
 }

@@ -59,6 +59,23 @@ gpointer matrix_workspace_new(const char *locale, const char *theme)
 GtkWindow *matrix_workspace_window(gpointer workspace) { return GTK_WINDOW(((MatrixWorkspace *)workspace)->app->window); }
 GtkWidget *matrix_workspace_terminal(gpointer workspace) { return GTK_WIDGET(((MatrixWorkspace *)workspace)->tab->terminal); }
 
+static void matrix_receive(gpointer workspace, const char *bytes)
+{
+    MatrixWorkspace *f = workspace;
+    guint64 expected = f->tab->rx_bytes + strlen(bytes);
+    matrix_write(f->master, bytes);
+    const gint64 deadline = g_get_monotonic_time() + 5 * G_TIME_SPAN_SECOND;
+    gboolean received = FALSE;
+    do {
+        g_autofree char *text = vte_terminal_get_text(f->tab->terminal, NULL, NULL, NULL);
+        received = text && strstr(text, "setpoint=");
+        if (received && f->tab->rx_bytes >= expected) break;
+        matrix_spin(2);
+    } while (g_get_monotonic_time() < deadline);
+    g_assert_true(received); g_assert_cmpuint(f->tab->rx_bytes, ==, expected);
+    g_assert_true(matrix_buffer_contains(f->tab->highlight_view, "setpoint="));
+}
+
 void matrix_workspace_dialogs(gpointer workspace, MatrixInspect inspect, gpointer data)
 {
     MatrixWorkspace *f = workspace; TioTab *tab = f->tab; GtkWindow *window = GTK_WINDOW(f->app->window);
@@ -85,6 +102,13 @@ void matrix_workspace_dialogs(gpointer workspace, MatrixInspect inspect, gpointe
         gtk_expander_set_expanded(GTK_EXPANDER(section), TRUE);
         g_autofree char *state = g_strdup_printf("advanced-%s", states[i]);
         matrix_inspect(advanced, state, inspect, data);
+        if (!strcmp(states[i], "transfer"))
+            matrix_transfer_modes(advanced, tab->transfer_protocol, inspect, data);
+        if (!strcmp(states[i], "recording")) {
+            GtkSpinButton *spins[] = {tab->capture_part_spin, tab->capture_time_spin,
+                                     tab->capture_keep_spin, tab->capture_disk_spin};
+            matrix_recording_controls(advanced, spins, inspect, data);
+        }
         gtk_expander_set_expanded(GTK_EXPANDER(section), FALSE);
     }
     if (GTK_IS_MENU_BUTTON(disclosure)) matrix_close_popup(advanced);
@@ -98,6 +122,8 @@ void matrix_workspace_dialogs(gpointer workspace, MatrixInspect inspect, gpointe
     matrix_record_modbus(tab->content);
     on_analyzer_clicked(NULL, tab); g_assert_nonnull(tab->analyzer_window);
     matrix_analyzer(tab->analyzer_window, window, inspect, data);
+    matrix_telemetry(tab->analyzer_window, window, &tab->capture, tab->log_model,
+                     f->master, g_get_user_config_dir(), f, matrix_receive, inspect, data);
     matrix_plugin(tab->analyzer_window, window, inspect, data); matrix_close_popup(tab->analyzer_window);
     GtkWidget *preferences = matrix_open_menu(GTK_WIDGET(f->app->settings_button));
     matrix_inspect(preferences, "preferences", inspect, data); matrix_close_popup(preferences);

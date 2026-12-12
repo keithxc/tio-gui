@@ -67,7 +67,7 @@ void observe_connection(TioTab *tab)
     if (tab->capture) {
         const char *event = connected ? device : tab->disconnect_reason;
         tio_capture_record(tab->capture, connected ? TIO_CAPTURE_CONNECT : TIO_CAPTURE_DISCONNECT,
-                           (const guint8 *)event, strlen(event), g_get_real_time());
+                           (const guint8 *)event, strlen(event), g_get_monotonic_time());
     }
     set_status(tab, message);
     if (tab->config.connection_sound) gdk_display_beep(gdk_display_get_default());

@@ -99,7 +99,7 @@ def fetch(root, pin):
         db = root / 'ucrt64.db'
         download(BASE + 'ucrt64.db', db, pin, DB_LIMIT)
         packages = read_database(db)
-        pending = ['mingw-w64-ucrt-x86_64-gtk4']
+        pending = ['mingw-w64-ucrt-x86_64-gtk4', 'mingw-w64-ucrt-x86_64-json-glib']
         providers = {}
         for name, package in packages.items():
             for provided in package.get('PROVIDES', []):
