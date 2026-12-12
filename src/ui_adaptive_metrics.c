@@ -319,6 +319,11 @@ static void metrics_window_css(GString *css, const char *scope, TioUiAdaptiveMet
     metrics_rule(css, scope, "notebook > header.top,notebook > header.top tab,notebook > header.top button,notebook > header.top tab button,"
         "tioadaptivebar button,tioadaptivebar entry,tioadaptivebar dropdown,tioadaptivebar label",
         "min-height:0;padding-top:0;padding-bottom:0;margin-top:0;margin-bottom:0;");
+#ifdef __linux__
+    /* Transparent vertical entry borders waste height inside the composer frame. */
+    metrics_rule(css, scope, "tioadaptivebar.tio-composer > entry",
+        "border-top-width:0px;border-bottom-width:0px;");
+#endif
     /* Standalone plotter actions retain breathing room, including in overflow. */
     metrics_rule(css, scope, "button.tio-plotter-action,checkbutton.tio-plotter-action",
         "min-height:28px;");
