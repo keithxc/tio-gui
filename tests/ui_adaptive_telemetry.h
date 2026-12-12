@@ -13,6 +13,7 @@ static void matrix_reveal_control(GtkWidget *control)
     for (GtkWidget *p = gtk_widget_get_parent(control); p; p = gtk_widget_get_parent(p)) {
         if (!GTK_IS_SCROLLED_WINDOW(p)) continue;
         GtkWidget *viewport = gtk_scrolled_window_get_child(GTK_SCROLLED_WINDOW(p));
+        g_assert_true(GTK_IS_VIEWPORT(viewport));
         GtkAdjustment *a = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(p));
         const gint64 deadline = g_get_monotonic_time() + G_TIME_SPAN_SECOND;
         graphene_rect_t bounds;
@@ -21,8 +22,12 @@ static void matrix_reveal_control(GtkWidget *control)
             g_assert_true(gtk_widget_compute_bounds(control, viewport, &bounds));
             double height = gtk_widget_get_height(viewport);
             if (bounds.origin.y >= -.5 && bounds.origin.y + bounds.size.height <= height + .5) break;
-            gtk_adjustment_set_value(a, gtk_adjustment_get_value(a) + bounds.origin.y +
-                                      (bounds.size.height - height) / 2);
+            /* The adjustment can change before the next allocation. Target
+             * an absolute content position so retries cannot compound it. */
+            GtkWidget *content = gtk_viewport_get_child(GTK_VIEWPORT(viewport));
+            graphene_rect_t in_content;
+            g_assert_true(gtk_widget_compute_bounds(control, content, &in_content));
+            gtk_adjustment_set_value(a, in_content.origin.y + (in_content.size.height - height) / 2);
         } while (g_get_monotonic_time() < deadline);
         g_assert_cmpfloat(bounds.origin.y, >=, -.5);
         g_assert_cmpfloat(bounds.origin.y + bounds.size.height, <=, gtk_widget_get_height(viewport) + .5);
