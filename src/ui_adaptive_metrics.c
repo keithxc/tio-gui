@@ -319,6 +319,13 @@ static void metrics_window_css(GString *css, const char *scope, TioUiAdaptiveMet
     metrics_rule(css, scope, "notebook > header.top,notebook > header.top tab,notebook > header.top button,notebook > header.top tab button,"
         "tioadaptivebar button,tioadaptivebar entry,tioadaptivebar dropdown,tioadaptivebar label",
         "min-height:0;padding-top:0;padding-bottom:0;margin-top:0;margin-bottom:0;");
+    /* Standalone plotter actions retain breathing room, including in overflow. */
+    metrics_rule(css, scope, "button.tio-plotter-action,checkbutton.tio-plotter-action",
+        "min-height:28px;");
+    metrics_rule(css, scope, "button.tio-plotter-action",
+        "padding-left:12px;padding-right:12px;");
+    metrics_rule(css, scope, "checkbutton.tio-plotter-action",
+        "padding-left:4px;padding-right:4px;");
     /* At 1x a menu label's native requisition already includes the raster
      * guard. Let the keycap enclose those pixels without adding them again
      * to the connection strip. Its frame and the label's ink stay intact. */

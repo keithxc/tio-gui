@@ -172,6 +172,7 @@ static GtkWidget *captioned(const char *caption, GtkWidget *control)
 static GtkWidget *button(const char *caption, GCallback callback, TioPlotterView *v)
 {
     GtkWidget *b = gtk_button_new_with_label(caption);
+    gtk_widget_add_css_class(b, "tio-plotter-action");
     g_signal_connect(b, "clicked", callback, v);
     return b;
 }
@@ -210,6 +211,7 @@ GtkWindow *tio_plotter_open(GtkWidget *host, GtkWindow *parent)
     gtk_window_set_child(v->window, root);
     GtkWidget *tools = tio_adaptive_bar_new(6);
     v->freeze = GTK_CHECK_BUTTON(gtk_check_button_new_with_label(_("Freeze")));
+    gtk_widget_add_css_class(GTK_WIDGET(v->freeze), "tio-plotter-action");
     tio_adaptive_bar_append(tools, GTK_WIDGET(v->freeze), 100);
     tio_adaptive_bar_append(tools, button(_("Clear"), G_CALLBACK(cleared), v), 60);
     tio_adaptive_bar_append(tools, button(_("Export CSV…"), G_CALLBACK(csv_clicked), v), 30);
