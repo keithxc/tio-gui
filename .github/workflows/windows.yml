@@ -17,9 +17,23 @@ concurrency:
 
 jobs:
   native:
-    name: Native Windows x64 (UCRT64)
-    runs-on: windows-latest
-    timeout-minutes: 30
+    name: Native Windows ${{ matrix.arch }} (${{ matrix.msystem }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: windows-latest
+            msystem: UCRT64
+            compiler_pkgs: gcc:p
+            cmake_extra: ''
+          - arch: arm64
+            runner: windows-11-arm
+            msystem: CLANGARM64
+            compiler_pkgs: clang:p lld:p llvm:p
+            cmake_extra: '-DCMAKE_C_COMPILER=clang -DCMAKE_RC_COMPILER=windres'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
     defaults:
       run:
         shell: msys2 {0}
@@ -29,10 +43,10 @@ jobs:
           persist-credentials: false
       - uses: msys2/setup-msys2@v2
         with:
-          msystem: UCRT64
+          msystem: ${{ matrix.msystem }}
           update: true
           pacboy: >-
-            gcc:p
+            ${{ matrix.compiler_pkgs }}
             cmake:p
             ninja:p
             pkgconf:p
@@ -51,6 +65,7 @@ jobs:
           -DTIO_GUI_BUILD_AGENT=ON
           -DBUILD_TESTING=ON
           -DCMAKE_BUILD_TYPE=Release
+          ${{ matrix.cmake_extra }}
       - name: Build desktop and serial agent
         run: cmake --build build-windows --parallel 2
       - name: Run native Windows tests
@@ -63,7 +78,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: windows-ucrt64-diagnostics
+          name: windows-${{ matrix.arch }}-diagnostics
           path: |
             windows-dependencies.txt
             build-windows/CMakeFiles/CMakeConfigureLog.yaml
@@ -72,7 +87,8 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-  package:
+  package-x64:
+    name: Package Windows x86_64
     if: inputs.package
     needs: native
     runs-on: ubuntu-24.04
@@ -95,14 +111,15 @@ jobs:
             "python3 packaging/build-windows.py '$task_root/sysroot' '$task_root/build' '$task_root/dist'"
       - uses: actions/upload-artifact@v4
         with:
-          name: windows-package-candidate
+          name: windows-x86_64-package-candidate
           path: |
             ${{ runner.temp }}/windows-package/dist/*-setup.exe
             ${{ runner.temp }}/windows-package/dist/*-portable.zip
           if-no-files-found: error
 
-  package-smoke:
-    needs: [native, package]
+  package-smoke-x64:
+    name: Smoke Windows x86_64
+    needs: [native, package-x64]
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -114,16 +131,79 @@ jobs:
           python-version: '3.12'
       - uses: actions/download-artifact@v4
         with:
-          name: windows-package-candidate
+          name: windows-x86_64-package-candidate
           path: ${{ runner.temp }}/windows-assets
       - name: Native installer and portable runtime smoke
         shell: pwsh
-        run: python packaging/ci/windows-smoke.py "$env:RUNNER_TEMP/windows-assets" "$env:RUNNER_TEMP/windows-smoke"
+        run: python packaging/ci/windows-smoke.py "$env:RUNNER_TEMP/windows-assets" "$env:RUNNER_TEMP/windows-smoke" --arch x86_64
       - name: Record exact package provenance after smoke
         shell: pwsh
-        run: python packaging/ci/release.py record "$env:RUNNER_TEMP/windows-assets" --platform windows
+        run: python packaging/ci/release.py record "$env:RUNNER_TEMP/windows-assets" --platform windows-x86_64
       - uses: actions/upload-artifact@v4
         with:
-          name: release-assets-windows
+          name: release-assets-windows-x86_64
           path: ${{ runner.temp }}/windows-assets/*
+          if-no-files-found: error
+
+  package-arm64:
+    name: Package & Smoke Windows ARM64 (CLANGARM64)
+    if: inputs.package
+    needs: native
+    runs-on: windows-11-arm
+    timeout-minutes: 45
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: CLANGARM64
+          update: true
+          pacboy: >-
+            clang:p
+            lld:p
+            llvm:p
+            cmake:p
+            ninja:p
+            pkgconf:p
+            gtk4:p
+            pcre2:p
+            json-glib:p
+            gettext-tools:p
+            python:p
+            nsis:p
+      - name: Build and package native Windows ARM64 installer and portable ZIP
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          task_root="$(cygpath -m "$RUNNER_TEMP")/windows-arm64-package"
+          mkdir -p "$task_root/build" "$task_root/dist" "$task_root/font-cache"
+          icon_rc="$(python packaging/package-windows-native.py --prepare-icon "$task_root/build")"
+          cmake -S . -B "$task_root/build" -G Ninja \
+            -DTIO_GUI_SERIAL_ONLY=ON \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=clang \
+            -DCMAKE_RC_COMPILER=windres \
+            -DTIO_GUI_WINDOWS_ICON_RC="$icon_rc"
+          cmake --build "$task_root/build" --parallel 2
+          python packaging/package-windows-native.py "$task_root/build" "$task_root/dist" \
+            --arch arm64 --font-cache "$task_root/font-cache"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Native ARM64 installer and portable runtime smoke
+        shell: pwsh
+        run: python packaging/ci/windows-smoke.py "$env:RUNNER_TEMP\windows-arm64-package\dist" "$env:RUNNER_TEMP\windows-arm64-smoke" --arch arm64
+      - name: Record exact package provenance after smoke
+        shell: pwsh
+        run: python packaging/ci/release.py record "$env:RUNNER_TEMP\windows-arm64-package\dist" --platform windows-arm64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-assets-windows-arm64
+          path: |
+            ${{ runner.temp }}/windows-arm64-package/dist/*-setup.exe
+            ${{ runner.temp }}/windows-arm64-package/dist/*-portable.zip
+            ${{ runner.temp }}/windows-arm64-package/dist/windows-arm64-provenance.json
           if-no-files-found: error

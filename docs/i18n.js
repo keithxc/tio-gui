@@ -67,6 +67,13 @@
       if (trig && heroCap) heroCap.textContent = trig.getAttribute("data-caption") || "";
     }
 
+    var matrixTable = document.getElementById("releaseMatrixTable");
+    if (matrixTable) {
+      if (dict["dl.colArch"]) matrixTable.style.setProperty("--label-2", JSON.stringify(dict["dl.colArch"]));
+      if (dict["dl.colFormats"]) matrixTable.style.setProperty("--label-3", JSON.stringify(dict["dl.colFormats"]));
+      if (dict["dl.colStatus"]) matrixTable.style.setProperty("--label-4", JSON.stringify(dict["dl.colStatus"]));
+    }
+
     var picker = document.getElementById("langPicker");
     if (picker && picker.value !== lang) picker.value = lang;
   }

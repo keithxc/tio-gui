@@ -1,34 +1,41 @@
 # Changelog
 
-## v1.1.0 — UNRELEASED
+## v1.1.1 — 2026-12-27
 
-Changes since [v1.0.1](docs/releases/v1.0.1.md), through application revision
-`70e43db`. Local preflight builds carry the existing `1.0.1` version.
+Formal stable release superseding [v1.0.1](docs/releases/v1.0.1.md), expanding the
+release matrix to 5 platforms (`linux-x86_64`, `linux-aarch64`, `macos-arm64`,
+`windows-x86_64`, `windows-arm64`). See the [v1.1.1 release notes](docs/releases/v1.1.1.md).
 
+- Restrict window dragging and titlebar gestures strictly to empty space in the
+  top `notebook > header` strip so console text selection can never trigger a window move.
 - Add a shared serial composer with escaped text, literal UTF-8 and HEX modes,
   byte/checksum previews, Sum8/XOR tails, history and completion-driven timed sends.
-- Extend sequences with counted loops, per-step literal/byte-regex Expect,
-  timeout policies and progress. Replace the fixed quick-button layout with
-  editable named command groups, a wrapping bar or collapsible dock, and legacy migration.
+- Extend sequences with counted/continuous loops, per-step literal/byte-regex Expect,
+  timeout policies and progress. Replace the fixed quick-button layout with editable
+  named command groups, a wrapping bar or collapsible right-hand dock, and legacy migration.
 - Add Text/HEX/HEX+ASCII views, directional frames, elapsed timestamps, RX/TX
-  counters, a selectable frozen viewport, clipboard actions and guarded snippet saves.
+  counters, a selectable frozen viewport, clipboard actions, guarded snippet saves,
+  and an Analyzer Binary frame inspector.
 - Add logical modem-signal lamps and accessible DTR/RTS/Break controls. Driver
   state and acknowledgements do not establish electrical voltage or timing.
+- Add the Telemetry Plotter (up to 6 channels, crosshair, CSV export), CRC-checked
+  `.tio-cap` recording with offline replay, and built-in XMODEM checksum/CRC/1K transfers.
+- Add rotating receive logs, custom CRT highlight rules, and portable workspace
+  profile import/export with diff preview.
+- Add localized GitHub Releases update checking (`libsoup-3.0` on Linux, `libcurl`
+  on macOS, `WinHTTP` on Windows) with ETag caching, offline fallback, ignore/restore
+  controls, and `TIO_GUI_DISABLE_UPDATE_CHECK=1`.
 - Fit the connected workspace into three rows and move lower-priority controls
-  to overflow at narrow widths. Adapt dialogs to fonts and translations,
-  refine light/dark rendering and keep binary/frozen-view scrollbars allocated.
-- Cache line-console searches and rescan edited lines where safe. Historical
-  macOS arm64 measurements put literal refresh at 37.375 ms before and
-  0.070 ms after (p95, three tabs with 10,000 lines each).
-- Report rejected native-log bytes and retain overflow errors for acknowledgement.
-  Tighten capture retention, transfer file handling, settings imports, plugin
-  resources and serial request ownership. Share frontend modules with GUI harnesses.
-
-Linux offers the tio/VTE desktop and a native serial edition. macOS uses
-native serial and libvterm. Windows gains the shared composer, sequences,
-command dock and CRT display in its native COM frontend.
-
-The macOS preflight passed 50/50 CTests and 10 acceptance checks, with one
-Linux-only skip. The Linux and Windows packaging preflights await the x86-64 builder.
-The [candidate release notes](docs/releases/v1.1.0-draft.md) include the
-platform results, benchmark workload and remaining hardware acceptance checks.
+  to overflow at narrow widths; fix GTK 4.14 height-for-width measurement in
+  `ui_wrap_layout.h`; adapt dialogs to fonts and all 6 app languages (`en`, `zh_CN`,
+  `zh_TW`, `ja`, `ko`, `de`).
+- Cache line-console searches and rescan edited lines where safe (p95 literal
+  refresh improved from 37.375 ms to 0.070 ms across three 10,000-line tabs on
+  macOS arm64).
+- Report rejected native-log bytes and retain overflow errors for acknowledgement;
+  harden capture retention, transfer file handling, settings imports, plugin
+  resources and serial request ownership.
+- Add native **Linux ARM64 (`aarch64`)** packaging (`tools-aarch64.json`, AppImage,
+  DEB, RPM, Arch ARM, Flatpak, portable `.tar.xz`, Nix `aarch64-linux`) and native
+  **Windows ARM64 (`arm64`)** packaging (`CLANGARM64`, NSIS `${IsNativeARM64}` guard,
+  portable ZIP). Drop Intel (`x86_64`) macOS packaging (source-only).

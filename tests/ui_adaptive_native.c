@@ -123,7 +123,7 @@ void matrix_workspace_dialogs(gpointer workspace, MatrixInspect inspect, gpointe
         }
     }
     gtk_stack_set_visible_child_name(tab->settings_stack, "connection"); gtk_expander_set_expanded(GTK_EXPANDER(disclosure), FALSE);
-    gtk_window_set_default_size(tab->quick_window, gtk_widget_get_width(GTK_WIDGET(window)), 760);
+    gtk_window_set_default_size(tab->quick_window, gtk_widget_get_width(GTK_WIDGET(window)), gtk_widget_get_height(GTK_WIDGET(window)));
     tio_native_console_quick_edit(NULL, tab); g_assert_nonnull(tab->quick_window);
     matrix_inspect(GTK_WIDGET(tab->quick_window), "quick-send", inspect, data);
     gtk_widget_set_visible(GTK_WIDGET(tab->quick_window), FALSE); matrix_spin(70);
@@ -152,7 +152,7 @@ void matrix_workspace_dialogs(gpointer workspace, MatrixInspect inspect, gpointe
             !g_strcmp0(gtk_window_get_title(candidate), _("Settings"))) { prefs = candidate; break; }
     }
     g_assert_nonnull(prefs);
-    gtk_window_set_default_size(prefs, gtk_widget_get_width(GTK_WIDGET(window)), 760);
+    gtk_window_set_default_size(prefs, gtk_widget_get_width(GTK_WIDGET(window)), gtk_widget_get_height(GTK_WIDGET(window)));
     matrix_click(settings);
     GtkWidget *preferences = GTK_WIDGET(prefs);
     g_assert_true(gtk_widget_get_visible(preferences));

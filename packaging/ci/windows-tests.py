@@ -7,5 +7,6 @@ from strict_ctest import run_suite
 
 build = Path(sys.argv[1]).resolve()
 required = {'settings-store', 'native-serial', 'payload', 'highlighter',
-            'ui-adaptive-components', 'ui-text-audit', 'serial-agent'}
+            'ui-adaptive-components', 'ui-text-audit', 'serial-agent',
+            'release-update', 'release-loopback'}
 run_suite(build, build / 'Testing/strict', required=required, timeout=60)

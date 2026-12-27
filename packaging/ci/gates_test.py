@@ -20,11 +20,11 @@ OUTPUT = None
 IDENTITY = dict(commit='a' * 40, version='1.2.3', ref='refs/tags/v1.2.3',
                 repository='owner/tio-gui', event='push', run_id='1234', run_attempt='3')
 SUFFIXES = {
-    'linux': ['linux-x86_64.AppImage', 'linux-x86_64.AppImage.zsync',
-              'linux-x86_64.tar.xz', 'linux-x86_64.deb', 'linux-x86_64.rpm',
-              'linux-x86_64.pkg.tar.zst', 'linux-runtime-sources.tar.xz'],
-    'macos': ['macos-arm64.dmg', 'macos-arm64.zip'],
-    'windows': ['windows-x86_64-setup.exe', 'windows-x86_64-portable.zip'],
+    'linux-x86_64': release.linux_suffixes('x86_64'),
+    'linux-aarch64': release.linux_suffixes('aarch64'),
+    'macos-arm64': ['macos-arm64.dmg', 'macos-arm64.zip'],
+    'windows-x86_64': ['windows-x86_64-setup.exe', 'windows-x86_64-portable.zip'],
+    'windows-arm64': ['windows-arm64-setup.exe', 'windows-arm64-portable.zip'],
 }
 
 
@@ -145,7 +145,7 @@ class Fixture(unittest.TestCase):
                            'os': SimpleNamespace(environ={'SystemRoot': r'C:\Windows'})})
         self.assertEqual(executable, r'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe')
 
-    def prepare_release(self, attempts=('1', '2', '3')):
+    def prepare_release(self, attempts=('1', '2', '3', '1', '2')):
         records = {}
         for (platform, suffixes), attempt in zip(SUFFIXES.items(), attempts):
             for suffix in suffixes:
@@ -165,35 +165,49 @@ class Fixture(unittest.TestCase):
         for name, digest in checksums.items():
             self.assertEqual(release.digest(self.root / name), digest)
         self.assertIn('PROVENANCE.json', checksums)
-        self.assertIn('linux-provenance.json', checksums)
+        for platform in release.PLATFORMS:
+            self.assertIn(f'{platform}-provenance.json', checksums)
 
     def test_provenance_rejects_future_and_malformed_attempts(self):
         for value in ['4', '0', '-1', '01', '1.0', '', None, 1, True]:
-            record = dict(identity=dict(IDENTITY, run_attempt=value), platform='linux', assets={})
+            record = dict(identity=dict(IDENTITY, run_attempt=value), platform='linux-x86_64', assets={})
             with self.subTest(attempt=value), self.assertRaises(SystemExit):
-                release.verify_record(record, IDENTITY, 'linux', {})
+                release.verify_record(record, IDENTITY, 'linux-x86_64', {})
 
     def test_provenance_rejects_wrong_identity_fields(self):
         for key in ['run_id', 'commit', 'ref', 'version', 'repository', 'event']:
-            record = dict(identity=dict(IDENTITY, **{key: 'different'}), platform='linux', assets={})
+            record = dict(identity=dict(IDENTITY, **{key: 'different'}), platform='linux-aarch64', assets={})
             with self.subTest(key=key), self.assertRaises(SystemExit):
-                release.verify_record(record, IDENTITY, 'linux', {})
+                release.verify_record(record, IDENTITY, 'linux-aarch64', {})
 
     def test_assembly_rejects_changed_package_checksum(self):
         records = self.prepare_release()
-        filename = next(iter(records['linux']['assets']))
-        (self.root / filename).write_text('tampered')
-        with self.assertRaises(SystemExit):
-            release.assemble(self.root, IDENTITY)
-        self.assertFalse((self.root / 'SHA256SUMS').exists())
+        for platform in ('linux-x86_64', 'linux-aarch64', 'windows-arm64'):
+            with self.subTest(platform=platform):
+                filename = next(iter(records[platform]['assets']))
+                original = (self.root / filename).read_text()
+                (self.root / filename).write_text('tampered')
+                with self.assertRaises(SystemExit):
+                    release.assemble(self.root, IDENTITY)
+                self.assertFalse((self.root / 'SHA256SUMS').exists())
+                (self.root / filename).write_text(original)
 
     def test_assembly_rejects_wrong_platform_or_manifest_checksum(self):
         records = self.prepare_release()
-        record = records['linux']
-        for mutated in [dict(record, platform='windows'), dict(record, assets={})]:
-            (self.root / 'linux-provenance.json').write_text(json.dumps(mutated))
+        record = records['linux-aarch64']
+        for mutated in [dict(record, platform='windows-arm64'), dict(record, assets={})]:
+            (self.root / 'linux-aarch64-provenance.json').write_text(json.dumps(mutated))
             with self.subTest(record=mutated), self.assertRaises(SystemExit):
                 release.assemble(self.root, IDENTITY)
+
+    def test_linux_aarch64_tools_manifest_matches_required_keys(self):
+        repo = Path(__file__).resolve().parents[2]
+        x64 = json.loads((repo / 'packaging/linux/tools.json').read_text())
+        arm64 = json.loads((repo / 'packaging/linux/tools-aarch64.json').read_text())
+        self.assertEqual(set(x64), set(arm64))
+        for key in ('sharun', 'appimagetool', 'appimage-runtime', 'nfpm.tar.gz'):
+            self.assertNotEqual(x64[key]['sha256'], arm64[key]['sha256'])
+            self.assertRegex(arm64[key]['sha256'], r'^[0-9a-f]{64}$')
 
 
 if __name__ == '__main__':

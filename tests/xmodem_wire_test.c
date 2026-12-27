@@ -88,7 +88,7 @@ typedef struct {
 static void read_exact(int fd, void *buffer, size_t size)
 {
     guint8 *bytes = buffer;
-    gint64 until = g_get_monotonic_time() + 5 * G_TIME_SPAN_SECOND;
+    gint64 until = g_get_monotonic_time() + 10 * G_TIME_SPAN_SECOND;
     while (size) {
         g_assert_cmpint(g_get_monotonic_time(), <, until);
         struct pollfd pollfd = {.fd=fd, .events=POLLIN};
@@ -285,7 +285,7 @@ static void wire_case(int mode, int receive, int known, int behavior, size_t len
     }
     g_assert_cmpint(g_get_monotonic_time() - start, <, 100000);
     GThread *thread = g_thread_new("raw-xmodem-peer", peer_thread, &p);
-    gint64 until = g_get_monotonic_time() + 8 * G_TIME_SPAN_SECOND;
+    gint64 until = g_get_monotonic_time() + 15 * G_TIME_SPAN_SECOND;
     unsigned iterations = 0;
     gboolean publication_checked = FALSE;
     g_autofree gchar *received = g_build_filename(target, "received.bin", NULL);

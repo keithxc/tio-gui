@@ -17,13 +17,31 @@ terminal, sequence editor, capture/replay, analyzer, Modbus, file transfers or
 sandboxed analysis plugins. Do not advertise desktop feature parity until those
 paths are implemented and tested on Windows.
 
-## Native Windows build
+## Native Windows build (`x86_64` UCRT64 and `arm64` CLANGARM64)
 
-Install [MSYS2](https://www.msys2.org/) and open its **UCRT64** terminal. Use the
+Install [MSYS2](https://www.msys2.org/) and open its **UCRT64** terminal on x64
+Windows, or its **CLANGARM64** terminal on Windows 11 ARM64. Use the
 matching MinGW CMake and dependencies; MSYS2's POSIX CMake builds a different kind
 of application. The upstream [CMake guide](https://www.msys2.org/docs/cmake/) and
 [CI example](https://github.com/msys2/setup-msys2/blob/master/examples/cmake.yml)
 describe this environment.
+
+For **Windows 11 ARM64 (`CLANGARM64`)**, install the `mingw-w64-clang-aarch64-*`
+equivalents (`clang`, `lld`, `llvm`, `cmake`, `ninja`, `pkgconf`, `gtk4`,
+`pcre2`, `json-glib`, `gettext-tools`, `python`, `openssl`, plus `nsis` for
+packaging), configure with `-DCMAKE_C_COMPILER=clang -DCMAKE_RC_COMPILER=windres`,
+and package natively with `packaging/package-windows-native.py`:
+
+```sh
+icon_rc=$(python packaging/package-windows-native.py --prepare-icon build-arm64)
+cmake -S . -B build-arm64 -G Ninja -DTIO_GUI_SERIAL_ONLY=ON \
+  -DTIO_GUI_BUILD_AGENT=ON -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_C_COMPILER=clang -DCMAKE_RC_COMPILER=windres \
+  -DTIO_GUI_WINDOWS_ICON_RC="$icon_rc"
+cmake --build build-arm64 --parallel 2
+python packaging/ci/windows-tests.py build-arm64
+python packaging/package-windows-native.py build-arm64 dist-arm64 --arch arm64
+```
 
 ```sh
 pacman -Syu
@@ -69,13 +87,14 @@ for the remote gateway; it does not open a network listener itself. Agent tests
 exercise the protocol on Windows, while PTY transport cases run only on POSIX
 hosts. USB communication still requires Windows driver and hardware validation.
 
-`.github/workflows/windows.yml` builds both the desktop frontend and serial agent,
-then runs CTest directly on a GitHub-hosted Windows runner for pushes and pull
-requests. It records exact installed dependency versions and CMake/CTest
-diagnostics. The existing serial backend tests on Windows cover invalid
-configuration and an absent COM port;
-payload and highlighter tests cover their shared software logic. A green run is
-not evidence of successful communication with a physical serial adapter.
+`.github/workflows/windows.yml` builds both the desktop frontend and serial agent
+on `windows-latest` (`UCRT64`, x64) and `windows-11-arm` (`CLANGARM64`, ARM64),
+then runs `packaging/ci/windows-tests.py` (including `release-update` and
+`release-loopback`) on pushes and pull requests. When invoked with `package: true`,
+it produces and smoke-tests both `windows-x86_64` (cross-compiled via Nix MinGW
+and smoked on `windows-latest`) and `windows-arm64` (packaged and smoked natively
+on `windows-11-arm`). A green CI run is not evidence of successful communication
+with a physical serial adapter.
 
 ## Existing installer pipeline
 

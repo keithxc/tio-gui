@@ -40,6 +40,7 @@ with tempfile.TemporaryDirectory(prefix='tio-shell-edit-') as temporary:
         os.execve(shell, [shell, '--noprofile', '--norc', '-i'], {
             'PATH': os.environ['PATH'], 'TERM': 'xterm-256color',
             'HOME': temporary, 'INPUTRC': '/dev/null', 'LC_ALL': 'C', 'PS1': 'test> ',
+            'BASH_SILENCE_DEPRECATION_WARNING': '1',
         })
     stream = bytearray()
     def drain():

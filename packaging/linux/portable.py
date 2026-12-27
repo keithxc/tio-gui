@@ -7,12 +7,13 @@ versions and copyright notices are recorded with the shipped runtime.
 """
 import sys as _host_sys
 if _host_sys.platform == 'darwin':
-    raise SystemExit('Run Linux x86_64 packaging on pk4.')
+    raise SystemExit('Run Linux packaging on a native Linux host.')
 import argparse
 import hashlib
 import json
 import os
 from pathlib import Path
+import platform
 import re
 import shutil
 import subprocess
@@ -21,6 +22,17 @@ import tempfile
 
 SOURCE = Path(__file__).resolve().parents[2]
 APP_ID = 'io.github.keithxc.tio_gui'
+ARCH_CONFIG = {
+    'x86_64': ('x86_64-linux-gnu', 'ld-linux-x86-64.so.2', 'amd64', 'tools.json'),
+    'aarch64': ('aarch64-linux-gnu', 'ld-linux-aarch64.so.1', 'arm64', 'tools-aarch64.json'),
+}
+
+
+def linux_arch():
+    arch = platform.machine()
+    if arch not in ARCH_CONFIG:
+        raise SystemExit(f'Unsupported Linux packaging architecture: {arch}')
+    return (arch, *ARCH_CONFIG[arch])
 
 
 def run(*args, **kwargs):
@@ -28,8 +40,9 @@ def run(*args, **kwargs):
 
 
 def fetch(cache):
+    _, _, _, _, manifest = linux_arch()
     cache.mkdir(parents=True, exist_ok=True)
-    for name, item in json.loads((SOURCE / 'packaging/linux/tools.json').read_text()).items():
+    for name, item in json.loads((SOURCE / 'packaging/linux' / manifest).read_text()).items():
         target = cache / name
         if not target.exists():
             failures = []
@@ -71,6 +84,7 @@ def static_notices(root, cache):
 
 
 def bundle(root, sharun):
+    arch, multiarch, loader, _, _ = linux_arch()
     fetch(sharun.parent)
     prefix = root / 'usr'
     libraries = prefix / 'shared/lib'
@@ -119,7 +133,7 @@ def bundle(root, sharun):
     for name in ['sz', 'rz', 'lua5.4', 'bwrap', 'gdk-pixbuf-query-loaders']:
         tool = shutil.which(name)
         if not tool and name == 'gdk-pixbuf-query-loaders':
-            tool = '/usr/lib/x86_64-linux-gnu/gdk-pixbuf-2.0/gdk-pixbuf-query-loaders'
+            tool = f'/usr/lib/{multiarch}/gdk-pixbuf-2.0/gdk-pixbuf-query-loaders'
         path = Path(tool)
         shutil.copy2(path, prefix / 'bin' / name, follow_symlinks=True)
         provenance(path)
@@ -129,8 +143,10 @@ def bundle(root, sharun):
     for path in (prefix / 'bin').iterdir():
         if not path.is_symlink() and elf(path):
             queue.append(path)
-    system = Path('/usr/lib/x86_64-linux-gnu')
-    for name in ['ld-linux-x86-64.so.2', 'libc.so.6', 'libm.so.6', 'libdl.so.2',
+    system = Path(f'/usr/lib/{multiarch}')
+    loader_path = next((p for p in (system / loader, Path('/usr/lib') / loader, Path('/lib') / loader) if p.exists()), system / loader)
+    copy_library(loader_path)
+    for name in ['libc.so.6', 'libm.so.6', 'libdl.so.2',
                  'libpthread.so.0', 'librt.so.1', 'libresolv.so.2', 'libnss_dns.so.2',
                  'libnss_files.so.2']:
         copy_library(system / name)
@@ -232,21 +248,22 @@ exec "$root/usr/bin/tio-gui" "$@"
                 identity.update(hashlib.file_digest(stream, 'sha256').digest())
     (prefix / 'share/doc/tio-gui/runtime-id').write_text(identity.hexdigest() + '\n')
     (root / 'AppRun').chmod(0o755)
-    (root / 'README.txt').write_text('tio-gui portable Linux x86_64 package\nRun ./AppRun.\n'
+    (root / 'README.txt').write_text(f'tio-gui portable Linux {arch} package\nRun ./AppRun.\n'
         'Serial access still requires host device permissions. No root/user-group changes are made.\n'
         'Bundled libraries use a private loader. See usr/share/doc/tio-gui/runtime-licenses.\n'
-        'Exact corresponding sources are supplied as the linux-runtime-sources release archive.\n')
+        f'Exact corresponding sources are supplied as the linux-{arch}-runtime-sources release archive.\n')
     static_notices(root, sharun.parent)
 
 
 def native(root, nfpm, dist):
+    arch, _, _, nfpm_arch, _ = linux_arch()
     version = (SOURCE / 'VERSION').read_text().strip()
     launcher = root.parent / 'native-launcher'
     launcher.write_text('#!/bin/sh\nexec /opt/tio-gui/AppRun "$@"\n')
     launcher.chmod(0o755)
     config = root.parent / 'nfpm.yaml'
     config.write_text(f'''name: tio-gui
-arch: amd64
+arch: {nfpm_arch}
 platform: linux
 version: {version}
 section: utils
@@ -271,7 +288,7 @@ contents:
 ''')
     for format_, suffix in [('deb', 'deb'), ('rpm', 'rpm'), ('archlinux', 'pkg.tar.zst')]:
         run(str(nfpm), 'package', '--config', str(config), '--packager', format_,
-            '--target', str(dist / f'tio-gui-{version}-linux-x86_64.{suffix}'))
+            '--target', str(dist / f'tio-gui-{version}-linux-{arch}.{suffix}'))
 
 
 def sources(root, destination):

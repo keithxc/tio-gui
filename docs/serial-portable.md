@@ -1,6 +1,6 @@
 # Native serial editions
 
-## macOS 1.0.1
+## macOS 1.1.1
 
 Install via Homebrew Cask (installs `tio-gui.app` and the `tio-gui` CLI wrapper):
 
@@ -8,9 +8,12 @@ Install via Homebrew Cask (installs `tio-gui.app` and the `tio-gui` CLI wrapper)
 brew install --cask keithxc/tap/tio-gui
 ```
 
-Or download `tio-gui-1.0.1-macos-arm64.dmg`, open it and drag **tio-gui.app** into
-Applications. The ZIP (`tio-gui-1.0.1-macos-arm64.zip`) contains the same application. Requires Apple Silicon and
-macOS 26 or newer. Intel is not included. GTK, libvterm, lrzsz, Lua and QuickJS
+Or download `tio-gui-1.1.1-macos-arm64.dmg`, open it and drag **tio-gui.app** into
+Applications. The ZIP (`tio-gui-1.1.1-macos-arm64.zip`) contains the same application. Requires Apple Silicon and
+macOS 26 or newer. Intel (`x86_64`) Macs are not qualified or packaged (macOS 26 is
+Intel's final macOS release and `tio-gui` does not test Intel IOKit USB serial
+drivers; users on Intel Macs must build from source against a compatible local
+toolchain). GTK, libvterm, lrzsz, Lua and QuickJS
 are bundled; the destination Mac needs no Homebrew, Nix or development tools.
 
 The release application and disk image use Developer ID Application signing,
@@ -93,7 +96,7 @@ with mynix's locked nixpkgs. Apple Clang/SDK, codesign, notarytool and hdiutil
 remain system tools. `TIO_MACOS_RUNTIME` supplies the packager with exact Nix
 runtime paths and source/license metadata. The resulting app contains relocated
 libraries, with no Nix or Homebrew runtime requirement. The packager retains a
-Homebrew fallback for other builders; the 1.0.1 release uses the project's pinned
+Homebrew fallback for other builders; the 1.1.1 release uses the project's pinned
 Nix development shell, also exposed by mynix.
 
 ```sh
@@ -113,20 +116,19 @@ Signing credentials stay in the local keychain. Without the signing arguments,
 the packager creates an ad-hoc development package. Release publishing requires
 Developer ID verification, accepted notarization, stapled tickets, Gatekeeper
 checks, clean-environment bundle checks and uploaded checksum verification.
-See the [1.0.1 release notes](releases/v1.0.1.md) for the current validation scope.
+See the [1.1.1 release notes](releases/v1.1.1.md) for the current validation scope.
 
-## Windows 1.0.1
+## Windows 1.1.1 (`x64` and `ARM64`)
 
-The per-user NSIS installer is named `tio-gui-1.0.1-windows-x86_64-setup.exe`,
-and a self-contained portable archive is also provided as
-`tio-gui-1.0.1-windows-x86_64-portable.zip`.
-Its native frontend is retained separately and does not yet include the full
-macOS workspace. It includes serial framing, direct
-input, text/HEX sends, four basic quick buttons, raw receive logs, profiles,
-search, zoom, Chinese/English, themes and same-COM reconnect. It remains a line
-console without the additional macOS serial tools listed above. Windows packages
-have no publisher certificate. Real Windows driver/hardware acceptance remains
-separate from the existing Wine/package smoke checks.
+Published **1.1.1** Windows packages cover both `x86_64` and native **Windows 11 ARM64 (`arm64`)**:
+- `x86_64` (`UCRT64`): per-user NSIS installer `tio-gui-1.1.1-windows-x86_64-setup.exe` and self-contained portable archive `tio-gui-1.1.1-windows-x86_64-portable.zip`.
+- `arm64` (`CLANGARM64`): per-user NSIS installer `tio-gui-1.1.1-windows-arm64-setup.exe` (guarded by `${IsNativeARM64}`) and self-contained portable archive `tio-gui-1.1.1-windows-arm64-portable.zip`.
+
+The native Windows COM frontend includes the shared composer, sequences, named
+command deck, CRT views, modem controls, telemetry plotter, `.tio-cap` recording
+and offline replay, XMODEM transfers, and WinHTTP GitHub Releases update checks.
+Windows packages have no publisher certificate. Real Windows USB driver/hardware
+acceptance remains separate from CI and VM package smoke checks.
 
 ## macOS acceptance — 2026-09-09
 

@@ -9,6 +9,16 @@ import re
 import subprocess
 
 REPO = Path(__file__).resolve().parents[2]
+PLATFORMS = ('linux-x86_64', 'linux-aarch64', 'macos-arm64', 'windows-x86_64', 'windows-arm64')
+
+
+def linux_suffixes(arch):
+    return [
+        f'linux-{arch}.AppImage', f'linux-{arch}.AppImage.zsync',
+        f'linux-{arch}.tar.xz', f'linux-{arch}.deb', f'linux-{arch}.rpm',
+        f'linux-{arch}.pkg.tar.zst', f'linux-{arch}.flatpak',
+        f'linux-{arch}-runtime-sources.tar.xz',
+    ]
 
 
 def identity():
@@ -41,11 +51,11 @@ def digest(path):
 
 def assets(root, version, platform):
     suffixes = {
-        'macos': ['macos-arm64.dmg', 'macos-arm64.zip'],
-        'windows': ['windows-x86_64-setup.exe', 'windows-x86_64-portable.zip'],
-        'linux': ['linux-x86_64.AppImage', 'linux-x86_64.AppImage.zsync',
-                  'linux-x86_64.tar.xz', 'linux-x86_64.deb', 'linux-x86_64.rpm',
-                  'linux-x86_64.pkg.tar.zst', 'linux-runtime-sources.tar.xz'],
+        'macos-arm64': ['macos-arm64.dmg', 'macos-arm64.zip'],
+        'windows-x86_64': ['windows-x86_64-setup.exe', 'windows-x86_64-portable.zip'],
+        'windows-arm64': ['windows-arm64-setup.exe', 'windows-arm64-portable.zip'],
+        'linux-x86_64': linux_suffixes('x86_64'),
+        'linux-aarch64': linux_suffixes('aarch64'),
     }
     names = sorted(f'tio-gui-{version}-{suffix}' for suffix in suffixes[platform])
     for name in names:
@@ -74,7 +84,7 @@ def verify_record(record, current, platform, actual):
 def assemble(root, info):
     combined = {}
     platforms = {}
-    for platform in ['linux', 'macos', 'windows']:
+    for platform in PLATFORMS:
         record = json.loads((root / f'{platform}-provenance.json').read_text())
         actual = assets(root, info['version'], platform)
         verify_record(record, info, platform, actual)
@@ -82,12 +92,14 @@ def assemble(root, info):
         combined.update(actual)
     (root / 'PROVENANCE.json').write_text(json.dumps(
         dict(identity=info, platforms=platforms, assets=combined), sort_keys=True, indent=2) + '\n')
+    allowed = {*combined, 'PROVENANCE.json', 'SHA256SUMS',
+               *(f'{platform}-provenance.json' for platform in PLATFORMS)}
     for path in root.iterdir():
-        if path.name not in {*combined, 'PROVENANCE.json', 'linux-provenance.json',
-                             'macos-provenance.json', 'windows-provenance.json', 'SHA256SUMS'}:
+        if path.name not in allowed:
             raise SystemExit(f'Unexpected release asset: {path.name}')
-    for path in root.glob('*provenance.json'):
-        combined[path.name] = digest(path)
+    for platform in PLATFORMS:
+        provenance_path = root / f'{platform}-provenance.json'
+        combined[provenance_path.name] = digest(provenance_path)
     combined['PROVENANCE.json'] = digest(root / 'PROVENANCE.json')
     (root / 'SHA256SUMS').write_text(''.join(
         f'{combined[name]}  {name}\n' for name in sorted(combined)))
@@ -97,7 +109,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('mode', choices=['identity', 'record', 'assemble'])
     parser.add_argument('root', nargs='?', type=Path)
-    parser.add_argument('--platform', choices=['linux', 'macos', 'windows'])
+    parser.add_argument('--platform', choices=PLATFORMS)
     args = parser.parse_args()
     info = identity()
     if args.mode == 'identity':

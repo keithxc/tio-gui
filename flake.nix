@@ -9,9 +9,9 @@
 
   outputs = { self, nixpkgs, nix-appimage }:
     let
-      system = "x86_64-linux";
-      pkgs = import nixpkgs { inherit system; };
-      version = pkgs.lib.removeSuffix "\n" (builtins.readFile ./VERSION);
+      linuxSystems = [ "x86_64-linux" "aarch64-linux" ];
+      forLinuxSystems = nixpkgs.lib.genAttrs linuxSystems;
+      version = nixpkgs.lib.removeSuffix "\n" (builtins.readFile ./VERSION);
       serialAgent = hostSystem:
         let hostPkgs = import nixpkgs { system = hostSystem; };
         in hostPkgs.stdenv.mkDerivation {
@@ -36,15 +36,9 @@
             platforms = [ "x86_64-linux" "aarch64-linux" "aarch64-darwin" ];
           };
         };
-    in {
-      devShells.aarch64-darwin.default = import ./nix/macos-shell.nix {
-        pkgs = import nixpkgs { system = "aarch64-darwin"; };
-        nixpkgsRevision = nixpkgs.rev or null;
-      };
-
-      packages.${system} = {
-        serial-agent = serialAgent system;
-        default = pkgs.stdenv.mkDerivation {
+      linuxDesktop = system:
+        let pkgs = import nixpkgs { inherit system; };
+        in pkgs.stdenv.mkDerivation {
           pname = "tio-gui";
           inherit version;
           src = self;
@@ -76,70 +70,85 @@
             homepage = "https://github.com/keithxc/tio-gui";
             license = licenses.gpl3Only;
             mainProgram = "tio-gui";
-            platforms = [ "x86_64-linux" ];
+            platforms = linuxSystems;
           };
         };
-
-        appimage =
-          let
-            fonts = pkgs.makeFontsConf {
-              fontDirectories = [ pkgs.dejavu_fonts pkgs.noto-fonts-cjk-sans ];
-            };
-            # Software rendering avoids depending on a host-specific OpenGL stack.
-            launcher = pkgs.writeShellScriptBin "tio-gui" ''
-              export GSK_RENDERER="''${GSK_RENDERER:-cairo}"
-              export FONTCONFIG_FILE=${fonts}
-              export FONTCONFIG_PATH=${pkgs.fontconfig.out}/etc/fonts
-              exec ${self.packages.${system}.default}/bin/tio-gui "$@"
-            '';
-            entry = pkgs.runCommand "tio-gui-appimage-entry" { } ''
-              mkdir -p $out/bin
-              ln -s ${launcher}/bin/tio-gui $out/bin/tio-gui
-              ln -s ${self.packages.${system}.default}/share $out/share
-            '';
-          in nix-appimage.lib.${system}.mkAppImage {
-            program = "${entry}/bin/tio-gui";
-            name = "tio-gui-${version}-linux-x86_64.AppImage";
-            squashfsArgs = [ "-comp" "xz" ];
+      linuxAppImage = system:
+        let
+          pkgs = import nixpkgs { inherit system; };
+          arch = if system == "aarch64-linux" then "aarch64" else "x86_64";
+          fonts = pkgs.makeFontsConf {
+            fontDirectories = [ pkgs.dejavu_fonts pkgs.noto-fonts-cjk-sans ];
           };
+          # Software rendering avoids depending on a host-specific OpenGL stack.
+          launcher = pkgs.writeShellScriptBin "tio-gui" ''
+            export GSK_RENDERER="''${GSK_RENDERER:-cairo}"
+            export FONTCONFIG_FILE=${fonts}
+            export FONTCONFIG_PATH=${pkgs.fontconfig.out}/etc/fonts
+            exec ${self.packages.${system}.default}/bin/tio-gui "$@"
+          '';
+          entry = pkgs.runCommand "tio-gui-appimage-entry" { } ''
+            mkdir -p $out/bin
+            ln -s ${launcher}/bin/tio-gui $out/bin/tio-gui
+            ln -s ${self.packages.${system}.default}/share $out/share
+          '';
+        in nix-appimage.lib.${system}.mkAppImage {
+          program = "${entry}/bin/tio-gui";
+          name = "tio-gui-${version}-linux-${arch}.AppImage";
+          squashfsArgs = [ "-comp" "xz" ];
+        };
+      linuxDevShell = system:
+        let pkgs = import nixpkgs { inherit system; };
+        in pkgs.mkShell {
+          packages = with pkgs; [
+            bashInteractive
+            cmake
+            gettext
+            ninja
+            pkg-config
+            gcc
+            gdb
+            clang-tools
+            glibcLocales
+            gtk4
+            json-glib
+            libvterm-neovim
+            libsoup_3
+            pcre2
+            vte-gtk4
+            tio
+            lrzsz
+            python3
+            xorg-server
+            xdotool
+            bubblewrap
+            quickjs
+            lua5_4
+          ];
+
+          shellHook = ''
+            export LOCALE_ARCHIVE=${pkgs.glibcLocales}/lib/locale/locale-archive
+            export LANG=zh_TW.UTF-8
+            export LC_ALL=zh_TW.UTF-8
+            export LANGUAGE=zh_TW
+          '';
+        };
+    in {
+      packages = (forLinuxSystems (system: {
+        serial-agent = serialAgent system;
+        default = linuxDesktop system;
+        appimage = linuxAppImage system;
+      })) // {
+        aarch64-darwin.serial-agent = serialAgent "aarch64-darwin";
       };
 
-      packages.aarch64-linux.serial-agent = serialAgent "aarch64-linux";
-      packages.aarch64-darwin.serial-agent = serialAgent "aarch64-darwin";
-
-      devShells.${system}.default = pkgs.mkShell {
-        packages = with pkgs; [
-          bashInteractive
-          cmake
-          gettext
-          ninja
-          pkg-config
-          gcc
-          gdb
-          clang-tools
-          glibcLocales
-          gtk4
-          json-glib
-          libvterm-neovim
-          libsoup_3
-          pcre2
-          vte-gtk4
-          tio
-          lrzsz
-          python3
-          xorg-server
-          xdotool
-          bubblewrap
-          quickjs
-          lua5_4
-        ];
-
-        shellHook = ''
-          export LOCALE_ARCHIVE=${pkgs.glibcLocales}/lib/locale/locale-archive
-          export LANG=zh_TW.UTF-8
-          export LC_ALL=zh_TW.UTF-8
-          export LANGUAGE=zh_TW
-        '';
+      devShells = (forLinuxSystems (system: {
+        default = linuxDevShell system;
+      })) // {
+        aarch64-darwin.default = import ./nix/macos-shell.nix {
+          pkgs = import nixpkgs { system = "aarch64-darwin"; };
+          nixpkgsRevision = nixpkgs.rev or null;
+        };
       };
     };
 }

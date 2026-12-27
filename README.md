@@ -8,7 +8,7 @@
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-console-dark.png"><img src="docs/assets/hero-console-light.png" width="1240" height="750" alt="Connected serial console with highlighted boot output, a connection strip and a send strip."></picture>
 
-## Unreleased v1.1.0 candidate
+## What's new in v1.1.1
 
 Tabs, connection controls and the send strip occupy three rows around the connected serial output. With optional panels collapsed, the layout tests require the terminal to occupy at least **86.5% of the inner window height on macOS** and **82.6% on Linux** at 720 and 760 logical pixels. The light and dark console captures above use 668 of 750 pixels for the highlighted viewport (**89.1%**). [Light console](docs/assets/hero-console-light.png) · [Dark console](docs/assets/hero-console-dark.png)
 
@@ -24,17 +24,17 @@ Tabs, connection controls and the send strip occupy three rows around the connec
 
 Repeat the composer payload at a timed interval, send Break or set DTR/RTS. The signal lamps show the driver’s logical state. The [adaptive layout tests](docs/ADAPTIVE_UI_FRAMEWORK.md) check translated controls, popovers and dialogs across fonts, themes and window sizes.
 
-On macOS arm64 with three 10,000-line tabs, incremental literal-search refresh fell from **37.375 ms to 0.070 ms at p95** (about 534×). The [candidate release notes](docs/releases/v1.1.0-draft.md) give the benchmark workload, regex results and hardware acceptance boundaries. [Download stable v1.0.1](https://github.com/keithxc/tio-gui/releases/tag/v1.0.1)
+On macOS arm64 with three 10,000-line tabs, incremental literal-search refresh fell from **37.375 ms to 0.070 ms at p95** (about 534×). The [v1.1.1 release notes](docs/releases/v1.1.1.md) give the feature summary, 5-platform package matrix and hardware acceptance boundaries. [Download stable v1.1.1](https://github.com/keithxc/tio-gui/releases/tag/v1.1.1)
 
 ## Status
 
 A standalone **Windows/macOS serial edition** is available through
 `-DTIO_GUI_SERIAL_ONLY=ON` (the default on those platforms). It uses native serial
-APIs. **macOS 1.0.1** brings the Linux serial tools into the shared workspace,
+APIs. **macOS 1.1.1** brings the Linux serial tools into the shared workspace,
 including sequences, CRC/delays, recording/replay, analysis/plugins, Modbus RTU,
 file transfers and a libvterm terminal. Developer ID signed and notarized DMG/ZIP packages are available for Apple
 Silicon/macOS 26+ (also installable via Homebrew Cask:
-`brew install --cask keithxc/tap/tio-gui`). **Windows 1.0.1** includes a
+`brew install --cask keithxc/tap/tio-gui`). **Windows 1.1.1** (`x64` and `ARM64`) includes a
 native serial frontend shipped as both a per-user NSIS installer and a portable ZIP. See
 [installation, scope and hardware checks](docs/serial-portable.md).
 The Linux tio/VTE edition described below remains the default Linux build.
@@ -49,8 +49,19 @@ applications do not start the remote gateway automatically.
 The [cross-platform delivery backlog](docs/cross-platform.md) records platform
 differences and acceptance gates. [Linux distribution preparation](docs/linux-distribution.md)
 and [Windows validation](docs/windows-validation.md) cover repository submissions
-and the new build checks. Those checks must run before their targets are called
+and the build checks. Those checks must run before their targets are called
 validated; adding a workflow does not establish support for every Linux distribution.
+
+### Release matrix
+
+| Target | Packages | Release availability |
+| --- | --- | --- |
+| Linux `x86_64` | AppImage, DEB, RPM, Arch `.pkg.tar.zst`, Flatpak, portable `.tar.xz`, Nix (`x86_64-linux`) | Published (`v1.1.1`) |
+| Linux ARM64 (`aarch64`) | AppImage, DEB, RPM, Arch ARM `.pkg.tar.zst`, Flatpak, portable `.tar.xz`, Nix (`aarch64-linux`) | Published (`v1.1.1`) |
+| macOS Apple Silicon (`arm64`, macOS 26+) | Signed & notarized DMG, ZIP, Homebrew Cask | Published (`v1.1.1`) |
+| macOS Intel (`x86_64`) | Source build only | Not qualified / not packaged |
+| Windows `x64` (`x86_64`) | Per-user NSIS Setup (`.exe`), portable ZIP | Published (`v1.1.1`, unsigned) |
+| Windows ARM64 (`arm64`) | Per-user NSIS Setup (`.exe`), portable ZIP (`CLANGARM64`) | Published (`v1.1.1`, unsigned) |
 
 The Linux baseline validated in 0.3.7 targets x86-64 Linux with tio 3.9. Software acceptance covers real
 PTY serial transport, Modbus RTU peers, and GTK controls; electrical hardware
@@ -136,7 +147,7 @@ limits are recorded in [the acceptance report](docs/acceptance.md).
   behavior. Patterns are limited to 1,024 bytes and regex RX to 8 KiB. Delay follows
   Expect and write completion. Run once or loop; pause, resume or stop per session.
   Disconnect stops the sequence. Closing the sequence editor leaves it running.
-- Choose text, HEX or Dual HEX + ASCII receive presentation in candidate source
+- Choose text, HEX or Dual HEX + ASCII receive presentation
 
 ### Logging
 
@@ -215,18 +226,17 @@ commands. Use the workspace's configured native build host for each platform.
 Translatable strings live in `po/tio-gui.pot`. After adding or changing a string, run
 `cmake --build "$build" --target update-pot` and merge the result into each catalogue in `po/`.
 
-The [1.0.1 release](https://github.com/keithxc/tio-gui/releases/tag/v1.0.1)
-provides x86-64 Linux AppImage, DEB, RPM, Arch `.pkg.tar.zst`, portable tarball
+The [1.1.1 release](https://github.com/keithxc/tio-gui/releases/tag/v1.1.1)
+provides `x86_64` and `aarch64` Linux AppImage, DEB, RPM, Arch `.pkg.tar.zst`, portable tarball
 and sideloadable Flatpak packages. They include tio 3.9, private runtime
 libraries and Latin/CJK fonts. The AppImage uses a static type-2 runtime and
 does not require Nix or user namespaces for startup; without FUSE, add
 `--appimage-extract-and-run`. Software rendering is the default.
 
-Nix/NixOS users should use the flake. The older developer-only
+Nix/NixOS users should use the flake (`x86_64-linux` and `aarch64-linux`). The older developer-only
 `nix build .#appimage` recipe still requires user namespaces and is not the
-portable AppImage published in 1.0.1. Reproduce release packages on x86-64
-Linux with `packaging/linux/package.sh /absolute/build/root`, then
-`python3 packaging/linux/flatpak.py /absolute/build/root/AppDir /absolute/flatpak/output 1.0.1`.
+portable AppImage published in 1.1.1. Reproduce release packages on `x86_64` or `aarch64`
+Linux with `packaging/linux/package.sh /absolute/build/root` (which also builds the `.flatpak` bundle).
 See [installation and acceptance boundaries](docs/linux-distribution.md).
 These downloadable files do not imply acceptance into AUR, Nixpkgs or Flathub.
 

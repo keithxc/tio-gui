@@ -95,15 +95,15 @@ jobs:
         run: nix shell --inputs-from . nixpkgs#_7zz -c /usr/bin/python3 packaging/ci/macos-smoke.py "$RUNNER_TEMP/macos-assets" "$RUNNER_TEMP/mac-smoke.noindex"
       - name: Record exact package provenance
         if: inputs.package
-        run: python3 packaging/ci/release.py record "$RUNNER_TEMP/macos-assets" --platform macos
+        run: python3 packaging/ci/release.py record "$RUNNER_TEMP/macos-assets" --platform macos-arm64
       - uses: actions/upload-artifact@v4
         if: inputs.package
         with:
-          name: release-assets-macos
+          name: release-assets-macos-arm64
           path: |
             ${{ runner.temp }}/macos-assets/*.dmg
             ${{ runner.temp }}/macos-assets/*.zip
-            ${{ runner.temp }}/macos-assets/macos-provenance.json
+            ${{ runner.temp }}/macos-assets/macos-arm64-provenance.json
           if-no-files-found: error
       - name: Keep test diagnostics
         if: always()

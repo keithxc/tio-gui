@@ -158,7 +158,7 @@ static void test_cache(void)
     g_assert_true(g_file_set_contents(settings, "serial sentinel", -1, NULL));
     TioUpdateCache cache; tio_update_cache_init(&cache); tio_update_cache_set_settings_path(&cache, settings);
     g_autofree gchar *path = tio_update_cache_path(&cache);
-    g_assert_cmpstr(path, !=, settings); g_assert_true(g_str_has_suffix(path, "/update-cache.json"));
+    g_assert_cmpstr(path, !=, settings); g_assert_true(g_str_has_suffix(path, G_DIR_SEPARATOR_S "update-cache.json"));
     tio_update_cache_load(&cache); g_assert_true(cache.auto_check_updates); g_assert_null(cache.release.tag);
     parse_body(&cache.release, "<!-- tio-gui-update: level=recommended; notice=Update -->");
     cache.etag = g_strdup("W/\"12345\""); cache.last_check_unix = 1797000000; cache.auto_check_updates = FALSE;

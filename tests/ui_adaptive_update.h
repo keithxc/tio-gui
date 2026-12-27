@@ -266,7 +266,7 @@ static void matrix_updates(GtkWindow *window, GtkWidget *terminal, const char *l
     matrix_click(entry);
     if (g_getenv("TIO_ADAPTIVE_PROOF_DIR")) {
         /* Capture the shipping dialog size before applying the matrix width. */
-        matrix_update_simulate(window, "v1.1.0", "recommended");
+        matrix_update_simulate(window, "v99.88.77", "recommended");
         matrix_inspect(matrix_update_shown(window, "dialog"), "update-dialog-default", inspect, data);
         matrix_update_reset(window);
     }

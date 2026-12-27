@@ -31,6 +31,17 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.1.1" date="2026-12-27">
+      <url>https://github.com/keithxc/tio-gui/releases/tag/v1.1.1</url>
+      <description>
+        <p>Adds Dual HEX + ASCII views, named Quick Command groups and right-hand dock,
+        Expect sequences, Telemetry Plotter, CRC-checked .tio-cap recording and offline
+        replay, built-in XMODEM transfers, rotating receive logs, custom CRT highlight
+        rules, portable workspace profiles, localized GitHub Releases update checks,
+        header-only window dragging for reliable console text selection, and native
+        Linux ARM64 and Windows ARM64 release packages.</p>
+      </description>
+    </release>
     <release version="1.0.1" date="2026-12-01">
       <url>https://github.com/keithxc/tio-gui/releases/tag/v1.0.1</url>
       <description>

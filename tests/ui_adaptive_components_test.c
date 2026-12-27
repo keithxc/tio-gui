@@ -58,6 +58,7 @@ static void close_window(GtkWidget *window)
 static void resize_window(GtkWidget *window, int width)
 {
     gtk_window_set_default_size(GTK_WINDOW(window), width, 240);
+    gtk_widget_queue_resize(window);
     settle();
     /* A window silently growing to its content minimum is not a successful
      * narrow layout. Check the real allocation, not only the default size. */
@@ -153,8 +154,10 @@ static void activate(GtkWidget *widget, Signals *signals)
     AWAIT(signals->clicks == clicks + 1);
 }
 
+/* Keep captions[0] + overflow trigger wider than Win32 SM_CXMINTRACK (~136px)
+ * so narrow-width allocation checks are not clamped by the OS window frame. */
 static const char *const captions[] = {
-    "Send 傳送", "Echo 回送", "Record 記錄", "Options 設定"
+    "Send options 傳送設定", "Echo 回送", "Record 記錄", "Options 設定"
 };
 
 static void overflow_round_trip(void)

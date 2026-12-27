@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Native Windows installer/portable relocation smoke without MSYS2 on PATH."""
+import argparse
 import hashlib
 import json
 import os
@@ -10,12 +11,18 @@ import sys
 import time
 import zipfile
 
-assets = Path(sys.argv[1]).resolve()
-root = Path(sys.argv[2]).resolve()
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('assets', type=Path)
+parser.add_argument('root', type=Path)
+parser.add_argument('--arch', choices=('x86_64', 'arm64'), default='x86_64')
+args = parser.parse_args()
+assets = args.assets.resolve()
+root = args.root.resolve()
+arch = args.arch
 version = Path('VERSION').read_text().strip()
 root.mkdir(parents=True)
 portable = root / 'relocated portable'
-with zipfile.ZipFile(assets / f'tio-gui-{version}-windows-x86_64-portable.zip') as archive:
+with zipfile.ZipFile(assets / f'tio-gui-{version}-windows-{arch}-portable.zip') as archive:
     if archive.testzip():
         raise SystemExit('Corrupt portable ZIP')
     archive.extractall(portable)
@@ -53,7 +60,7 @@ def smoke(directory):
 
 smoke(portable)
 installed = root / 'installed app'
-installer = assets / f'tio-gui-{version}-windows-x86_64-setup.exe'
+installer = assets / f'tio-gui-{version}-windows-{arch}-setup.exe'
 # NSIS requires /D to be the last argument, unquoted in its raw command line.
 subprocess.run(f'"{installer}" /S /D={installed}', env=env, check=True, timeout=120)
 try:
@@ -71,4 +78,4 @@ finally:
             time.sleep(0.1)
         if (installed / 'bin/tio-gui.exe').exists():
             raise SystemExit('Uninstall did not remove application')
-print('PASS native Windows portable, install, relocation, GUI and uninstall')
+print(f'PASS native Windows ({arch}) portable, install, relocation, GUI and uninstall')

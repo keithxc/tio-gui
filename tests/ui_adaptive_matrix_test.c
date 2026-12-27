@@ -1,22 +1,55 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "ui_adaptive_matrix.h"
 #include "ui_text_audit.h"
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef __APPLE__
+#include <CoreGraphics/CGGeometry.h>
+#include <gdk/macos/gdkmacos.h>
+#include <objc/message.h>
+#include <objc/runtime.h>
+#endif
 
 /* Backend-independent permanent gate. Every snapshot comes from the actual
  * application's allocated widget tree; no estimate or replacement UI can pass.
  * NULL output directories suppress disk writes, never Pango/GSK inspection. */
 typedef struct {
     const char *locale, *theme, *proof_dir;
-    int font, width, height, inset_width, inset_height;
+    int font, width, height, tall_height, max_height, inset_width, inset_height;
     guint dialogs, popups, defects, inspectors, plotters, replays, transfer_modes, updates;
     guint w15_semantic, w15_editors, w15_invalid, w15_saved, w15_rotation, w15_profiles, w15_previews, w15_replace;
     gboolean proof;
     GtkWindow *window;
     GtkWidget *terminal;
 } Matrix;
+
+#ifdef __APPLE__
+/* Run the test harness process as an accessory app on macOS so tiling window
+ * managers (e.g. AeroSpace) do not override requested matrix window sizes,
+ * while keeping the real decorated production window and unified chrome. */
+static void macos_prepare_test_app(void)
+{
+    Class nsapp_class = objc_getClass("NSApplication");
+    if (!nsapp_class) return;
+    id nsapp = ((id (*)(Class, SEL))objc_msgSend)(nsapp_class, sel_registerName("sharedApplication"));
+    if (nsapp)
+        ((BOOL (*)(id, SEL, long))objc_msgSend)(nsapp, sel_registerName("setActivationPolicy:"), 1L);
+}
+
+static int macos_usable_height(GtkWindow *window)
+{
+    GdkSurface *surface = gtk_native_get_surface(GTK_NATIVE(window));
+    if (!surface || !GDK_IS_MACOS_SURFACE(surface)) return 0;
+    id nswin = (id)gdk_macos_surface_get_native_window(GDK_MACOS_SURFACE(surface));
+    if (!nswin) return 0;
+    id screen = ((id (*)(id, SEL))objc_msgSend)(nswin, sel_registerName("screen"));
+    if (!screen) return 0;
+    CGRect frame = ((CGRect (*)(id, SEL))objc_msgSend)(screen, sel_registerName("visibleFrame"));
+    return frame.size.height > 0.0 ? (int)floor(frame.size.height) : 0;
+}
+#endif
 
 static void painted(GdkFrameClock *clock, gpointer data)
 {
@@ -147,7 +180,7 @@ static void capture(Matrix *m, GtkWidget *target, const char *state)
     gboolean replay = !strcmp(state, "offline-replay");
     gboolean update = g_str_has_prefix(state, "update-");
     gboolean wave15 = g_str_has_prefix(state, "wave15-");
-    gboolean save = m->proof && (wave15 || update || inspector || plotter || replay || (m->height == 760 && (!strcmp(state, "collapsed") ||
+    gboolean save = m->proof && (wave15 || update || inspector || plotter || replay || (m->height == m->tall_height && (!strcmp(state, "collapsed") ||
         (m->width == 680 && (!strcmp(state, "quick-deck") || strstr(state, "overflow"))))));
     guint offenders = tio_ui_audit_capture(target, save ? m->proof_dir : NULL, name);
     m->defects += offenders;
@@ -210,7 +243,7 @@ static void inspect_dialog(GtkWidget *target, const char *state, gpointer data)
          * delayed initial configure can restore the production default width.
          * Reissue the resize once it has landed, then require the real fit. */
         GtkWindow *window = GTK_WINDOW(target);
-        gtk_window_set_default_size(window, m->width, 760);
+        gtk_window_set_default_size(window, m->width, m->height);
         const gint64 deadline = g_get_monotonic_time() + 2 * G_TIME_SPAN_SECOND;
         while (gtk_widget_get_width(target) > m->width && g_get_monotonic_time() < deadline)
             settle(target);
@@ -266,11 +299,21 @@ static void workspace_case(Matrix *m, gpointer workspace)
     const double default_minimum = .826;
 #endif
     const double collapsed_minimum = m->font <= 22 ? default_minimum : .82;
-    resize_workspace(m, 760);
-    viewport(m, "collapsed", collapsed_minimum);
-    resize_workspace(m, 720);
-    viewport(m, "collapsed", collapsed_minimum);
-    resize_workspace(m, 760);
+    int tall = 760, short_height = 720;
+    if (m->max_height > 0 && m->max_height < tall) tall = m->max_height;
+    if (short_height >= tall) short_height = MAX(480, tall - 40);
+    m->tall_height = tall;
+    /* Preserve the exact 720px chrome pixel budget when a headless virtual
+     * display clamps the usable work area below 720 logical pixels. */
+    const double tall_minimum = tall >= 720 ? collapsed_minimum
+        : 1.0 - (720.0 * (1.0 - collapsed_minimum)) / (double)tall;
+    const double short_minimum = short_height >= 720 ? collapsed_minimum
+        : 1.0 - (720.0 * (1.0 - collapsed_minimum)) / (double)short_height;
+    resize_workspace(m, tall);
+    viewport(m, "collapsed", tall_minimum);
+    resize_workspace(m, short_height);
+    viewport(m, "collapsed", short_minimum);
+    resize_workspace(m, tall);
     guint before = m->popups;
     overflow(m, GTK_WIDGET(m->window));
     /* Short localized labels at 10pt can legitimately fit an entire bar. */
@@ -321,6 +364,9 @@ static guint run_axes(const char *locale, const char *theme, int font, int width
      * any matrix resize. A pending size must never be treated as decoration. */
     GtkWidget *root = GTK_WIDGET(m.window);
     settle(root);
+#ifdef __APPLE__
+    m.max_height = macos_usable_height(m.window);
+#endif
     int initial_width, initial_height;
     gtk_window_get_default_size(m.window, &initial_width, &initial_height);
     m.inset_width = MAX(0, initial_width - gtk_widget_get_width(root));
@@ -391,6 +437,9 @@ int main(int argc, char **argv)
     g_log_set_writer_func(collect_warnings, NULL, NULL);
     g_log_set_always_fatal(G_LOG_FATAL_MASK | G_LOG_LEVEL_CRITICAL);
     if (!gtk_init_check()) g_error("ui-adaptive-matrix requires a GUI display");
+#ifdef __APPLE__
+    macos_prepare_test_app();
+#endif
     guint defects = 0;
     if (argc == 6 && !strcmp(argv[1], "--case")) {
         char *end;

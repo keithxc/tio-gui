@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
-# Run on an x86_64 Linux builder; keep all generated files in the chosen root.
+# Run on a native x86_64 or aarch64 Linux builder; keep generated files in the chosen root.
 set -euo pipefail
 source_root=$(cd -- "$(dirname -- "$0")/../.." && pwd)
 work_root=${1:?Usage: package.sh /absolute/build/root}
-[[ $(uname -s) == Linux && $(uname -m) == x86_64 ]] || { echo 'Run Linux x86_64 packaging on pk4.' >&2; exit 1; }
+arch=$(uname -m)
+if [[ $(uname -s) != Linux ]] || [[ "$arch" != x86_64 && "$arch" != aarch64 ]]; then
+  echo "Run Linux packaging on a native x86_64 or aarch64 Linux builder (found $(uname -s)/$arch)." >&2
+  exit 1
+fi
 work_root=$(python3 "$source_root/packaging/build-paths.py" --check "$work_root")
-exports=$(python3 "$source_root/packaging/build-paths.py" --platform linux-x86_64 --environment)
+exports=$(python3 "$source_root/packaging/build-paths.py" --platform "linux-$arch" --environment)
 eval "$exports"
 case "$work_root" in /*) ;; *) echo 'Build root must be absolute' >&2; exit 2 ;; esac
 # The whole invocation owns shared cache/publication, and each container gets

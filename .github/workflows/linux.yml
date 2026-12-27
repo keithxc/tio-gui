@@ -99,6 +99,8 @@ jobs:
           -DBUILD_TESTING=ON
       - name: Build native Linux edition
         run: cmake --build "$MYGIT_WORK_DIR/linux-native" --parallel 2
+      - name: Allow unprivileged Bubblewrap user namespaces on Ubuntu 24.04
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Prove complete registered CTest execution for both editions
         if: inputs.package
         run: |
@@ -134,9 +136,18 @@ jobs:
           retention-days: 14
 
   package:
+    name: Package Linux (${{ matrix.arch }})
     if: inputs.package
     needs: source-build
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     env:
       PYTHONDONTWRITEBYTECODE: '1'
@@ -150,12 +161,12 @@ jobs:
           sudo apt-get install --no-install-recommends -y podman python3
       - name: Build all Linux formats using existing package scripts
         run: bash packaging/linux/package.sh "$RUNNER_TEMP/linux-package"
-      - name: Smoke portable, AppImage and native package lifecycles
+      - name: Smoke portable, AppImage, Flatpak and native package lifecycles
         run: bash packaging/ci/linux-smoke.sh "$RUNNER_TEMP/linux-package"
       - name: Record exact package provenance
-        run: python3 packaging/ci/release.py record "$RUNNER_TEMP/linux-package/dist" --platform linux
+        run: python3 packaging/ci/release.py record "$RUNNER_TEMP/linux-package/dist" --platform "linux-${{ matrix.arch }}"
       - uses: actions/upload-artifact@v4
         with:
-          name: release-assets-linux
+          name: release-assets-linux-${{ matrix.arch }}
           path: ${{ runner.temp }}/linux-package/dist/*
           if-no-files-found: error

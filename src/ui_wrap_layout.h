@@ -33,17 +33,42 @@ static inline int tio_wrap_child_width(GtkWidget *child, int width)
     return natural;
 }
 
-static inline int tio_wrap_lines(GtkWidget *widget, int width, gboolean allocate)
+static inline int tio_wrap_lines(GtkWidget *widget, int width, int height, gboolean allocate, int *natural_out)
 {
-    int spacing = tio_wrap_spacing(widget), y = 0;
-    int line_height = 0;
+    int spacing = tio_wrap_spacing(widget);
+    int min_line = 0, nat_line = 0;
     for (GtkWidget *child = gtk_widget_get_first_child(widget); child; child = gtk_widget_get_next_sibling(child)) {
         if (!gtk_widget_should_layout(child)) continue;
         int minimum, natural;
         gtk_widget_measure(child, GTK_ORIENTATION_VERTICAL, tio_wrap_child_width(child, width),
                            &minimum, &natural, NULL, NULL);
-        line_height = MAX(line_height, natural);
+        min_line = MAX(min_line, minimum);
+        nat_line = MAX(nat_line, MAX(minimum, natural));
     }
+    int rows = 0;
+    for (GtkWidget *first = gtk_widget_get_first_child(widget); first; ) {
+        if (!gtk_widget_should_layout(first)) { first = gtk_widget_get_next_sibling(first); continue; }
+        int used = 0, count = 0;
+        GtkWidget *end = first;
+        for (; end; end = gtk_widget_get_next_sibling(end)) {
+            if (!gtk_widget_should_layout(end)) continue;
+            int child_width = tio_wrap_child_width(end, width);
+            if (count && used + spacing + child_width > width) break;
+            used += (count ? spacing : 0) + child_width;
+            count++;
+        }
+        rows++;
+        first = end;
+        while (first && !gtk_widget_should_layout(first)) first = gtk_widget_get_next_sibling(first);
+    }
+    int total_min = rows ? rows * min_line + (rows - 1) * spacing : 0;
+    int total_nat = rows ? rows * nat_line + (rows - 1) * spacing : 0;
+    if (natural_out) *natural_out = MAX(total_min, total_nat);
+    if (!allocate || !rows) return total_min;
+
+    int available = MAX(0, height - (rows - 1) * spacing);
+    int line_height = CLAMP(available / rows, min_line, nat_line);
+    int y = 0;
     GtkWidget *first = gtk_widget_get_first_child(widget);
     while (first) {
         if (!gtk_widget_should_layout(first)) { first = gtk_widget_get_next_sibling(first); continue; }
@@ -57,27 +82,25 @@ static inline int tio_wrap_lines(GtkWidget *widget, int width, gboolean allocate
             count++;
             if (gtk_widget_compute_expand(end, GTK_ORIENTATION_HORIZONTAL)) expands++;
         }
-        if (allocate) {
-            int x = 0, remaining = MAX(0, width - used), expand_left = expands;
-            for (GtkWidget *child = first; child != end; child = gtk_widget_get_next_sibling(child)) {
-                if (!gtk_widget_should_layout(child)) continue;
-                int child_width = tio_wrap_child_width(child, width);
-                if (gtk_widget_compute_expand(child, GTK_ORIENTATION_HORIZONTAL)) {
-                    int extra = remaining / expand_left--;
-                    child_width += extra; remaining -= extra;
-                }
-                int child_x = gtk_widget_get_direction(widget) == GTK_TEXT_DIR_RTL ? width - x - child_width : x;
-                GtkAllocation bounds = {child_x, y, child_width, line_height};
-                gtk_widget_size_allocate(child, &bounds, -1);
-                x += child_width + spacing;
+        int x = 0, remaining = MAX(0, width - used), expand_left = expands;
+        for (GtkWidget *child = first; child != end; child = gtk_widget_get_next_sibling(child)) {
+            if (!gtk_widget_should_layout(child)) continue;
+            int child_width = tio_wrap_child_width(child, width);
+            if (gtk_widget_compute_expand(child, GTK_ORIENTATION_HORIZONTAL)) {
+                int extra = remaining / expand_left--;
+                child_width += extra; remaining -= extra;
             }
+            int child_x = gtk_widget_get_direction(widget) == GTK_TEXT_DIR_RTL ? width - x - child_width : x;
+            GtkAllocation bounds = {child_x, y, child_width, line_height};
+            gtk_widget_size_allocate(child, &bounds, -1);
+            x += child_width + spacing;
         }
         y += line_height;
         first = end;
         while (first && !gtk_widget_should_layout(first)) first = gtk_widget_get_next_sibling(first);
         if (first) y += spacing;
     }
-    return y;
+    return total_min;
 }
 
 static inline void tio_wrap_measure(GtkWidget *widget, GtkOrientation orientation,
@@ -101,7 +124,7 @@ static inline void tio_wrap_measure(GtkWidget *widget, GtkOrientation orientatio
             int low = min_width, high = nat_width;
             while (low < high) {
                 int mid = low + (high - low) / 2;
-                if (tio_wrap_lines(widget, mid, FALSE) <= for_size) high = mid;
+                if (tio_wrap_lines(widget, mid, 0, FALSE, NULL) <= for_size) high = mid;
                 else low = mid + 1;
             }
             min_width = low;
@@ -109,7 +132,7 @@ static inline void tio_wrap_measure(GtkWidget *widget, GtkOrientation orientatio
         *minimum = min_width; *natural = MAX(min_width, nat_width);
     }
     else if (for_size >= 0) {
-        *minimum = *natural = tio_wrap_lines(widget, for_size, FALSE);
+        *minimum = tio_wrap_lines(widget, for_size, 0, FALSE, natural);
     } else {
         /* The unconstrained minimum must hold even if a parent gives an
          * expanding child more than its natural width, unwrapping its text. */
@@ -122,7 +145,9 @@ static inline void tio_wrap_measure(GtkWidget *widget, GtkOrientation orientatio
             min_height = MAX(min_height, child_min);
         }
         *minimum = min_height;
-        *natural = MAX(min_height, tio_wrap_lines(widget, nat_width, FALSE));
+        int nat_height = 0;
+        tio_wrap_lines(widget, nat_width, 0, FALSE, &nat_height);
+        *natural = MAX(min_height, nat_height);
     }
     if (min_baseline) *min_baseline = -1;
     if (nat_baseline) *nat_baseline = -1;
@@ -130,8 +155,8 @@ static inline void tio_wrap_measure(GtkWidget *widget, GtkOrientation orientatio
 
 static inline void tio_wrap_allocate(GtkWidget *widget, int width, int height, int baseline)
 {
-    (void)height; (void)baseline;
-    tio_wrap_lines(widget, width, TRUE);
+    (void)baseline;
+    tio_wrap_lines(widget, width, height, TRUE, NULL);
 }
 
 static inline void tio_ui_wrap(GtkWidget *row, int spacing)

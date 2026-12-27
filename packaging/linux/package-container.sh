@@ -8,7 +8,7 @@ apt-get install -y --no-install-recommends \
   libgtk-4-dev libvte-2.91-gtk4-dev libjson-glib-dev libsoup-3.0-dev \
   libpcre2-dev libyaml-dev liblua5.4-dev libglib2.0-dev \
   libglib2.0-bin libgdk-pixbuf2.0-bin glib-networking librsvg2-common adwaita-icon-theme locales \
-  file patchelf squashfs-tools zsync desktop-file-utils appstream python3 openssl \
+  file patchelf squashfs-tools zsync desktop-file-utils appstream flatpak python3 openssl \
   xvfb xdotool dbus-x11 imagemagick fonts-dejavu-core fonts-noto-cjk lrzsz lua5.4 bubblewrap
 python3 /source/packaging/linux/portable.py fetch /work/cache
 tar -xf /work/cache/nfpm.tar.gz -C /work/cache nfpm

@@ -1259,6 +1259,160 @@
     box-shadow: var(--well-inset);
   }
 
+  /* Release & Architecture Matrix responsive table */
+  .matrix-block {
+    margin-block-start: 2rem;
+  }
+
+  .table-wrapper {
+    overflow: auto;
+    max-inline-size: 100%;
+    max-block-size: min(560px, 80vh);
+    container-type: inline-size;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    background: linear-gradient(to bottom var(--in-oklab), var(--card-top), var(--card-bot));
+    box-shadow: var(--shadow-sm);
+  }
+
+  .release-matrix {
+    inline-size: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 0.9rem;
+    --label-2: "Architecture";
+    --label-3: "Package Formats";
+    --label-4: "Availability & Scope";
+  }
+
+  .release-matrix caption {
+    padding: 1rem 1.25rem 0.75rem;
+    text-align: start;
+    font-weight: 800;
+    font-size: 1rem;
+    color: var(--ink);
+    border-block-end: 1px solid var(--border);
+  }
+
+  .release-matrix thead {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+  }
+
+  .release-matrix th,
+  .release-matrix td {
+    padding: 0.78rem 1rem;
+    text-align: start;
+    vertical-align: top;
+    border-block-end: 1px solid var(--border);
+  }
+
+  .release-matrix thead th {
+    background-color: var(--surface);
+    color: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 0.76rem;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+
+  .release-matrix tbody th {
+    position: sticky;
+    inset-inline-start: 0;
+    background-color: var(--card);
+    color: var(--ink);
+    font-weight: 750;
+    white-space: nowrap;
+  }
+
+  .release-matrix tbody td {
+    color: var(--muted);
+  }
+
+  .release-matrix tbody tr:last-child th,
+  .release-matrix tbody tr:last-child td {
+    border-block-end: 0;
+  }
+
+  .release-matrix code {
+    padding: 0.1rem 0.42rem;
+    border-radius: 5px;
+    border: 1px solid var(--border);
+    background-color: var(--code-bg);
+    color: var(--ink);
+    font-size: 0.82em;
+    white-space: nowrap;
+  }
+
+  @container (width < 600px) {
+    .release-matrix,
+    .release-matrix thead,
+    .release-matrix tbody,
+    .release-matrix tr,
+    .release-matrix th,
+    .release-matrix td {
+      display: block;
+    }
+
+    .release-matrix thead {
+      display: none;
+    }
+
+    .release-matrix tbody {
+      padding: 0.75rem;
+    }
+
+    .release-matrix tr {
+      margin-block-end: 1rem;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+      background-color: var(--card);
+    }
+
+    .release-matrix tr:last-child {
+      margin-block-end: 0;
+    }
+
+    .release-matrix tbody th {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 2;
+      background-color: var(--surface);
+      border-block-end: 1px solid var(--border);
+      white-space: normal;
+    }
+
+    .release-matrix td {
+      padding: 0.55rem 0.9rem;
+      border-block-end: 1px solid var(--border);
+    }
+
+    .release-matrix tr td:last-child {
+      border-block-end: 0;
+    }
+
+    .release-matrix td:nth-child(2)::before {
+      content: var(--label-2) ": ";
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .release-matrix td:nth-child(3)::before {
+      content: var(--label-3) ": ";
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .release-matrix td:nth-child(4)::before {
+      content: var(--label-4) ": ";
+      font-weight: 700;
+      color: var(--ink);
+    }
+  }
+
   /* Footer */
   .footer {
     border-block-start: 1px solid var(--border-strong);
@@ -1445,7 +1599,7 @@
   /* Forced Colors Mode accessibility fallback */
   @media (forced-colors: active) {
     .btn, .nav-cta, .icon-btn, .lang-select, .hero-tab, .preset-btn,
-    .metric-card, .target-card, .focus-card, .dl-card, .hero-frame, .shot-card, .bench-shell {
+    .metric-card, .target-card, .focus-card, .dl-card, .table-wrapper, .hero-frame, .shot-card, .bench-shell {
       border: 1px solid ButtonBorder;
       box-shadow: none;
     }

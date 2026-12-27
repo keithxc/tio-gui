@@ -13,11 +13,11 @@ support for every Linux release.
 | Path | What is in this repository | Remaining acceptance |
 | --- | --- | --- |
 | Native source build | CMake install rules, desktop entry, icons, translations and AppStream metadata | Build and test against each distribution's libraries and runtime tools |
-| Nix | Flake and pinned dependencies | Validate each exposed architecture on its native Linux host |
-| AppImage | x86-64 static type-2 runtime, bundled private loader/libraries and fonts | Physical USB, Wayland and hardware-specific checks remain separate |
-| DEB/RPM/Arch binary | Same relocatable runtime under `/opt/tio-gui`, package-managed launcher and desktop metadata | Not native distribution source packages or repository acceptance |
-| Portable tarball | Extract `AppDir` and run `AppDir/AppRun` | No automatic desktop or serial permissions changes |
-| Flatpak bundle | Sideloadable x86-64 Freedesktop 25.08 package | Physical tty access and nested plugin sandbox need dedicated acceptance |
+| Nix | Flake and pinned dependencies (`x86_64-linux` and `aarch64-linux`) | Validate each exposed architecture on its native Linux host |
+| AppImage | `x86_64` and `aarch64` static type-2 runtimes, bundled private loader/libraries and fonts | Physical USB, Wayland and hardware-specific checks remain separate |
+| DEB/RPM/Arch binary | Same relocatable runtime under `/opt/tio-gui` (`x86_64` and `aarch64`), package-managed launcher and desktop metadata | Not native distribution source packages or repository acceptance |
+| Portable tarball | Extract `AppDir` (`x86_64` or `aarch64`) and run `AppDir/AppRun` | No automatic desktop or serial permissions changes |
+| Flatpak bundle | Sideloadable `x86_64` and `aarch64` Freedesktop 25.08 packages | Physical tty access and nested plugin sandbox need dedicated acceptance |
 | Nixpkgs | Upstream source and packaging information | Prepare a Nixpkgs-native expression with a fixed source hash and run its review checks |
 | AUR | Source installation instructions | Prepare and test a `PKGBUILD` and `.SRCINFO` in an Arch clean chroot |
 | Flathub | Stable application ID and validated upstream MetaInfo | Prove device access and plugin sandbox behavior, then create and validate a manifest |
@@ -29,24 +29,26 @@ metadata is CC0-1.0 so software catalogs can redistribute it.
 
 ## Install release packages
 
-Download files and `SHA256SUMS.txt` from the [1.0.1 release](https://github.com/keithxc/tio-gui/releases/tag/v1.0.1).
-Linux desktop binaries are **x86-64 only**; source CI also covers ARM64, which
-does not make these binary packages ARM64 builds.
+Download files and `SHA256SUMS.txt` from the [1.1.1 release](https://github.com/keithxc/tio-gui/releases/tag/v1.1.1).
+Published **1.1.1** Linux desktop packages and the Nix flake (`x86_64-linux` and
+`aarch64-linux`) cover both **`x86_64`** and native **ARM64 (`aarch64`)** across
+AppImage, DEB, RPM, Arch / Arch ARM `.pkg.tar.zst`, Flatpak and portable `.tar.xz`.
 
 ```sh
-# Ubuntu/Debian; Fedora; Arch respectively (choose one):
-sudo apt install ./tio-gui-1.0.1-linux-x86_64.deb
-sudo dnf install ./tio-gui-1.0.1-linux-x86_64.rpm
-sudo pacman -U ./tio-gui-1.0.1-linux-x86_64.pkg.tar.zst
+# Replace <arch> with x86_64 or aarch64:
+# Ubuntu/Debian; Fedora; Arch / Arch ARM respectively (choose one):
+sudo apt install ./tio-gui-1.1.1-linux-x86_64.deb
+sudo dnf install ./tio-gui-1.1.1-linux-x86_64.rpm
+sudo pacman -U ./tio-gui-1.1.1-linux-x86_64.pkg.tar.zst
 
 # AppImage or portable tarball; no root needed:
-chmod +x tio-gui-1.0.1-linux-x86_64.AppImage
-./tio-gui-1.0.1-linux-x86_64.AppImage --appimage-extract-and-run
-tar -xf tio-gui-1.0.1-linux-x86_64.tar.xz
+chmod +x tio-gui-1.1.1-linux-x86_64.AppImage
+./tio-gui-1.1.1-linux-x86_64.AppImage --appimage-extract-and-run
+tar -xf tio-gui-1.1.1-linux-x86_64.tar.xz
 ./AppDir/AppRun
 
 # Sideloaded Flatpak, not a Flathub submission:
-flatpak install --user ./tio-gui-1.0.1-linux-x86_64.flatpak
+flatpak install --user ./tio-gui-1.1.1-linux-x86_64.flatpak
 flatpak run io.github.keithxc.tio_gui
 ```
 
@@ -63,9 +65,11 @@ The nested analysis sandbox may be denied by Flatpak or host policy; failure
 does not run the plugin unsandboxed. Real USB and portal behavior are not
 established by a startup test.
 
-Release packaging starts in a pinned Ubuntu 24.04 container. `tools.json` locks
-sharun, the static AppImage runtime, appimagetool, nFPM, tio and QuickJS by SHA-256;
-continuous URLs have checksum-matched mirrors, never unchecked fallbacks. The
+Release packaging starts in a pinned multi-architecture Ubuntu 24.04 container
+(`amd64` and `arm64`). `tools.json` (`x86_64`) and `tools-aarch64.json`
+(`aarch64`) lock sharun, the static AppImage runtime, appimagetool, nFPM, tio
+and QuickJS by SHA-256; continuous URLs use locked SHA-256 verification and
+checksum-matched mirrors where provided, never unchecked fallbacks. The
 runtime includes its loader/glibc, GTK/VTE dependencies, GIO/pixbuf modules,
 schemas, MIME data, a UTF-8 locale, fonts, tio 3.9, lrzsz, Lua, QuickJS and bubblewrap. No private runtime
 library path is exported into host commands. Bubblewrap still requires host
@@ -73,7 +77,7 @@ user-namespace support for **plugins**, not for application startup.
 
 Copyright notices and exact Ubuntu binary/source versions are shipped below
 `usr/share/doc/tio-gui/runtime-licenses`. The matching
-`linux-runtime-sources.tar.xz` asset includes Ubuntu source archives with patches,
+`linux-<arch>-runtime-sources.tar.xz` asset includes Ubuntu source archives with patches,
 the application, tio and QuickJS sources. Nix packages retain their independently
 pinned closure and do not use this binary payload.
 
