@@ -22,14 +22,15 @@ else
 fi
 meson compile -C /work/tio-build -j 4
 make -C /work/quickjs-source -j4 qjs
+DESTDIR=/work/AppDir meson install -C /work/tio-build
+install -m755 /work/quickjs-source/qjs /work/AppDir/usr/bin/qjs
 cmake -S /source -B /work/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_INSTALL_PREFIX=/usr -DTIO_GUI_BUILD_AGENT=ON -DBUILD_TESTING=ON
 cmake --build /work/build --parallel 4
-python3 /source/tests/headless.py ctest --test-dir /work/build --output-on-failure
+PATH="/work/AppDir/usr/bin:$PATH" dbus-run-session -- \
+  python3 /source/tests/headless.py ctest --test-dir /work/build --output-on-failure
 DESTDIR=/work/AppDir cmake --install /work/build
 bash /source/packaging/linux/validate-metadata.sh /work/AppDir/usr
-DESTDIR=/work/AppDir meson install -C /work/tio-build
-install -m755 /work/quickjs-source/qjs /work/AppDir/usr/bin/qjs
 mkdir -p /work/AppDir/usr/lib/locale
 localedef --no-archive -i en_US -f UTF-8 /work/AppDir/usr/lib/locale/en_US.UTF-8
 cc -O2 -Wall -Wextra /source/packaging/linux/bwrap-runtime.c -o /work/bwrap-runtime
