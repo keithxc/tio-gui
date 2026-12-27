@@ -98,6 +98,28 @@ def nsis_escape(value):
     return str(value).replace('$', '$$').replace('"', '$\\"')
 
 
+def parse_imported_dlls(report, binary_name=''):
+    imports = []
+    in_export = False
+    self_name = binary_name.lower()
+    for line in report.splitlines():
+        stripped = line.strip()
+        if re.match(r'^(Export Table|There is an export table)\b', stripped, re.IGNORECASE):
+            in_export = True
+            continue
+        if re.match(r'^(The Import Tables|Delay Import Table|There is an import table)\b', stripped, re.IGNORECASE):
+            in_export = False
+            continue
+        if in_export:
+            continue
+        match = re.search(r'\bDLL Name:\s*(\S+)', stripped, re.IGNORECASE)
+        if match:
+            name = match.group(1).strip().lower()
+            if name and name != self_name:
+                imports.append(name)
+    return imports
+
+
 def collect_dlls(stage, prefix, pending):
     objdump = find_tool(prefix, 'llvm-objdump', 'objdump')
     available = {p.name.lower(): p for p in (prefix / 'bin').glob('*.dll')}
@@ -105,8 +127,7 @@ def collect_dlls(stage, prefix, pending):
     while pending:
         binary = pending.pop()
         report = subprocess.check_output([objdump, '-p', str(binary)], text=True)
-        for match in re.findall(r'DLL Name:\s*(\S+)', report, re.IGNORECASE):
-            name = match.strip().lower()
+        for name in parse_imported_dlls(report, binary.name):
             if name in copied or name in SYSTEM_DLLS or name.startswith(('api-ms-win-', 'ext-ms-win-')):
                 continue
             if name not in available:

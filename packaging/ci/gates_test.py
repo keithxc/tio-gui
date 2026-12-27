@@ -202,12 +202,37 @@ class Fixture(unittest.TestCase):
 
     def test_linux_aarch64_tools_manifest_matches_required_keys(self):
         repo = Path(__file__).resolve().parents[2]
-        x64 = json.loads((repo / 'packaging/linux/tools.json').read_text())
-        arm64 = json.loads((repo / 'packaging/linux/tools-aarch64.json').read_text())
+        x64 = json.loads((repo / 'packaging/linux/tools.json').read_text(encoding='utf-8'))
+        arm64 = json.loads((repo / 'packaging/linux/tools-aarch64.json').read_text(encoding='utf-8'))
         self.assertEqual(set(x64), set(arm64))
         for key in ('sharun', 'appimagetool', 'appimage-runtime', 'nfpm.tar.gz'):
             self.assertNotEqual(x64[key]['sha256'], arm64[key]['sha256'])
             self.assertRegex(arm64[key]['sha256'], r'^[0-9a-f]{64}$')
+
+    def test_windows_native_dll_parser_skips_export_table_self_name(self):
+        import importlib.util
+        repo = Path(__file__).resolve().parents[2]
+        packaging_dir = str(repo / 'packaging')
+        sys.path.insert(0, packaging_dir)
+        try:
+            spec = importlib.util.spec_from_file_location('pkg_win_native', repo / 'packaging/package-windows-native.py')
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+        finally:
+            sys.path.remove(packaging_dir)
+        sample = (
+            'The Import Tables:\n'
+            '  DLL Name: libgtk-4-1.dll\n'
+            '  DLL Name: KERNEL32.dll\n'
+            'Export Table:\n'
+            '  DLL Name: libpixbufloader-png.dll\n'
+            'Delay Import Table:\n'
+            '  DLL Name: libpng16-16.dll\n'
+        )
+        self.assertEqual(
+            mod.parse_imported_dlls(sample, 'libpixbufloader-png.dll'),
+            ['libgtk-4-1.dll', 'kernel32.dll', 'libpng16-16.dll'],
+        )
 
 
 if __name__ == '__main__':
