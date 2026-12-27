@@ -367,10 +367,22 @@ static void tio_audit_nodes(TioUiAudit *audit, GskRenderNode *node,
             if (glyphs[i].glyph == PANGO_GLYPH_EMPTY || ink.width <= 0 || ink.height <= 0 ||
                 opacity * gsk_text_node_get_color(node)->alpha <= 0) ++audit->empty_glyphs;
             else {
+                /* Fonts like DejaVu Sans give leading capitals such as 'T' a
+                 * small negative left side-bearing (ink.x < 0). GTK clips
+                 * GtkText and GtkViewport at the text's logical origin x=0, so
+                 * up to 2px of leading left bearing is a font metric, not
+                 * widget clipping. Right, vertical and shifted-left clips still
+                 * fail strictly. */
+                float ink_left = offset->x + pen + (glyphs[i].geometry.x_offset + ink.x) / (float)PANGO_SCALE;
+                float ink_right = ink_left + ink.width / (float)PANGO_SCALE;
+                if (!i && ink.x < 0) {
+                    float left_overhang = -ink.x / (float)PANGO_SCALE;
+                    if (left_overhang <= 2.0f) ink_left = MIN(ink_right, ink_left + left_overhang);
+                }
                 graphene_rect_t local = GRAPHENE_RECT_INIT(
-                    offset->x + pen + (glyphs[i].geometry.x_offset + ink.x) / (float)PANGO_SCALE,
+                    ink_left,
                     offset->y + (glyphs[i].geometry.y_offset + ink.y) / (float)PANGO_SCALE,
-                    ink.width / (float)PANGO_SCALE, ink.height / (float)PANGO_SCALE);
+                    MAX(0.0f, ink_right - ink_left), ink.height / (float)PANGO_SCALE);
                 graphene_rect_t root;
                 graphene_matrix_transform_bounds(to_root, &local, &root);
                 if (first) { run = root; first = FALSE; } else graphene_rect_union(&run, &root, &run);

@@ -52,7 +52,8 @@ void tio_native_console_tools_controls(Tab *tab)
     const char *formats[] = {_("Time"), _("Time since start"), _("Time since previous line"), "ISO 8601", "Epoch", NULL};
     const char *ids[] = {"24hour", "24hour-start", "24hour-delta", "iso8601", "epoch"}; guint selected = 0;
     for (guint i = 0; i < 5; i++) if (!g_strcmp0(ids[i], tab->config.timestamp_format)) selected = i;
-    tab->timestamp_format = tool_dropdown(r, _("Timestamp format"), formats, selected);
+    tio_native_console_append(r, gtk_label_new(_("Timestamp format")));
+    tab->timestamp_format = tio_native_console_dropdown(r, NULL, formats, selected);
     tio_ui_message(GTK_WIDGET(tab->timestamp_format), "i18n-choice-1", "Time since start");
     tio_ui_message(GTK_WIDGET(tab->timestamp_format), "i18n-choice-2", "Time since previous line");
     r = tio_ui_wrap_row(8); tio_native_console_append(box, r);
@@ -86,7 +87,7 @@ void tio_native_console_tools_controls(Tab *tab)
     tio_native_console_append(r, GTK_WIDGET(tab->reconnect));
     const char *strategies[] = {_("Same device"), _("Next new device"), _("Latest device"), NULL};
     tab->auto_connect = tool_dropdown(r, NULL, strategies, MIN(tab->config.auto_connect, 2));
-    r = tio_native_console_row(); tio_native_console_append(box, r); tab->exclude_devices = tio_native_console_field(r, "Exclude devices (regex)", tab->config.exclude_devices, 24);
+    r = tio_ui_wrap_row(8); tio_native_console_append(box, r); tab->exclude_devices = tio_native_console_field(r, "Exclude devices (regex)", tab->config.exclude_devices, 24);
     gtk_widget_set_hexpand(GTK_WIDGET(tab->exclude_devices), TRUE);
     r = tio_ui_wrap_row(8); tio_native_console_append(box, r); tab->connection_notify = tio_native_console_check(r, _("Desktop notifications"), tab->config.connection_notify);
     tab->connection_sound = tio_native_console_check(r, _("Connection sound"), tab->config.connection_sound);

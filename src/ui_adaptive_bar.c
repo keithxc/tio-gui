@@ -23,13 +23,20 @@ G_DEFINE_TYPE(TioAdaptiveBar, tio_adaptive_bar, GTK_TYPE_WIDGET)
 
 static void schedule_sync(TioAdaptiveBar *self);
 
-/* GtkEntry bases its requisition on width-chars. Reserve enough for the
- * localized hint even while the entry contains a (scrollable) user value.
- * The difference between entry and delegate requests includes icons and
- * the outer CSS box. Account for GtkText's own insets separately. */
-static int entry_placeholder_width(GtkEntry *entry, int entry_width)
+/* GtkEntry and GtkSearchEntry base their requisition on width-chars. Reserve
+ * enough for the localized hint even while the entry contains a (scrollable)
+ * user value. The difference between entry and delegate requests includes
+ * icons and the outer CSS box. Account for GtkText's own insets separately. */
+static const char *editable_placeholder_text(GtkWidget *widget)
 {
-    const char *hint = gtk_entry_get_placeholder_text(entry);
+    if (GTK_IS_ENTRY(widget)) return gtk_entry_get_placeholder_text(GTK_ENTRY(widget));
+    if (GTK_IS_SEARCH_ENTRY(widget)) return gtk_search_entry_get_placeholder_text(GTK_SEARCH_ENTRY(widget));
+    return NULL;
+}
+
+static int entry_placeholder_width(GtkWidget *entry, int entry_width)
+{
+    const char *hint = editable_placeholder_text(entry);
     if (!hint || !*hint) return entry_width;
     GtkWidget *text = GTK_WIDGET(gtk_editable_get_delegate(GTK_EDITABLE(entry)));
     if (!text) return entry_width;
@@ -58,7 +65,8 @@ static int natural_width(GtkWidget *widget)
     int width;
     gtk_widget_measure(widget, GTK_ORIENTATION_HORIZONTAL, -1,
                        NULL, &width, NULL, NULL);
-    return GTK_IS_ENTRY(widget) ? entry_placeholder_width(GTK_ENTRY(widget), width) : width;
+    return (GTK_IS_ENTRY(widget) || GTK_IS_SEARCH_ENTRY(widget))
+        ? entry_placeholder_width(widget, width) : width;
 }
 
 static int natural_height(GtkWidget *widget, int width)

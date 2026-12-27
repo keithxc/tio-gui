@@ -69,7 +69,7 @@ class CatalogTests(unittest.TestCase):
 
     def test_real_catalog_coverage_and_forms(self):
         catalogs = {language: load_po(language) for language in LANGUAGES}
-        ids = po_ids((ROOT / 'po/tio-gui.pot').read_text())
+        ids = po_ids((ROOT / 'po/tio-gui.pot').read_text(encoding='utf-8'))
         self.assertGreater(len(ids), 800)
         for language, catalog in catalogs.items():
             with self.subTest(language=language):
@@ -135,32 +135,34 @@ class CatalogTests(unittest.TestCase):
             generator.render_catalogs([('unsupported', 'memory')])
 
     def test_release_ui_sources_are_in_template(self):
-        source = (ROOT / 'src/release_ui.c').read_text()
+        source = (ROOT / 'src/release_ui.c').read_text(encoding='utf-8')
         extracted = subprocess.check_output(
             ['xgettext', '--language=C', '--from-code=UTF-8', '--no-location',
              '--keyword=tr:2', '--keyword=button:3', '--keyword=N_', '-o', '-', '-'],
-            input=source.encode()).decode()
+            input=source.encode()).decode('utf-8')
         ids = po_ids(extracted)
         self.assertGreaterEqual(len(ids), 23)  # 22 new messages plus Close.
-        self.assertFalse(ids - po_ids((ROOT / 'po/tio-gui.pot').read_text()))
+        self.assertFalse(ids - po_ids((ROOT / 'po/tio-gui.pot').read_text(encoding='utf-8')))
 
     def test_catalog_manifests_include_every_locale(self):
-        cmake = (ROOT / 'cmake/Catalogs.cmake').read_text()
+        cmake = (ROOT / 'cmake/Catalogs.cmake').read_text(encoding='utf-8')
         manifest = re.search(r'set\(TIO_GUI_TRANSLATIONS ([^)]+)\)', cmake).group(1).split()
         self.assertEqual(set(manifest), set(LANGUAGES))
         self.assertEqual(generator.LANGUAGES, set(LANGUAGES))
         self.assertEqual({path.stem for path in (ROOT / 'po').glob('*.po')}, set(LANGUAGES))
-        # Installation and the two relocatable packagers copy the complete tree.
+        # Installation and the relocatable packagers copy the complete tree.
         self.assertIn('${CMAKE_INSTALL_LOCALEDIR}/${TIO_GUI_LANGUAGE}/LC_MESSAGES', cmake)
         for script in ['package-macos.py', 'build-windows.py']:
-            self.assertIn('build / "locale"', (ROOT / 'packaging' / script).read_text())
+            self.assertIn('build / "locale"', (ROOT / 'packaging' / script).read_text(encoding='utf-8'))
+        self.assertIn("build_dir / 'locale'",
+                      (ROOT / 'packaging/package-windows-native.py').read_text(encoding='utf-8'))
         # Apple locale identifiers use BCP 47; gettext retains its catalog stems.
-        bundle = ast.parse((ROOT / 'packaging/package-macos.py').read_text())
+        bundle = ast.parse((ROOT / 'packaging/package-macos.py').read_text(encoding='utf-8'))
         localizations = [ast.literal_eval(value) for node in ast.walk(bundle) if isinstance(node, ast.Dict)
                          for key, value in zip(node.keys, node.values)
                          if isinstance(key, ast.Constant) and key.value == 'CFBundleLocalizations']
         self.assertEqual(localizations, [['en', 'zh-Hans', 'zh-Hant', 'ja', 'de', 'ko']])
-        acceptance = (ROOT / 'tests/acceptance.sh').read_text()
+        acceptance = (ROOT / 'tests/acceptance.sh').read_text(encoding='utf-8')
         locales = re.search(r'for language in ([^;]+); do', acceptance).group(1).split()
         self.assertEqual(set(locales), set(LANGUAGES))
 

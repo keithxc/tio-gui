@@ -135,7 +135,7 @@ def write_build_dependencies(stage, arch):
         'msystem': os.environ.get('MSYSTEM', ''),
         'packages': packages,
     }
-    (stage / 'BUILD-DEPENDENCIES.json').write_text(json.dumps(manifest, indent=2) + '\n')
+    (stage / 'BUILD-DEPENDENCIES.json').write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')
 
 
 def build_nsis_script(stage, installer, version, arch):
@@ -199,7 +199,7 @@ def build_nsis_script(stage, installer, version, arch):
 
 
 def package_build(build_dir, output_dir, arch, prefix, font_cache):
-    version = (REPO / 'VERSION').read_text().strip()
+    version = (REPO / 'VERSION').read_text(encoding='utf-8').strip()
     directory(output_dir)
     executable = build_dir / 'tio-gui.exe'
     if not executable.is_file():
@@ -238,13 +238,13 @@ def package_build(build_dir, output_dir, arch, prefix, font_cache):
         (stage / 'FONT-DEPENDENCIES.json').write_text(json.dumps([
             {'file': name, 'url': FONT_BASE + url_path, 'sha256': digest}
             for name, url_path, digest, _ in FONT_ASSETS
-        ], indent=2) + '\n')
+        ], indent=2) + '\n', encoding='utf-8')
         shutil.copy2(REPO / 'LICENSE', stage / 'LICENSE.txt')
         shutil.copy2(REPO / 'docs/serial-portable.md', stage / 'README.txt')
         write_build_dependencies(stage, arch)
         installer = private / f'tio-gui-{version}-windows-{arch}-setup.exe'
         script = private / 'installer.nsi'
-        script.write_text(build_nsis_script(stage, installer, version, arch))
+        script.write_text(build_nsis_script(stage, installer, version, arch), encoding='utf-8')
         makensis = find_tool(prefix, 'makensis')
         subprocess.run([makensis, '-V2', str(script)], check=True)
         portable_zip = Path(shutil.make_archive(

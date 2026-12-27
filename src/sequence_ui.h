@@ -268,6 +268,7 @@ TIO_SEQUENCE_UI_API void on_sequences_clicked(GtkButton *button, gpointer data)
     GtkWidget *scroll = gtk_scrolled_window_new();
     gtk_widget_set_vexpand(scroll, TRUE);
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(scroll), 220);
     editor->rows_box = GTK_BOX(gtk_box_new(GTK_ORIENTATION_VERTICAL, 9));
     gtk_widget_add_css_class(GTK_WIDGET(editor->rows_box), "tio-card");
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll), GTK_WIDGET(editor->rows_box));

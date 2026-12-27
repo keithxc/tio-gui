@@ -60,6 +60,18 @@ static void resize_window(GtkWidget *window, int width)
     gtk_window_set_default_size(GTK_WINDOW(window), width, 240);
     gtk_widget_queue_resize(window);
     settle();
+#ifdef _WIN32
+    /* GTK 4.24's Win32 backend ignores default-size updates on an already-mapped
+     * undecorated window; re-present so both shrink and grow apply cleanly. */
+    if (gtk_widget_get_width(window) != width) {
+        gtk_widget_set_visible(window, FALSE);
+        settle();
+        gtk_window_set_default_size(GTK_WINDOW(window), width, 240);
+        gtk_window_present(GTK_WINDOW(window));
+        AWAIT(gtk_widget_get_mapped(window));
+        settle();
+    }
+#endif
     /* A window silently growing to its content minimum is not a successful
      * narrow layout. Check the real allocation, not only the default size. */
     AWAIT(gtk_widget_get_width(window) <= width);

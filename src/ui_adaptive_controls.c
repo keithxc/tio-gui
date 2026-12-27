@@ -234,8 +234,13 @@ static void dropdown_measure(GtkWidget *widget, GtkOrientation orientation, int 
      * custom factory's prefix, suffix, icon, spacing and GTK chrome survive. */
     GObject *selected = gtk_drop_down_get_selected_item(dropdown);
     char *current = selected ? item_text(dropdown, selected) : NULL;
-    int current_size = text_extent(layout, current ? current : gtk_label_get_text(label), orientation);
-    int chrome = MAX(0, *natural - current_size), largest = current_size;
+    const char *shown = current ? current : gtk_label_get_text(label);
+    PangoRectangle shown_logical;
+    pango_layout_set_text(layout, shown ? shown : "", -1);
+    pango_layout_get_pixel_extents(layout, NULL, &shown_logical);
+    int current_logical = orientation == GTK_ORIENTATION_HORIZONTAL ? shown_logical.width : shown_logical.height;
+    int chrome = MAX(0, *natural - current_logical);
+    int largest = text_extent(layout, shown, orientation);
     guint count = g_list_model_get_n_items(state->model);
     for (guint i = 0; i < count; i++) {
         GObject *item = g_list_model_get_item(state->model, i);

@@ -24,7 +24,7 @@ try:
     if "no-portals" not in gdk_debug.split(","):
         gdk_debug = f"{gdk_debug},no-portals" if gdk_debug else "no-portals"
     env = {**os.environ, "DISPLAY": ":" + display, "GDK_BACKEND": "x11", "TIO_GUI_HEADLESS": "1",
-           "LC_ALL": "C", "GDK_DEBUG": gdk_debug,
+           "LC_ALL": "C.UTF-8", "GDK_DEBUG": gdk_debug,
            "GTK_A11Y": "none", "GTK_IM_MODULE": "simple", "GSK_RENDERER": "cairo"}
     # Keep the pointer outside test windows between clients, including GTK tooltip popups.
     xdotool = shutil.which("xdotool")
