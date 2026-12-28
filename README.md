@@ -462,3 +462,7 @@ cache path. The hash separates the physical checkout, run/cache and user; each
 fixture retains its own tempfile suffix. The same exact-output disk guard runs
 before mkdir. A root too long for Darwin Unix sockets fails without `/tmp`
 fallback. Other hosts retain their previous temporary-directory behavior.
+
+## License
+
+**GNU GPL-3.0 + No Claude (`LicenseRef-GPL-3.0-No-Claude`)**. See [LICENSE](LICENSE) for the full license terms and No Claude exclusion, and [COPYING](COPYING) for the unmodified verbatim GNU General Public License v3.0 text.

@@ -31,7 +31,13 @@
           meta = with hostPkgs.lib; {
             description = "Headless serial transport for tio-gui remote clients";
             homepage = "https://github.com/keithxc/tio-gui";
-            license = licenses.gpl3Only;
+            license = {
+              fullName = "GNU General Public License v3.0 + NO CLAUDE Exclusion";
+              shortName = "GPL-3.0-No-Claude";
+              spdxId = "LicenseRef-GPL-3.0-No-Claude";
+              url = "https://github.com/keithxc/tio-gui/blob/main/LICENSE";
+              redistributable = true;
+            };
             mainProgram = "tio-serial-agent";
             platforms = [ "x86_64-linux" "aarch64-linux" "aarch64-darwin" ];
           };
@@ -68,7 +74,13 @@
           meta = with pkgs.lib; {
             description = "Serial debugging workspace for embedded developers";
             homepage = "https://github.com/keithxc/tio-gui";
-            license = licenses.gpl3Only;
+            license = {
+              fullName = "GNU General Public License v3.0 + NO CLAUDE Exclusion";
+              shortName = "GPL-3.0-No-Claude";
+              spdxId = "LicenseRef-GPL-3.0-No-Claude";
+              url = "https://github.com/keithxc/tio-gui/blob/main/LICENSE";
+              redistributable = true;
+            };
             mainProgram = "tio-gui";
             platforms = linuxSystems;
           };
