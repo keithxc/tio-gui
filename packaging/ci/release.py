@@ -17,7 +17,6 @@ def linux_suffixes(arch):
         f'linux-{arch}.AppImage', f'linux-{arch}.AppImage.zsync',
         f'linux-{arch}.tar.xz', f'linux-{arch}.deb', f'linux-{arch}.rpm',
         f'linux-{arch}.pkg.tar.zst', f'linux-{arch}.flatpak',
-        f'linux-{arch}-runtime-sources.tar.xz',
     ]
 
 

@@ -25,8 +25,6 @@ podman run --rm --security-opt label=disable \
     ostree init --mode=archive --repo=/work/qa/flatpak-repo
     flatpak build-import-bundle /work/qa/flatpak-repo "/work/dist/tio-gui-$version-linux-$arch.flatpak"
     ostree refs --repo=/work/qa/flatpak-repo | grep -Fxq "app/io.github.keithxc.tio_gui/$arch/stable"
-    tar -tJf "/work/dist/tio-gui-$version-linux-$arch-runtime-sources.tar.xz" >/work/qa/source-files
-    test -s /work/qa/source-files
   '
 for format in deb rpm archlinux; do
   case "$format" in

@@ -75,11 +75,10 @@ schemas, MIME data, a UTF-8 locale, fonts, tio 3.9, lrzsz, Lua, QuickJS and bubb
 library path is exported into host commands. Bubblewrap still requires host
 user-namespace support for **plugins**, not for application startup.
 
-Copyright notices and exact Ubuntu binary/source versions are shipped below
-`usr/share/doc/tio-gui/runtime-licenses`. The matching
-`linux-<arch>-runtime-sources.tar.xz` asset includes Ubuntu source archives with patches,
-the application, tio and QuickJS sources. Nix packages retain their independently
-pinned closure and do not use this binary payload.
+Copyright notices and exact Ubuntu binary/source package versions are shipped
+below `usr/share/doc/tio-gui/runtime-licenses` (`packages.json` and per-package
+copyright files). Nix packages retain their independently pinned closure and do
+not use this binary payload.
 
 New Linux workspaces follow the system language. Existing explicit language
 preferences are preserved, including Chinese under a minimal `C` environment.

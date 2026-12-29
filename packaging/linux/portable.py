@@ -251,7 +251,7 @@ exec "$root/usr/bin/tio-gui" "$@"
     (root / 'README.txt').write_text(f'tio-gui portable Linux {arch} package\nRun ./AppRun.\n'
         'Serial access still requires host device permissions. No root/user-group changes are made.\n'
         'Bundled libraries use a private loader. See usr/share/doc/tio-gui/runtime-licenses.\n'
-        f'Exact corresponding sources are supplied as the linux-{arch}-runtime-sources release archive.\n')
+        'Exact package versions and upstream copyright notices are recorded in usr/share/doc/tio-gui/runtime-licenses/packages.json.\n')
     static_notices(root, sharun.parent)
 
 
@@ -291,15 +291,9 @@ contents:
             '--target', str(dist / f'tio-gui-{version}-linux-{arch}.{suffix}'))
 
 
-def sources(root, destination):
-    packages = json.loads((root / 'usr/share/doc/tio-gui/runtime-licenses/packages.json').read_text())
-    inputs = sorted({p['source'] + '=' + p['source_version'] for p in packages.values()})
-    run('apt-get', 'source', '--download-only', *inputs, cwd=destination)
-
-
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['fetch', 'bundle', 'native', 'sources', 'static-notices'])
+    parser.add_argument('action', choices=['fetch', 'bundle', 'native', 'static-notices'])
     parser.add_argument('paths', nargs='+', type=Path)
     args = parser.parse_args()
     globals()[args.action.replace('-', '_')](*args.paths)
