@@ -306,9 +306,9 @@ void tio_native_console_activate(GtkApplication *application, gpointer data)
     app->notebook = GTK_NOTEBOOK(gtk_notebook_new()); gtk_notebook_set_scrollable(app->notebook, TRUE);
     g_signal_connect(app->notebook, "page-reordered", G_CALLBACK(tio_native_console_tabs_reordered), app);
     gtk_notebook_set_show_border(app->notebook, FALSE); gtk_widget_set_vexpand(GTK_WIDGET(app->notebook), TRUE);
-    GtkWidget *actions = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 2);
+    GtkWidget *actions = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
     tio_ui_attach_unified_chrome(app->window, root, GTK_WIDGET(app->notebook), actions);
-    GtkWidget *header_actions = tio_adaptive_bar_new(2);
+    GtkWidget *header_actions = tio_adaptive_bar_new(4);
     gtk_widget_add_css_class(header_actions, "tio-header-actions");
     tio_release_ui_attach(app->window, GTK_WIDGET(app->notebook), header_actions,
                           app->settings.language, native_translate);

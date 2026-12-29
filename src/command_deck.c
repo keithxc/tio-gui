@@ -210,17 +210,20 @@ static void layout(TioDeck *d)
     gtk_orientable_set_orientation(GTK_ORIENTABLE(d->root),
         d->right ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL);
     if (d->keys_right != d->right) {
-        d->keys = d->right ? gtk_box_new(GTK_ORIENTATION_VERTICAL, 3) : tio_adaptive_wrap_box_new(3);
+        d->keys = d->right ? gtk_box_new(GTK_ORIENTATION_VERTICAL, 6) : tio_adaptive_wrap_box_new(6);
         gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(d->scroll), d->keys);
         d->keys_right = d->right;
     }
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(d->scroll),
         GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    gtk_scrolled_window_set_propagate_natural_width(GTK_SCROLLED_WINDOW(d->scroll), !d->right);
     gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(d->scroll), !d->right);
+    gtk_scrolled_window_set_min_content_width(GTK_SCROLLED_WINDOW(d->scroll), d->right ? 180 : 80);
+    gtk_scrolled_window_set_max_content_width(GTK_SCROLLED_WINDOW(d->scroll), d->right ? -1 : 520);
     gtk_widget_set_vexpand(d->root, d->right);
     gtk_widget_set_hexpand(d->root, !d->right);
     gtk_widget_set_hexpand(d->scroll, !d->right); gtk_widget_set_vexpand(d->scroll, d->right);
-    gtk_widget_set_size_request(d->scroll, d->right ? 180 : 80, -1);
+    gtk_widget_set_size_request(d->scroll, d->right ? 180 : -1, -1);
     if (d->bottom && d->side) {
         GtkWidget *target = d->right ? d->side : d->bottom;
         GtkWidget *parent = gtk_widget_get_parent(d->root);
@@ -290,13 +293,11 @@ static GtkWidget *entry(TioDeck *d, GtkWidget *box, const char *id)
     g_object_set_data(G_OBJECT(e), "i18n-placeholder", (gpointer)id);
     gtk_widget_set_tooltip_text(e, tio_deck_tr(d, id)); gtk_box_append(GTK_BOX(box), e); return e;
 }
-static GtkWidget *choice(TioDeck *d, GtkWidget *box, const char *id, const char *const *options)
+static GtkWidget *choice(TioDeck *d, GtkGrid *grid, int row_idx, const char *id, const char *const *options)
 {
-    GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     GtkWidget *label = gtk_label_new(tio_deck_tr(d, id));
     g_object_set_data(G_OBJECT(label), "i18n-label", (gpointer)id);
-    gtk_widget_set_hexpand(label, TRUE); gtk_label_set_xalign(GTK_LABEL(label), 0);
-    gtk_box_append(GTK_BOX(row), label);
+    gtk_label_set_xalign(GTK_LABEL(label), 0);
     GtkStringList *strings = gtk_string_list_new(NULL);
     for (guint i = 0; options[i]; ++i) gtk_string_list_append(strings, tio_deck_tr(d, options[i]));
     GtkWidget *drop = gtk_drop_down_new(G_LIST_MODEL(strings), NULL);
@@ -305,13 +306,16 @@ static GtkWidget *choice(TioDeck *d, GtkWidget *box, const char *id, const char 
         g_object_set_data(G_OBJECT(drop), key, (gpointer)options[i]);
     }
     tio_adaptive_dropdown_configure(GTK_DROP_DOWN(drop), FALSE);
-    gtk_box_append(GTK_BOX(row), drop); gtk_box_append(GTK_BOX(box), row); return drop;
+    gtk_widget_set_hexpand(drop, TRUE);
+    gtk_grid_attach(grid, label, 0, row_idx, 1, 1);
+    gtk_grid_attach(grid, drop, 1, row_idx, 1, 1);
+    return drop;
 }
 static GtkWidget *popup(GtkWidget *menu, GtkWidget **body)
 {
-    GtkWidget *pop = gtk_popover_new(); *body = gtk_box_new(GTK_ORIENTATION_VERTICAL, 5);
-    gtk_widget_set_margin_top(*body, 8); gtk_widget_set_margin_bottom(*body, 8);
-    gtk_widget_set_margin_start(*body, 8); gtk_widget_set_margin_end(*body, 8);
+    GtkWidget *pop = gtk_popover_new(); *body = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
+    gtk_widget_set_margin_top(*body, 6); gtk_widget_set_margin_bottom(*body, 6);
+    gtk_widget_set_margin_start(*body, 6); gtk_widget_set_margin_end(*body, 6);
     gtk_popover_set_child(GTK_POPOVER(pop), *body);
     if (menu) gtk_menu_button_set_popover(GTK_MENU_BUTTON(menu), pop);
     return pop;
@@ -367,7 +371,7 @@ GtkWidget *tio_command_deck_new(GtkWidget *page, TioSessionConfig *config,
     g_return_val_if_fail(page && config && callbacks, NULL);
     TioDeck *d = g_new0(TioDeck, 1); d->page = page; d->config = config; d->cb = *callbacks; d->data = data;
     tio_quick_groups_ensure(config);
-    d->root = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 3);
+    d->root = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     gtk_widget_add_css_class(d->root, "compact-controls");
     gtk_widget_set_hexpand(d->root, TRUE);
     g_object_set_data_full(G_OBJECT(d->root), "tio-deck", d, free_deck);
@@ -383,10 +387,10 @@ GtkWidget *tio_command_deck_new(GtkWidget *page, TioSessionConfig *config,
     gtk_drop_down_set_list_factory(GTK_DROP_DOWN(d->group), factory); g_object_unref(factory);
     gtk_box_append(GTK_BOX(d->root), d->group);
     g_signal_connect(d->group, "notify::selected", G_CALLBACK(group_changed), d);
-    d->keys = tio_adaptive_wrap_box_new(3); d->scroll = gtk_scrolled_window_new();
+    d->keys = tio_adaptive_wrap_box_new(6); d->scroll = gtk_scrolled_window_new();
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(d->scroll), d->keys);
     gtk_box_append(GTK_BOX(d->root), d->scroll);
-    d->controls = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 2); gtk_box_append(GTK_BOX(d->root), d->controls);
+    d->controls = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4); gtk_box_append(GTK_BOX(d->root), d->controls);
     gtk_widget_set_valign(d->controls, GTK_ALIGN_START);
     d->add = gtk_menu_button_new(); gtk_menu_button_set_label(GTK_MENU_BUTTON(d->add), "+");
     gtk_widget_set_tooltip_text(d->add, tio_deck_tr(d, "Add command")); gtk_box_append(GTK_BOX(d->controls), d->add);
@@ -396,18 +400,32 @@ GtkWidget *tio_command_deck_new(GtkWidget *page, TioSessionConfig *config,
     g_object_set_data(G_OBJECT(d->payload), "user-content", GINT_TO_POINTER(1));
     gtk_widget_set_tooltip_text(d->payload, tio_deck_tr(d, "Payload"));
     GtkWidget *ps = gtk_scrolled_window_new(); gtk_widget_set_size_request(ps, 270, 80);
+    gtk_widget_add_css_class(ps, "tio-well-frame");
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(ps), d->payload); gtk_box_append(GTK_BOX(body), ps);
     const char *modes[] = {"Text escapes", "HEX", "Literal text", NULL}, *endings[] = {"None", "LF", "CR", "CR+LF", NULL};
     const char *crcs[] = {"None", "CRC8", "MODBUS", "CRC32", "Sum8", "XOR", NULL};
     const char *colors[] = {"None", "Orange", "Green", "Blue", "Purple", "Red", NULL};
-    d->mode = choice(d, body, "Mode", modes); d->ending = choice(d, body, "Line ending", endings);
-    d->crc = choice(d, body, "CRC", crcs); d->color = choice(d, body, "Color", colors);
-    GtkWidget *delayrow = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
-    gtk_box_append(GTK_BOX(delayrow), gtk_label_new(tio_deck_tr(d, "Delay (ms)")));
-    d->delay = gtk_spin_button_new_with_range(0, 60000, 1); gtk_box_append(GTK_BOX(delayrow), d->delay);
-    gtk_box_append(GTK_BOX(body), delayrow);
-    GtkWidget *actions = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 5); gtk_box_append(GTK_BOX(body), actions);
-    button(d, actions, "Cancel", "cancel"); button(d, actions, "Save command", "save");
+    GtkWidget *form = gtk_grid_new();
+    gtk_grid_set_column_spacing(GTK_GRID(form), 10);
+    gtk_grid_set_row_spacing(GTK_GRID(form), 6);
+    d->mode = choice(d, GTK_GRID(form), 0, "Mode", modes);
+    d->ending = choice(d, GTK_GRID(form), 1, "Line ending", endings);
+    d->crc = choice(d, GTK_GRID(form), 2, "CRC", crcs);
+    d->color = choice(d, GTK_GRID(form), 3, "Color", colors);
+    GtkWidget *delay_lbl = gtk_label_new(tio_deck_tr(d, "Delay (ms)"));
+    gtk_label_set_xalign(GTK_LABEL(delay_lbl), 0);
+    d->delay = gtk_spin_button_new_with_range(0, 60000, 1);
+    gtk_widget_set_hexpand(d->delay, TRUE);
+    gtk_grid_attach(GTK_GRID(form), delay_lbl, 0, 4, 1, 1);
+    gtk_grid_attach(GTK_GRID(form), d->delay, 1, 4, 1, 1);
+    gtk_box_append(GTK_BOX(body), form);
+    GtkWidget *actions = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    gtk_widget_set_halign(actions, GTK_ALIGN_END);
+    gtk_widget_set_margin_top(actions, 4);
+    gtk_box_append(GTK_BOX(body), actions);
+    button(d, actions, "Cancel", "cancel");
+    GtkWidget *save_btn = button(d, actions, "Save command", "save");
+    gtk_widget_add_css_class(save_btn, "suggested-action");
     g_signal_connect(d->editor, "notify::visible", G_CALLBACK(editor_show), d);
     GtkWidget *menu = gtk_menu_button_new(); gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(menu), "open-menu-symbolic");
     gtk_widget_set_tooltip_text(menu, tio_deck_tr(d, "Command groups")); gtk_box_append(GTK_BOX(d->controls), menu);

@@ -414,6 +414,39 @@ static void clipping_negative_control(void)
     close_window(window);
 }
 
+static void button_breathing_room(void)
+{
+    tio_retro_install_css();
+    GtkSettings *settings = gtk_settings_get_default();
+    g_autofree char *initial_font = NULL;
+    g_object_get(settings, "gtk-font-name", &initial_font, NULL);
+    g_object_set(settings, "gtk-font-name", "Sans 13", NULL);
+    GtkWidget *root = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    GtkWidget *bar = tio_adaptive_bar_new(6);
+    gtk_widget_add_css_class(bar, "tio-panel-strip");
+    GtkWidget *strip_btn = gtk_button_new_with_label("Disconnect 断开");
+    GtkWidget *card_btn = gtk_button_new_with_label("Save 保存");
+    gtk_widget_set_halign(card_btn, GTK_ALIGN_START);
+    tio_adaptive_bar_append(bar, strip_btn, 100);
+    gtk_box_append(GTK_BOX(root), bar);
+    gtk_box_append(GTK_BOX(root), card_btn);
+    GtkWidget *window = window_for(root, 480);
+    GtkWidget *buttons[] = {strip_btn, card_btn};
+    const char *texts[] = {"Disconnect 断开", "Save 保存"};
+    for (guint i = 0; i < G_N_ELEMENTS(buttons); ++i) {
+        GtkWidget *label = find_label(buttons[i], texts[i]);
+        g_assert_nonnull(label);
+        graphene_rect_t bounds;
+        g_assert_true(gtk_widget_compute_bounds(buttons[i], window, &bounds));
+        PangoRectangle ink;
+        pango_layout_get_pixel_extents(gtk_label_get_layout(GTK_LABEL(label)), &ink, NULL);
+        g_assert_cmpfloat(bounds.size.height, >=, (float)(ink.height + 10));
+        g_assert_cmpfloat(bounds.size.width, >=, (float)(ink.width + 20));
+    }
+    close_window(window);
+    g_object_set(settings, "gtk-font-name", initial_font, NULL);
+}
+
 int main(int argc, char **argv)
 {
     if (!gtk_init_check()) {
@@ -430,6 +463,7 @@ int main(int argc, char **argv)
     g_test_add_func("/adaptive/runtime-pango-font", runtime_font);
     g_test_add_func("/adaptive/dropdown-models", dropdown_models);
     g_test_add_func("/adaptive/live-metrics-and-path", live_metrics_and_path);
+    g_test_add_func("/adaptive/button-breathing-room", button_breathing_room);
     g_test_add_func("/adaptive/clipping-negative-control", clipping_negative_control);
     return g_test_run();
 }

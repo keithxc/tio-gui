@@ -182,7 +182,7 @@ static void create_dialog(ReleaseUi *ui)
     gtk_window_set_transient_for(ui->dialog, ui->window);
     gtk_window_set_destroy_with_parent(ui->dialog, TRUE);
     gtk_window_set_hide_on_close(ui->dialog, TRUE);
-    gtk_window_set_default_size(ui->dialog, 540, -1);
+    gtk_window_set_default_size(ui->dialog, 540, 380);
     GtkWidget *root = tio_ui_vertical(8);
     gtk_widget_add_css_class(root, "tio-update-dialog");
     gtk_widget_set_margin_top(root, 16); gtk_widget_set_margin_bottom(root, 16);
@@ -236,7 +236,17 @@ void tio_release_ui_show(GtkWindow *window)
     ReleaseUi *ui = state(window); if (!ui || ui->closed) return;
     if (!ui->dialog) create_dialog(ui);
     refresh(ui);
-    if (!gtk_widget_get_realized(GTK_WIDGET(ui->dialog))) tio_adaptive_window_clamp_min(ui->dialog);
+    if (!gtk_widget_get_realized(GTK_WIDGET(ui->dialog))) {
+        GtkWidget *scroll = gtk_window_get_child(ui->dialog);
+        GtkWidget *vp = scroll ? gtk_scrolled_window_get_child(GTK_SCROLLED_WINDOW(scroll)) : NULL;
+        GtkWidget *content = GTK_IS_VIEWPORT(vp) ? gtk_viewport_get_child(GTK_VIEWPORT(vp)) : vp;
+        if (content) {
+            int nat_h = 0;
+            gtk_widget_measure(content, GTK_ORIENTATION_VERTICAL, 520, NULL, &nat_h, NULL, NULL);
+            if (nat_h > 0) gtk_window_set_default_size(ui->dialog, 540, nat_h + 64);
+        }
+        tio_adaptive_window_clamp_min(ui->dialog);
+    }
     gtk_window_present(ui->dialog);
     const gchar *fields[] = {"current", "latest", "published"};
     for (guint i = 0; i < G_N_ELEMENTS(fields); i++)
@@ -284,12 +294,12 @@ static void install_css(GdkDisplay *display)
     if (g_object_get_data(G_OBJECT(display), "tio-release-css")) return;
     GtkCssProvider *css = gtk_css_provider_new();
     gtk_css_provider_load_from_string(css,
-        ".tio-update-badge { border-radius: 10px; padding: 2px 8px; border: 1px solid @tio_key_border; font-weight: 600; }"
+        ".tio-update-badge { border-radius: 999px; padding: 3px 10px; border: 1px solid @tio_key_border; font-weight: 600; }"
         ".tio-update-badge.update-optional { background: @tio_deck_top; color: @tio_muted; }"
         ".tio-update-badge.update-recommended, button.tio-update-pill.update-recommended { background: alpha(@tio_accent, .18); color: @tio_ink; border-color: @tio_focus; }"
         "button.tio-update-pill.update-recommended .tio-update-glyph { color: @tio_focus; }"
         ".tio-update-badge.update-critical { background: @tio_error; color: @tio_card; border-color: @tio_error; }"
-        ".tio-update-banner { background: alpha(@tio_error, .13); border-bottom: 1px solid @tio_error; padding: 5px 8px; color: @tio_ink; }"
+        ".tio-update-banner { background: alpha(@tio_error, .13); border-bottom: 1px solid @tio_error; padding: 8px 12px; color: @tio_ink; }"
         ".tio-update-dialog { background: @tio_card; color: @tio_ink; }"
         ".tio-update-status { font-size: 1.1em; font-weight: 700; }"
         ".tio-update-caption, #tio-update-privacy, #tio-update-install-hint { color: @tio_muted; }"

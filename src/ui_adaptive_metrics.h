@@ -9,9 +9,9 @@ G_BEGIN_DECLS
  * minima, so the provider subtracts those insets when emitting its rules. */
 typedef struct {
     double scale;
-    int line_h, ascent_pad, descent_pad, cap_guard, pad_v;
+    int line_h, ascent_pad, descent_pad, cap_guard, pad_v, strip_pad_v;
     int ctrl_min_h, tab_min_h, chip_min_h, row_gap, card_pad;
-    double compact_line_height; /* Unitless Pango leading for single-row chrome. */
+    double compact_line_height; /* Retained metric for single-row chrome callers. */
 } TioUiAdaptiveMetrics;
 
 /* GTK main thread only. Measures the effective CSS/Pango font, mixed-script

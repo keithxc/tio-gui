@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "ui_text_audit.h"
+#include "ui_geometry_audit.h"
 
 /* These are real GTK widgets, not assertions mirroring an estimated-width
  * implementation. The negative controls intentionally render clipped ink. */
@@ -175,6 +176,60 @@ int main(int argc, char **argv)
         guint result = tio_ui_audit_capture(popover, directory, internal_clip
             ? "negative-popup-own-viewport" : "positive-popup-scrolled-anchor");
         if (internal_clip) g_assert_cmpuint(result, >, 0); else g_assert_cmpuint(result, ==, 0);
+        gtk_window_destroy(GTK_WINDOW(window));
+    }
+
+    /* Geometry audit self-tests: verify overlap, cramped gap, and alignment detection. */
+    {
+        /* 1. Positive clean horizontal row */
+        GtkWidget *clean = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+        gtk_widget_set_margin_start(clean, 12); gtk_widget_set_margin_end(clean, 12);
+        gtk_widget_set_margin_top(clean, 12); gtk_widget_set_margin_bottom(clean, 12);
+        gtk_widget_set_valign(clean, GTK_ALIGN_CENTER);
+        gtk_box_append(GTK_BOX(clean), gtk_button_new_with_label("Alpha"));
+        gtk_box_append(GTK_BOX(clean), gtk_button_new_with_label("Beta"));
+        window = window_for(clean);
+        g_assert_cmpuint(tio_ui_geometry_audit(window, NULL, directory, "geo-positive-row"), ==, 0);
+        gtk_window_destroy(GTK_WINDOW(window));
+
+        /* 2. Negative: cramped 0px gap between adjacent framed buttons */
+        GtkWidget *cramped = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+        gtk_widget_set_margin_start(cramped, 12); gtk_widget_set_margin_end(cramped, 12);
+        gtk_widget_set_margin_top(cramped, 12); gtk_widget_set_margin_bottom(cramped, 12);
+        gtk_widget_set_valign(cramped, GTK_ALIGN_CENTER);
+        gtk_box_append(GTK_BOX(cramped), gtk_button_new_with_label("Left"));
+        gtk_box_append(GTK_BOX(cramped), gtk_button_new_with_label("Right"));
+        window = window_for(cramped);
+        g_assert_cmpuint(tio_ui_geometry_audit(window, NULL, directory, "geo-negative-cramped"), >, 0);
+        gtk_window_destroy(GTK_WINDOW(window));
+
+        /* 3. Negative: overlapping buttons via negative margin */
+        GtkWidget *overlap = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
+        gtk_widget_set_margin_start(overlap, 12); gtk_widget_set_margin_end(overlap, 12);
+        gtk_widget_set_margin_top(overlap, 12); gtk_widget_set_margin_bottom(overlap, 12);
+        gtk_widget_set_valign(overlap, GTK_ALIGN_CENTER);
+        GtkWidget *oa = gtk_button_new_with_label("First");
+        GtkWidget *ob = gtk_button_new_with_label("Second");
+        gtk_widget_set_margin_start(ob, -16);
+        gtk_box_append(GTK_BOX(overlap), oa);
+        gtk_box_append(GTK_BOX(overlap), ob);
+        window = window_for(overlap);
+        g_assert_cmpuint(tio_ui_geometry_audit(window, NULL, directory, "geo-negative-overlap"), >, 0);
+        gtk_window_destroy(GTK_WINDOW(window));
+
+        /* 4. Negative: vertical alignment drift within one horizontal row */
+        GtkWidget *drift = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+        gtk_widget_set_margin_start(drift, 12); gtk_widget_set_margin_end(drift, 12);
+        gtk_widget_set_margin_top(drift, 12); gtk_widget_set_margin_bottom(drift, 12);
+        GtkWidget *da = gtk_button_new_with_label("High");
+        GtkWidget *db = gtk_button_new_with_label("Low");
+        gtk_widget_set_valign(da, GTK_ALIGN_START);
+        gtk_widget_set_valign(db, GTK_ALIGN_START);
+        gtk_widget_set_margin_top(db, 10);
+        gtk_box_append(GTK_BOX(drift), da);
+        gtk_box_append(GTK_BOX(drift), db);
+        window = window_for(drift);
+        g_assert_cmpuint(tio_ui_geometry_audit(window, NULL, directory, "geo-negative-drift"), >, 0);
         gtk_window_destroy(GTK_WINDOW(window));
     }
     return 0;

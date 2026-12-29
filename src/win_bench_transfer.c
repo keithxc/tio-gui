@@ -181,8 +181,11 @@ void win_bench_transfer_open(Tab *tab)
     /* All progress chrome stays inside this tool's folded disclosure. */
     GtkWidget *expander = gtk_expander_new(_("Transfer progress")); gtk_expander_set_expanded(GTK_EXPANDER(expander), TRUE);
     state->progress = GTK_LABEL(caption(_("Ready"))); gtk_expander_set_child(GTK_EXPANDER(expander), GTK_WIDGET(state->progress)); append(root, expander);
-    GtkWidget *actions = tio_adaptive_bar_new(6); append(root, actions);
+    GtkWidget *actions = tio_adaptive_bar_new(6);
+    gtk_widget_set_margin_top(actions, 6);
+    append(root, actions);
     state->choose = gtk_button_new_with_label(_("Choose file and start…"));
+    gtk_widget_add_css_class(state->choose, "suggested-action");
     state->cancel = gtk_button_new_with_label(_("Cancel transfer"));
     tio_adaptive_bar_append(actions, state->choose, 90); tio_adaptive_bar_append(actions, state->cancel, 80);
     g_signal_connect(state->choose, "clicked", G_CALLBACK(choose_file), state);

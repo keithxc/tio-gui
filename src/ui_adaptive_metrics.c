@@ -46,15 +46,18 @@ static double metrics_scale(GtkWidget *widget)
 
 static void metrics_finish(TioUiAdaptiveMetrics *m)
 {
-    /* One optical pixel per 32 logical line pixels. Additional space only
-     * comes from measured overhangs and the top-edge raster guard. */
-    m->pad_v = MAX(1, m->line_h / 32);
+    /* Optical vertical padding scales cleanly with font height so labels and
+     * CJK glyphs keep comfortable breathing room from keycap and well borders
+     * at every font size, with a slightly tighter strip tier for main bars. */
+    m->pad_v = CLAMP(m->line_h / 3, 5, 7);
+    m->strip_pad_v = m->line_h <= 25 ? 4 : 3;
     int inset = m->ascent_pad + m->descent_pad + m->cap_guard + 2 * m->pad_v + 2;
-    m->ctrl_min_h = m->line_h + inset;
-    m->tab_min_h = m->line_h + inset;
-    m->chip_min_h = m->line_h + inset;
-    m->row_gap = CLAMP(m->line_h / 6, 2, 4);
-    m->card_pad = CLAMP(m->line_h / 3, 4, 8);
+    int strip_inset = m->ascent_pad + m->descent_pad + m->cap_guard + 2 * m->strip_pad_v + 2;
+    m->ctrl_min_h = MAX(28, m->line_h + inset);
+    m->tab_min_h = MAX(28, m->line_h + strip_inset);
+    m->chip_min_h = MAX(28, m->line_h + strip_inset);
+    m->row_gap = CLAMP(m->line_h / 3, 6, 8);
+    m->card_pad = CLAMP(m->line_h * 2 / 3, 10, 14);
 }
 
 static void metrics_extents(TioUiAdaptiveMetrics *m, PangoLayout *layout)
@@ -285,58 +288,57 @@ static void metrics_window_css(GString *css, const char *scope, TioUiAdaptiveMet
     TioUiAdaptiveMetrics c = m[ROLE_CTRL], t = m[ROLE_TAB], h = m[ROLE_CHIP];
     int top = c.ascent_pad + c.cap_guard + c.pad_v;
     int bottom = c.descent_pad + c.pad_v;
+    int strip_top = c.ascent_pad + c.cap_guard + c.strip_pad_v;
+    int strip_bottom = c.descent_pad + c.strip_pad_v;
+    int strip_content_h = MAX(c.line_h, c.tab_min_h - strip_top - strip_bottom - 2);
     metrics_rule(css, scope, "button,entry,searchentry,spinbutton > text,spinbutton > button,popover modelbutton,popover .menu-item",
         "min-height:%dpx;padding-top:%dpx;padding-bottom:%dpx;",
-        c.ctrl_min_h - top - bottom - 2, top, bottom);
-    metrics_rule(css, scope, "spinbutton", "min-height:0;padding:0;");
-    metrics_rule(css, scope, "button label,checkbutton label,dropdown label", "min-height:0;padding-top:0;padding-bottom:0;");
+        MAX(c.line_h, c.ctrl_min_h - top - bottom - 2), top, bottom);
+    metrics_rule(css, scope, "spinbutton,dropdown,menubutton", "min-height:0;padding:0;");
+    metrics_rule(css, scope, "button label,checkbutton label,dropdown label,notebook > header.top tab label",
+        "min-height:0;padding-top:0;padding-bottom:0;");
     metrics_rule(css, scope, "checkbutton", "min-height:%dpx;padding-top:%dpx;padding-bottom:%dpx;",
-        c.line_h, top, bottom);
-    /* Wrapper nodes do not add a second set of font-based insets. */
-    metrics_rule(css, scope, "dropdown", "min-height:0;padding-top:0;padding-bottom:0;");
-    top = t.ascent_pad + t.cap_guard + t.pad_v; bottom = t.descent_pad + t.pad_v;
-    metrics_rule(css, scope, "notebook > header.top", "min-height:0;padding-top:0;padding-bottom:0;");
-    metrics_rule(css, scope, "notebook > header.top tab", "min-height:%dpx;padding-top:%dpx;padding-bottom:%dpx;margin-top:0;margin-bottom:0;",
-        t.tab_min_h - top - bottom - 2, top, bottom);
-    metrics_rule(css, scope, "notebook > header.top tab button", "min-height:%dpx;padding-top:0;padding-bottom:0;",
-        t.line_h);
-    top = h.ascent_pad + h.cap_guard + h.pad_v; bottom = h.descent_pad + h.pad_v;
+        MAX(c.line_h, c.ctrl_min_h - top - bottom - 2), top, bottom);
+    top = t.ascent_pad + t.cap_guard + t.strip_pad_v; bottom = t.descent_pad + t.strip_pad_v;
+    metrics_rule(css, scope, "notebook > header.top", "min-height:0;padding-top:2px;padding-bottom:2px;");
+    metrics_rule(css, scope, "notebook > header.top > tabs", "margin:0;padding:0;");
+    metrics_rule(css, scope, "notebook > header.top tab",
+        "min-height:%dpx;padding-top:%dpx;padding-bottom:%dpx;margin-top:2px;margin-bottom:2px;",
+        MAX(t.line_h, t.tab_min_h - top - bottom - 2), top, bottom);
+    metrics_rule(css, scope, "notebook > header.top .tio-header-actions > button,notebook > header.top .tio-header-actions > menubutton > button",
+        "min-height:%dpx;padding-top:%dpx;padding-bottom:%dpx;",
+        MAX(t.line_h, t.tab_min_h - top - bottom - 2), top, bottom);
+    metrics_rule(css, scope, "headerbar windowcontrols", "margin:0;padding:0;");
+    metrics_rule(css, scope, "headerbar windowcontrols > button",
+        "min-height:26px;min-width:26px;padding:0;margin:0;");
+    metrics_rule(css, scope, "notebook > header.top tab button",
+        "min-height:20px;min-width:20px;padding-top:0;padding-bottom:0;margin-top:0;margin-bottom:0;");
+    top = h.ascent_pad + h.cap_guard + h.strip_pad_v; bottom = h.descent_pad + h.strip_pad_v;
     metrics_rule(css, scope, "button.tio-macro-key,button.tio-hex-latch,.tio-chip",
         "min-height:%dpx;padding-top:%dpx;padding-bottom:%dpx;",
-        h.chip_min_h - top - bottom - 2, top, bottom);
+        MAX(h.line_h, h.chip_min_h - top - bottom - 2), top, bottom);
     metrics_rule(css, scope, "label.session-status", "min-height:%dpx;padding-top:%dpx;padding-bottom:%dpx;",
         h.line_h, top, bottom);
-    metrics_rule(css, scope, ".tio-panel-strip,.tio-composer", "padding:0 %dpx;", c.card_pad);
-    metrics_rule(css, scope, ".terminal-frame", "padding-top:0;padding-bottom:0;border-top-width:1px;border-bottom-width:1px;");
+    /* Single-row adaptive strips use the crisp compact tier while retaining
+     * full Pango line-height and real vertical breathing room around labels. */
+    metrics_rule(css, scope,
+        "tioadaptivebar button,tioadaptivebar entry,tioadaptivebar searchentry,"
+        "tioadaptivebar spinbutton > text,tioadaptivebar spinbutton > button,tioadaptivebar checkbutton",
+        "min-height:%dpx;padding-top:%dpx;padding-bottom:%dpx;",
+        strip_content_h, strip_top, strip_bottom);
+    metrics_rule(css, scope, "tioadaptivebar dropdown,tioadaptivebar menubutton,tioadaptivebar spinbutton",
+        "min-height:0;padding:0;");
+    metrics_rule(css, scope, ".tio-panel-strip", "padding:%dpx %dpx;", MAX(8, c.card_pad - 2), c.card_pad);
+    metrics_rule(css, scope, "tioadaptivebar.tio-panel-strip,tioadaptivebar.tio-composer", "padding:0;");
     metrics_rule(css, scope, ".tio-card,.settings-card", "padding:%dpx;", c.card_pad);
     metrics_rule(css, scope, ".session-settings", "padding:%dpx 0;", c.row_gap / 2);
-    /* Controls in the three single-row strips derive their own native
-     * height from full-size ink. Their surrounding frame must not charge the
-     * mixed fallback font's full logical line height a second time. */
-    char ratio[G_ASCII_DTOSTR_BUF_SIZE];
-    g_ascii_dtostr(ratio, sizeof ratio, c.compact_line_height);
-    metrics_rule(css, scope, "tioadaptivebar,notebook > header.top label", "line-height:%s;", ratio);
-    metrics_rule(css, scope, "notebook > header.top,notebook > header.top tab,notebook > header.top button,notebook > header.top tab button,"
-        "tioadaptivebar button,tioadaptivebar entry,tioadaptivebar dropdown,tioadaptivebar label",
-        "min-height:0;padding-top:0;padding-bottom:0;margin-top:0;margin-bottom:0;");
-#ifdef __linux__
-    /* Transparent vertical entry borders waste height inside the composer frame. */
-    metrics_rule(css, scope, "tioadaptivebar.tio-composer > entry",
-        "border-top-width:0px;border-bottom-width:0px;");
-#endif
-    /* Standalone plotter actions retain breathing room, including in overflow. */
+    /* Standalone plotter actions retain consistent horizontal breathing room. */
     metrics_rule(css, scope, "button.tio-plotter-action,checkbutton.tio-plotter-action",
-        "min-height:28px;");
+        "min-height:%dpx;", MAX(28, strip_content_h));
     metrics_rule(css, scope, "button.tio-plotter-action",
-        "padding-left:12px;padding-right:12px;");
+        "padding-left:13px;padding-right:13px;");
     metrics_rule(css, scope, "checkbutton.tio-plotter-action",
-        "padding-left:4px;padding-right:4px;");
-    /* At 1x a menu label's native requisition already includes the raster
-     * guard. Let the keycap enclose those pixels without adding them again
-     * to the connection strip. Its frame and the label's ink stay intact. */
-    if (c.cap_guard)
-        metrics_rule(css, scope, "tioadaptivebar.tio-panel-strip > menubutton > button > box > label",
-                     "margin-top:-%dpx;margin-bottom:-%dpx;", c.cap_guard, c.cap_guard);
+        "padding-left:6px;padding-right:6px;");
 }
 
 static gboolean metrics_update(gpointer data)

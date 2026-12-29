@@ -102,9 +102,12 @@ GtkWindow *tio_workspace_profile_preview(GtkWindow *parent, TioSettings *current
     p->mode = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(modes));
     tio_adaptive_dropdown_configure(p->mode, FALSE); gtk_box_append(GTK_BOX(box), GTK_WIDGET(p->mode));
     GtkWidget *scroll = gtk_scrolled_window_new(); gtk_widget_set_vexpand(scroll, TRUE);
+    gtk_widget_add_css_class(scroll, "tio-well-frame");
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
     p->summary = GTK_LABEL(gtk_label_new(p->summaries[0])); tio_adaptive_label_configure(p->summary);
     gtk_widget_set_name(GTK_WIDGET(p->summary), "workspace-profile-summary");
+    gtk_widget_set_margin_start(GTK_WIDGET(p->summary), 10); gtk_widget_set_margin_end(GTK_WIDGET(p->summary), 10);
+    gtk_widget_set_margin_top(GTK_WIDGET(p->summary), 8); gtk_widget_set_margin_bottom(GTK_WIDGET(p->summary), 8);
     gtk_label_set_selectable(p->summary, TRUE); gtk_label_set_xalign(p->summary, 0); gtk_label_set_yalign(p->summary, 0);
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll), GTK_WIDGET(p->summary)); gtk_box_append(GTK_BOX(box), scroll);
     p->error = GTK_LABEL(gtk_label_new("")); tio_adaptive_label_configure(p->error); gtk_widget_add_css_class(GTK_WIDGET(p->error), "error");

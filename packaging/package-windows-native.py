@@ -18,6 +18,7 @@ import tempfile
 
 sys.dont_write_bytecode = True
 from package_safety import atomic_bytes, directory, lock, verified_asset
+from windows_loaders_cache import write_windows_loaders_cache
 
 REPO = Path(__file__).resolve().parents[1]
 FONT_BASE = 'https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/'
@@ -242,6 +243,7 @@ def package_build(build_dir, output_dir, arch, prefix, font_cache):
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(loader, destination)
             pending.append(destination)
+        write_windows_loaders_cache(stage)
         collect_dlls(stage, prefix, pending)
         for relative in ('share/glib-2.0/schemas', 'share/icons/Adwaita', 'share/icons/hicolor',
                          'etc/fonts', 'share/fontconfig', 'share/licenses'):

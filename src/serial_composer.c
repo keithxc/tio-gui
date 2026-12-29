@@ -347,7 +347,8 @@ static void free_composer(gpointer data)
     g_hash_table_unref(c->history_options);
     g_free(c->validation_error); g_free(c->send_error); g_free(c->draft); g_free(c);
 }
-static GtkDropDown *choice(Composer *c, GtkWidget *row, const char *caption, const char *const *ids)
+static GtkDropDown *choice(Composer *c, GtkWidget *box, GtkSizeGroup *labels, GtkSizeGroup *controls,
+                           const char *caption, const char *const *ids)
 {
     guint n = 0; while (ids[n]) ++n;
     char **names = g_new0(char *, n + 1);
@@ -359,19 +360,32 @@ static GtkDropDown *choice(Composer *c, GtkWidget *row, const char *caption, con
     }
     g_strfreev(names);
     tio_adaptive_dropdown_configure(control, FALSE);
+    gtk_widget_set_hexpand(GTK_WIDGET(control), TRUE);
+    if (controls) gtk_size_group_add_widget(controls, GTK_WIDGET(control));
     GtkWidget *caption_widget = caption ? gtk_label_new(tr(c, caption)) : NULL;
-    if (caption_widget) g_object_set_data(G_OBJECT(caption_widget), "i18n-label", (gpointer)caption);
-    tio_ui_control_pair(row, caption_widget, GTK_WIDGET(control)); return control;
+    if (caption_widget) {
+        gtk_label_set_xalign(GTK_LABEL(caption_widget), 0);
+        g_object_set_data(G_OBJECT(caption_widget), "i18n-label", (gpointer)caption);
+        if (labels) gtk_size_group_add_widget(labels, caption_widget);
+    }
+    tio_ui_control_pair(box, caption_widget, GTK_WIDGET(control));
+    return control;
 }
-static GtkSpinButton *number(Composer *c, GtkWidget *row, const char *id, guint min, guint max, guint initial, int width)
+static GtkSpinButton *number(Composer *c, GtkWidget *box, GtkSizeGroup *labels, GtkSizeGroup *controls,
+                             const char *id, guint min, guint max, guint initial, int width)
 {
     GtkWidget *caption = gtk_label_new(tr(c, id));
+    gtk_label_set_xalign(GTK_LABEL(caption), 0);
     g_object_set_data(G_OBJECT(caption), "i18n-label", (gpointer)id);
+    if (labels) gtk_size_group_add_widget(labels, caption);
     GtkWidget *spin = gtk_spin_button_new_with_range(min, max, 1);
     gtk_spin_button_set_value(GTK_SPIN_BUTTON(spin), initial);
     gtk_editable_set_width_chars(GTK_EDITABLE(spin), width);
     gtk_editable_set_max_width_chars(GTK_EDITABLE(spin), width);
-    tio_ui_control_pair(row, caption, spin); return GTK_SPIN_BUTTON(spin);
+    gtk_widget_set_hexpand(spin, TRUE);
+    if (controls) gtk_size_group_add_widget(controls, spin);
+    tio_ui_control_pair(box, caption, spin);
+    return GTK_SPIN_BUTTON(spin);
 }
 void tio_composer_attach(GtkWidget *page, GtkWidget *parent, GtkEntry *entry,
                          GtkDropDown *ending, GtkButton *send, const TioComposerBackend *backend)
@@ -384,17 +398,23 @@ void tio_composer_attach(GtkWidget *page, GtkWidget *parent, GtkEntry *entry,
     c->history_options = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
     c->page = page; c->entry = entry; c->ending = ending; c->send = send; c->backend = *backend;
     c->timed_interval_ms = 1000;
-    GtkWidget *timed = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
-    GtkWidget *hex = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
+    GtkWidget *timed = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    GtkWidget *hex = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    g_autoptr(GtkSizeGroup) timed_labels = gtk_size_group_new(GTK_SIZE_GROUP_HORIZONTAL);
+    g_autoptr(GtkSizeGroup) timed_controls = gtk_size_group_new(GTK_SIZE_GROUP_HORIZONTAL);
+    g_autoptr(GtkSizeGroup) hex_labels = gtk_size_group_new(GTK_SIZE_GROUP_HORIZONTAL);
+    g_autoptr(GtkSizeGroup) hex_controls = gtk_size_group_new(GTK_SIZE_GROUP_HORIZONTAL);
     const char *modes[] = {"ASCII (escapes)", "HEX", "ASCII", NULL};
     const char *crcs[] = {"None", "CRC-8", "CRC-16/MODBUS", "CRC-32", "Sum8", "XOR", NULL};
-    c->mode = choice(c, hex, NULL, modes); c->crc = choice(c, hex, "CRC", crcs);
-    c->interval = number(c, timed, "ms", 100, 3600000, 1000, 7);
-    c->limit = number(c, timed, "Count", 0, 1000000, 0, 4);
+    c->mode = choice(c, hex, hex_labels, hex_controls, "Mode", modes);
+    c->crc = choice(c, hex, hex_labels, hex_controls, "CRC", crcs);
+    c->interval = number(c, timed, timed_labels, timed_controls, "ms", 100, 3600000, 1000, 7);
+    c->limit = number(c, timed, timed_labels, timed_controls, "Count", 0, 1000000, 0, 7);
     gtk_widget_set_tooltip_text(GTK_WIDGET(c->limit), tr(c, "Count (0 = unlimited)"));
     c->toggle = GTK_BUTTON(gtk_button_new_with_label(tr(c, "Auto")));
     gtk_box_append(GTK_BOX(timed), GTK_WIDGET(c->toggle));
     c->counts = GTK_LABEL(gtk_label_new("#0"));
+    gtk_widget_add_css_class(GTK_WIDGET(c->counts), "dim-label");
     g_object_set_data(G_OBJECT(c->counts), "user-content", GINT_TO_POINTER(TRUE));
     gtk_box_append(GTK_BOX(timed), GTK_WIDGET(c->counts));
     c->preview = GTK_LABEL(gtk_label_new("")); gtk_label_set_xalign(c->preview, 0);

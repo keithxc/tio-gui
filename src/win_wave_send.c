@@ -41,12 +41,19 @@ static void history_open(GObject *object, GParamSpec *spec, gpointer data)
     (void)spec; Tab *tab = data;
     if (tab->closing || !gtk_widget_get_visible(GTK_WIDGET(object))) return;
     GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
-    tio_ui_margins(box, 8);
+    tio_ui_margins(box, 6);
     GPtrArray *items = tab->app->settings.history;
-    if (!items || !items->len) append(box, gtk_label_new(_("No send history")));
+    if (!items || !items->len) {
+        GtkWidget *empty = gtk_label_new(_("No send history"));
+        gtk_widget_add_css_class(empty, "dim-label");
+        tio_ui_margins(empty, 8);
+        append(box, empty);
+    }
     for (guint i = items ? items->len : 0; i > 0; --i) {
         const char *value = g_ptr_array_index(items, i - 1);
         GtkWidget *button = gtk_button_new();
+        gtk_widget_add_css_class(button, "flat");
+        gtk_widget_add_css_class(button, "menu-item");
         GtkWidget *label = gtk_label_new(value);
         tio_ui_wrap_label(GTK_LABEL(label), 44);
         gtk_label_set_xalign(GTK_LABEL(label), 0);
@@ -56,6 +63,9 @@ static void history_open(GObject *object, GParamSpec *spec, gpointer data)
         append(box, button);
     }
     GtkWidget *scroll = gtk_scrolled_window_new();
+    gtk_scrolled_window_set_min_content_width(GTK_SCROLLED_WINDOW(scroll), 260);
+    gtk_scrolled_window_set_max_content_width(GTK_SCROLLED_WINDOW(scroll), 440);
+    gtk_scrolled_window_set_propagate_natural_width(GTK_SCROLLED_WINDOW(scroll), TRUE);
     gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(scroll), 320);
     gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(scroll), TRUE);
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);

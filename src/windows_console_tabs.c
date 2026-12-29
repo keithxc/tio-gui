@@ -29,13 +29,6 @@ static GtkCheckButton *check(GtkWidget *box, const char *label, gboolean active)
     GtkCheckButton *b = GTK_CHECK_BUTTON(gtk_check_button_new_with_label(label));
     gtk_check_button_set_active(b, active); append(box, GTK_WIDGET(b)); return b;
 }
-static GtkDropDown *dropdown(GtkWidget *box, const char *label, const char *const *items, guint selected)
-{
-    if (label) append(box, tio_ui_label(label));
-    GtkDropDown *d = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(items));
-    tio_adaptive_dropdown_configure(d, FALSE);
-    gtk_drop_down_set_selected(d, selected); append(box, GTK_WIDGET(d)); return d;
-}
 /* Widgets may remain alive through outstanding dialog/page references. */
 static void disconnect_tab_signals(GtkWidget *widget, Tab *tab)
 {
@@ -181,35 +174,51 @@ void windows_console_new_tab(App *app, const TioSessionConfig *config)
     GtkWidget *exp = gtk_expander_new(_("Connection and logging")); append(options, exp);
     gtk_widget_set_valign(exp, GTK_ALIGN_CENTER);
     g_object_bind_property(exp, "expanded", tab->workspace.advanced, "visible", G_BINDING_BIDIRECTIONAL | G_BINDING_SYNC_CREATE);
-    tab->advanced = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6); gtk_widget_add_css_class(tab->advanced, "settings-card");
+    tab->advanced = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8); gtk_widget_add_css_class(tab->advanced, "settings-card");
     append(tab->workspace.advanced, tio_ui_advanced_scroll(tab->advanced));
     GtkWidget *profiles_menu = gtk_menu_button_new(); gtk_menu_button_set_label(GTK_MENU_BUTTON(profiles_menu), _("Profiles"));
-    tio_ui_message(profiles_menu, "i18n-label", "Profiles"); append(tab->advanced, profiles_menu);
-    GtkWidget *profiles_pop = gtk_popover_new(); GtkWidget *profiles = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6); tio_ui_margins(profiles, 8);
+    tio_ui_message(profiles_menu, "i18n-label", "Profiles");
+    GtkWidget *profiles_pop = gtk_popover_new(); GtkWidget *profiles = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8); tio_ui_margins(profiles, 8);
+    gtk_widget_set_size_request(profiles, 280, -1);
     gtk_popover_set_child(GTK_POPOVER(profiles_pop), profiles); gtk_menu_button_set_popover(GTK_MENU_BUTTON(profiles_menu), profiles_pop);
-    tab->profile = field(profiles, "Profile", "", 24);
-    button(profiles, _("Save"), G_CALLBACK(windows_console_profile_save), tab); button(profiles, _("Open in new tab"), G_CALLBACK(windows_console_profile_load), tab);
+    GtkWidget *prof_lbl = tio_ui_label("Profile"); gtk_label_set_xalign(GTK_LABEL(prof_lbl), 0); append(profiles, prof_lbl);
+    tab->profile = field(profiles, NULL, "", 24);
+    GtkWidget *prof_actions = tio_ui_row(6); append(profiles, prof_actions);
+    GtkWidget *prof_save = button(prof_actions, _("Save"), G_CALLBACK(windows_console_profile_save), tab);
+    gtk_widget_add_css_class(prof_save, "suggested-action"); gtk_widget_set_hexpand(prof_save, TRUE);
+    GtkWidget *prof_load = button(prof_actions, _("Open in new tab"), G_CALLBACK(windows_console_profile_load), tab);
+    gtk_widget_set_hexpand(prof_load, TRUE);
     windows_workspace_profiles(tab, profiles);
     GtkWidget *manual = row(); append(tab->advanced, manual);
     tab->device = field(manual, "Device", config->device, 18); gtk_widget_set_hexpand(GTK_WIDGET(tab->device), TRUE);
-    GtkWidget *framing = row(); append(tab->advanced, framing);
+    append(manual, profiles_menu);
+    GtkWidget *framing = tio_ui_wrap_row(8); append(tab->advanced, framing);
     const char *bits[] = {"5", "6", "7", "8", NULL}, *stops[] = {"1", "2", NULL};
     guint parity_index = tio_serial_parity_index(config->parity);
     const char *parity[] = {_("None"), _("Odd"), _("Even"), _("Mark (unsupported)"), _("Space (unsupported)"), NULL};
     if (parity_index < 3) parity[3] = NULL;
     const char *flow[] = {_("None"), "RTS/CTS", "XON/XOFF", NULL};
-    tab->bits = dropdown(framing, "Data bits", bits, (guint)CLAMP(atoi(config->data_bits) - 5, 0, 3));
-    tab->stops = dropdown(framing, "Stop bits", stops, g_str_equal(config->stop_bits, "2"));
-    framing = row(); append(tab->advanced, framing);
-    tab->parity = dropdown(framing, "Parity", parity, parity_index);
+    tab->bits = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(bits)); tio_adaptive_dropdown_configure(tab->bits, FALSE);
+    gtk_drop_down_set_selected(tab->bits, (guint)CLAMP(atoi(config->data_bits) - 5, 0, 3));
+    tio_ui_control_pair(framing, tio_ui_label("Data bits"), GTK_WIDGET(tab->bits));
+    tab->stops = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(stops)); tio_adaptive_dropdown_configure(tab->stops, FALSE);
+    gtk_drop_down_set_selected(tab->stops, g_str_equal(config->stop_bits, "2"));
+    tio_ui_control_pair(framing, tio_ui_label("Stop bits"), GTK_WIDGET(tab->stops));
+    tab->parity = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(parity)); tio_adaptive_dropdown_configure(tab->parity, FALSE);
+    gtk_drop_down_set_selected(tab->parity, parity_index);
     const char *parity_sources[] = {"None", "Odd", "Even", "Mark (unsupported)", "Space (unsupported)"};
     for (guint i = 0; i < (parity_index < 3 ? 3u : 5u); ++i) {
         g_autofree char *key = g_strdup_printf("i18n-choice-%u", i);
         tio_ui_message(GTK_WIDGET(tab->parity), key, parity_sources[i]);
     }
-    tab->flow = dropdown(framing, "Flow", flow, g_str_equal(config->flow, "hard") ? 1 : g_str_equal(config->flow, "soft") ? 2 : 0);
-    framing = row(); append(tab->advanced, framing);
+    tio_ui_control_pair(framing, tio_ui_label("Parity"), GTK_WIDGET(tab->parity));
+    tab->flow = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(flow)); tio_adaptive_dropdown_configure(tab->flow, FALSE);
+    gtk_drop_down_set_selected(tab->flow, g_str_equal(config->flow, "hard") ? 1 : g_str_equal(config->flow, "soft") ? 2 : 0);
+    tio_ui_control_pair(framing, tio_ui_label("Flow"), GTK_WIDGET(tab->flow));
     tab->echo = check(framing, _("Local echo"), config->local_echo);
+    tab->reconnect = check(framing, _("Auto reconnect"), config->reconnect);
+    tio_ui_message(GTK_WIDGET(tab->reconnect), "i18n-label", "Auto reconnect");
+    gtk_widget_set_tooltip_text(GTK_WIDGET(tab->reconnect), _("Retry the same port once per second; pending sends are discarded after disconnect"));
     GtkWidget *logrow = row(); append(tab->advanced, logrow);
     g_autoptr(GDateTime) now = g_date_time_new_now_local(); g_autofree gchar *stamp = g_date_time_format(now, "%Y%m%d-%H%M%S-%f");
     g_autofree gchar *name = g_strdup_printf("serial-%s.log", stamp);
@@ -218,18 +227,21 @@ void windows_console_new_tab(App *app, const TioSessionConfig *config)
     gtk_widget_set_hexpand(GTK_WIDGET(tab->log_path), TRUE); button(logrow, _("Browse…"), G_CALLBACK(windows_console_log_choose), tab);
     windows_workspace_rotation(tab, tab->advanced);
     GtkWidget *line_exp = gtk_expander_new(_("Serial lines")); append(tab->advanced, line_exp);
-    GtkWidget *line_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6); gtk_expander_set_child(GTK_EXPANDER(line_exp), line_box);
+    GtkWidget *line_box = tio_ui_wrap_row(8); gtk_widget_set_margin_top(line_box, 6); gtk_expander_set_child(GTK_EXPANDER(line_exp), line_box);
     const char *defaults[] = {_("Unchanged"), _("Low"), _("High"), NULL};
-    tab->dtr_default = dropdown(line_box, "DTR on connect", defaults, config->dtr_default);
-    tab->rts_default = dropdown(line_box, "RTS on connect", defaults, config->rts_default);
-    tab->reconnect = check(tab->advanced, _("Auto reconnect"), config->reconnect);
-    tio_ui_message(GTK_WIDGET(tab->reconnect), "i18n-label", "Auto reconnect");
-    gtk_widget_set_tooltip_text(GTK_WIDGET(tab->reconnect), _("Retry the same port once per second; pending sends are discarded after disconnect"));
+    tab->dtr_default = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(defaults)); tio_adaptive_dropdown_configure(tab->dtr_default, FALSE);
+    gtk_drop_down_set_selected(tab->dtr_default, config->dtr_default);
+    tio_ui_control_pair(line_box, tio_ui_label("DTR on connect"), GTK_WIDGET(tab->dtr_default));
+    tab->rts_default = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(defaults)); tio_adaptive_dropdown_configure(tab->rts_default, FALSE);
+    gtk_drop_down_set_selected(tab->rts_default, config->rts_default);
+    tio_ui_control_pair(line_box, tio_ui_label("RTS on connect"), GTK_WIDGET(tab->rts_default));
     tab->status_led = tab->connection.status_led;
     tab->status = GTK_LABEL(gtk_label_new(_("Ready"))); gtk_label_set_xalign(tab->status, 0);
     tio_ui_wrap_label(tab->status, 42); gtk_widget_set_hexpand(GTK_WIDGET(tab->status), TRUE);
-    tab->counts = GTK_LABEL(gtk_label_new("")); gtk_label_set_xalign(tab->counts, 1);
+    tab->counts = GTK_LABEL(gtk_label_new("")); gtk_label_set_xalign(tab->counts, 0);
     gtk_label_set_ellipsize(tab->counts, PANGO_ELLIPSIZE_NONE); gtk_widget_set_hexpand(GTK_WIDGET(tab->counts), FALSE);
+    gtk_widget_set_visible(GTK_WIDGET(tab->counts), FALSE);
+    append(options, gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
     GtkWidget *labels[] = {GTK_WIDGET(tab->status), GTK_WIDGET(tab->counts)};
     for (guint i = 0; i < 2; i++) { gtk_widget_add_css_class(labels[i], "dim-label"); gtk_widget_add_css_class(labels[i], "session-status"); append(options, labels[i]); }
     g_signal_connect(tab->workspace.clear, "clicked", G_CALLBACK(windows_console_clear_clicked), tab);

@@ -1,6 +1,6 @@
 # Adaptive GTK4 instrument layouts
 
-The serial viewport has first claim on window height. At 720–780 logical pixels high, a connected workspace must give the viewport at least 78% of the inner window height. At the tested heights of 720 and 760 logical pixels, the collapsed workspace must give the viewport at least 86.5% on macOS and 82.6% on Linux. Measure the widget that actually draws or scrolls serial content. A notebook page or a bezel also includes chrome and overstates the available space.
+The serial viewport has first claim on window height without crushing button or input borders against their labels. At 720–760 logical pixels high, a collapsed workspace must give the viewport at least 78% of the inner window height at standard desktop font sizes (<= 14 pt), 75% at 17 pt, and 72% at larger accessibility sizes (20–22 pt+). Measure the widget that actually draws or scrolls serial content. A notebook page or a bezel also includes chrome and overstates the available space.
 
 ## Choosing a container
 
@@ -20,7 +20,7 @@ Link the `tio-adaptive-ui` target against GTK 4.12 or later. Install the metrics
 
 `tio_ui_adaptive_metrics_measure(widget)` returns a `TioUiAdaptiveMetrics` value in logical pixels. It reads Pango ascent, descent and recommended height, then measures the logical and ink rectangles of `Ag中文gy123`, including fallback glyphs. A label also contributes its actual layout. Ink above or below a line's logical rectangle contributes to the corresponding inset. The cap guard covers rasterization at the current surface scale. When converting a safe outer control height into CSS, subtract padding and borders to obtain the CSS content minimum. Adding those insets twice costs terminal space at every font size.
 
-The metrics provider installs sizing rules above the application's Braun palette. Text size, translated copy, window scale and font fallback belong to the measured window. In the notebook header and adaptive strips, the line-height ratio uses mixed-script ink height plus two logical pixels, divided by the logical line height and clamped to 0.8–1.0. The compact strips share this ink allowance at macOS 1×. Controls outside the strips retain their measured raster guard. Terminal scrollback has its own font. Leave colors, keycap skirts, focus treatment and surface shading in the theme.
+The metrics provider installs sizing rules above the application's Braun palette. Text size, translated copy, window scale and font fallback belong to the measured window. Dialog and card controls use generous optical vertical padding (5–7 px) with at least a 28 px control height, while single-row workspace strips (notebook header, connection strip, send composer) use a slightly tighter compact tier (3–4 px vertical padding, preserving full Pango line-height and clear spacing around text and CJK glyphs). Terminal scrollback has its own font. Leave colors, keycap skirts, focus treatment and surface shading in the theme.
 
 ## Adding a control
 

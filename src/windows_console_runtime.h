@@ -4,6 +4,7 @@
 
 extern gchar *windows_console_native_font_path;
 void windows_console_bundled_runtime(void);
+void windows_console_apply_ui_font(App *app);
 void windows_console_snapshot(Tab *tab);
 gboolean windows_console_save(App *app, GError **error);
 void windows_console_native_language(const char *language);

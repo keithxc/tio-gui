@@ -356,7 +356,7 @@ static void tio_adaptive_bar_init(TioAdaptiveBar *self)
     gtk_accessible_update_property(GTK_ACCESSIBLE(self->button),
                                    GTK_ACCESSIBLE_PROPERTY_LABEL, "More controls", -1);
     self->popover = gtk_popover_new();
-    self->overflow_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
+    self->overflow_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
     gtk_widget_set_margin_start(self->overflow_box, 6);
     gtk_widget_set_margin_end(self->overflow_box, 6);
     gtk_widget_set_margin_top(self->overflow_box, 6);

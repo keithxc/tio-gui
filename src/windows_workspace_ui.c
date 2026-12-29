@@ -104,7 +104,9 @@ static void rules_open(GtkButton *button, gpointer data)
     editor->feedback = GTK_LABEL(gtk_label_new("")); tio_ui_wrap_label(editor->feedback, 60);
     g_object_set_data(G_OBJECT(editor->feedback), "user-content", GINT_TO_POINTER(1));
     append(box, GTK_WIDGET(editor->feedback));
-    action(box, N_("Apply"), G_CALLBACK(rules_apply), editor);
+    GtkWidget *apply = action(box, N_("Apply"), G_CALLBACK(rules_apply), editor);
+    gtk_widget_add_css_class(apply, "suggested-action");
+    gtk_widget_set_halign(apply, GTK_ALIGN_END);
     /* Keep callback data alive even if a caller retains the root separately. */
     g_object_set_data_full(G_OBJECT(box), "windows-rule-editor", editor, rule_editor_free);
     tio_adaptive_window_clamp_min(window); gtk_window_present(window);
@@ -183,7 +185,9 @@ static void portable_actions(App *app, GtkWidget *box)
     GtkWidget *actions = tio_ui_wrap_row(6); append(box, actions);
     GtkWidget *export = app_action(actions, N_("Export portable workspace…"), G_CALLBACK(workspace_choose), app);
     g_object_set_data(G_OBJECT(export), "workspace-export", GINT_TO_POINTER(1));
-    app_action(actions, N_("Import portable workspace…"), G_CALLBACK(workspace_choose), app);
+    gtk_widget_set_hexpand(export, TRUE);
+    GtkWidget *import = app_action(actions, N_("Import portable workspace…"), G_CALLBACK(workspace_choose), app);
+    gtk_widget_set_hexpand(import, TRUE);
 }
 void windows_workspace_profiles(Tab *tab, GtkWidget *box)
 {
@@ -201,10 +205,12 @@ void windows_workspace_preferences(App *app, GtkWidget *box)
 {
     GtkWidget *expander = tio_ui_message(gtk_expander_new(_("Portable workspace and highlighting")),
         "i18n-label", "Portable workspace and highlighting");
-    GtkWidget *card = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
+    GtkWidget *card = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    gtk_widget_set_margin_top(card, 6);
     gtk_widget_add_css_class(card, "settings-card"); gtk_expander_set_child(GTK_EXPANDER(expander), card);
     portable_actions(app, card);
-    app_action(card, N_("Highlight rules…"), G_CALLBACK(rules_open), app);
+    GtkWidget *hl = app_action(card, N_("Highlight rules…"), G_CALLBACK(rules_open), app);
+    gtk_widget_set_hexpand(hl, TRUE);
     append(box, expander);
 }
 

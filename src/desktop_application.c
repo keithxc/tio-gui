@@ -69,8 +69,8 @@ void activate(GtkApplication *application, gpointer user_data)
     tio_ui_message(GTK_WIDGET(app->new_tab_button), "i18n-tooltip", "New session");
     g_signal_connect_swapped(app->new_tab_button, "clicked", G_CALLBACK(tio_app_add_tab), app);
 
-    GtkWidget *chrome = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
-    GtkWidget *actions = tio_adaptive_bar_new(2);
+    GtkWidget *chrome = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
+    GtkWidget *actions = tio_adaptive_bar_new(4);
     gtk_widget_add_css_class(actions, "tio-header-actions");
     tio_release_ui_attach(GTK_WINDOW(app->window), GTK_WIDGET(app->notebook), actions,
                           ui_language_current(), ui_translate);

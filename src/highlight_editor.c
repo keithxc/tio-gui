@@ -82,8 +82,8 @@ static void add_row(Editor *e, TioHighlightRule *rule)
     Row *r = g_new0(Row, 1); r->editor = e;
     if (rule) r->name = g_strdup(rule->name);
     else do { g_free(r->name); r->name = g_strdup_printf("rule:keyword-%u", ++e->next_id); } while (has_name(e, r->name));
-    r->box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
-    gtk_widget_add_css_class(r->box, "card");
+    r->box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    gtk_widget_add_css_class(r->box, "tio-card");
     g_object_set_data_full(G_OBJECT(r->box), "highlight-rule", r, row_free);
     GtkWidget *line = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     r->pattern = GTK_ENTRY(gtk_entry_new());
@@ -144,6 +144,8 @@ GtkWidget *tio_highlight_editor_new(const char *ini, TioHighlightTranslate trans
 {
     Editor *e = g_new0(Editor, 1); e->tr = translate ? translate : identity;
     e->root = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    gtk_widget_set_margin_end(e->root, 4);
+    gtk_widget_set_margin_bottom(e->root, 4);
     g_object_set_data_full(G_OBJECT(e->root), "highlight-editor-model", e, editor_free);
     GtkWidget *hint = gtk_label_new(e->tr(_("Highlight receive keywords without changing log text. Up to 32 rules; later rules win. Safe ERE supports alternation, groups and single-character repeats; repeated groups and extensions are unavailable.")));
     gtk_label_set_wrap(GTK_LABEL(hint), TRUE); gtk_label_set_xalign(GTK_LABEL(hint), 0);

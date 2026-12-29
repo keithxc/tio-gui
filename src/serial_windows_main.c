@@ -97,40 +97,37 @@ static void header_search(GtkButton *button, gpointer data)
     gtk_search_bar_set_search_mode(tab->search_bar, TRUE);
     gtk_widget_grab_focus(GTK_WIDGET(tab->search));
 }
+static gint64 startup_t0;
+static void startup_mark(const char *stage)
+{
+    if (!g_getenv("TIO_STARTUP_PROFILE")) return;
+    gint64 now = g_get_monotonic_time();
+    if (!startup_t0) startup_t0 = now;
+    g_printerr("STARTUP_PROFILE +%lldms %s\n", (long long)((now - startup_t0) / 1000), stage);
+}
+
+static void startup_signal(GtkApplication *application, gpointer data)
+{
+    (void)application; (void)data;
+    startup_mark("startup_signal");
+}
+
 static void activate(GtkApplication *application, gpointer data)
 {
     App *app = data; if (app->window) { gtk_window_present(app->window); return; }
+    startup_mark("activate_enter");
     app->window = GTK_WINDOW(gtk_application_window_new(application));
     g_object_set_data(G_OBJECT(app->window), "tio-gui", app);
     gtk_window_set_title(app->window, "tio-gui " TIO_GUI_VERSION " — Serial"); gtk_window_set_default_size(app->window, 1000, 720);
     g_signal_connect(app->window, "close-request", G_CALLBACK(close_requested), app);
-#ifdef G_OS_WIN32
-    if (windows_console_native_font_path) {
-        PangoFontMap *map = pango_context_get_font_map(gtk_widget_get_pango_context(GTK_WIDGET(app->window)));
-        g_autoptr(GError) error = NULL;
-        if (!pango_font_map_add_font_file(map, windows_console_native_font_path, &error)) {
-            g_warning("Could not load bundled font: %s", error->message);
-        } else {
-            /* Preserve the system face/size; explicitly append the private
-             * family because DirectWrite's system fallback omits private fonts. */
-            g_autofree gchar *name = NULL;
-            g_object_get(gtk_settings_get_default(), "gtk-font-name", &name, NULL);
-            PangoFontDescription *description = pango_font_description_from_string(name ? name : "Segoe UI 10");
-            g_autofree gchar *families = g_strdup_printf("%s,Noto Sans SC", pango_font_description_get_family(description));
-            pango_font_description_set_family(description, families);
-            g_autofree gchar *fallback = pango_font_description_to_string(description);
-            g_object_set(gtk_settings_get_default(), "gtk-font-name", fallback, NULL);
-            pango_font_description_free(description);
-        }
-    }
-#endif
+    windows_console_apply_ui_font(app);
+    startup_mark("after_ui_font");
     windows_console_native_language(app->settings.language);
-    windows_console_native_theme(app);
     GtkWidget *root = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0); gtk_window_set_child(app->window, root);
     app->notebook = GTK_NOTEBOOK(gtk_notebook_new()); gtk_notebook_set_scrollable(app->notebook, TRUE);
     gtk_notebook_set_show_border(app->notebook, FALSE); gtk_widget_set_vexpand(GTK_WIDGET(app->notebook), TRUE);
-    GtkWidget *chrome = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
-    GtkWidget *actions = tio_adaptive_bar_new(2);
+    GtkWidget *chrome = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
+    GtkWidget *actions = tio_adaptive_bar_new(4);
     gtk_widget_add_css_class(actions, "tio-header-actions");
     tio_release_ui_attach(app->window, GTK_WIDGET(app->notebook), actions,
                           app->settings.language, native_translate);
@@ -140,7 +137,8 @@ static void activate(GtkApplication *application, gpointer data)
     tio_ui_message(settings, "i18n-label", "Tools");
     gtk_widget_set_tooltip_text(settings, _("Application settings"));
     tio_ui_message(settings, "i18n-tooltip", "Application settings");
-    GtkWidget *popover = gtk_popover_new(); gtk_widget_set_halign(popover, GTK_ALIGN_START); gtk_popover_set_offset(GTK_POPOVER(popover), 12, 0); gtk_popover_set_child(GTK_POPOVER(popover), windows_console_preferences(app));
+    GtkWidget *popover = gtk_popover_new(); gtk_popover_set_has_arrow(GTK_POPOVER(popover), FALSE);
+    gtk_widget_set_halign(popover, GTK_ALIGN_START); gtk_popover_set_child(GTK_POPOVER(popover), windows_console_preferences(app));
     gtk_menu_button_set_popover(GTK_MENU_BUTTON(settings), popover); tio_adaptive_bar_append(actions, settings, 60);
     GtkWidget *search = gtk_button_new_from_icon_name("edit-find-symbolic");
     gtk_widget_set_tooltip_text(search, _("Search terminal…"));
@@ -152,17 +150,22 @@ static void activate(GtkApplication *application, gpointer data)
     gtk_notebook_set_action_widget(app->notebook, chrome, GTK_PACK_START);
     windows_console_install_css();
     windows_console_native_theme(app);
+    startup_mark("after_chrome_css");
     for (guint i = 0; i < app->settings.tab_configs->len; i++) windows_console_new_tab(app, g_ptr_array_index(app->settings.tab_configs, i));
     if (!app->tabs->len) windows_console_new_tab(app, &app->settings.defaults);
+    startup_mark("after_tabs");
 #ifdef G_OS_WIN32
     app->system_theme_timer = g_timeout_add_seconds(1, windows_console_poll_system_theme, app);
 #endif
     gtk_window_present(app->window);
+    startup_mark("after_present");
 }
 int main(int argc, char **argv)
 {
+    startup_mark("main_enter");
     if (argc == 2 && g_str_equal(argv[1], "--version")) { g_print("tio-gui %s (native serial)\n", TIO_GUI_VERSION); return 0; }
     windows_console_bundled_runtime();
+    startup_mark("after_bundled_runtime");
     App app = {0}; app.tabs = g_ptr_array_new(); tio_settings_init(&app.settings);
     replace(&app.settings.language, "zh_CN");
     app.settings_path = g_build_filename(g_get_user_config_dir(), "tio-gui", "serial.ini", NULL);
@@ -175,8 +178,16 @@ int main(int argc, char **argv)
     /* Earlier native builds saved an unused system language preference. */
     replace(&app.settings.language, native_language_normalize(app.settings.language));
     windows_console_native_language(app.settings.language);
+#ifdef G_OS_WIN32
+    /* Windows has no session D-Bus daemon and we run G_APPLICATION_NON_UNIQUE;
+     * passing NULL skips GLib's gdbus.exe autolaunch probe and startup stall. */
+    app.application = gtk_application_new(NULL, G_APPLICATION_NON_UNIQUE);
+#else
     app.application = gtk_application_new("io.github.keithxc.tio_gui.serial", G_APPLICATION_NON_UNIQUE);
+#endif
+    g_signal_connect(app.application, "startup", G_CALLBACK(startup_signal), &app);
     g_signal_connect(app.application, "activate", G_CALLBACK(activate), &app);
+    startup_mark("before_app_run");
     int result = g_application_run(G_APPLICATION(app.application), argc, argv);
     g_object_unref(app.application); tio_settings_clear(&app.settings); g_ptr_array_unref(app.tabs); g_free(app.settings_path); g_free(windows_console_native_font_path); return result;
 }

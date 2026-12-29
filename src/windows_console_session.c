@@ -90,6 +90,7 @@ gboolean windows_console_tick(gpointer data)
         g_autofree gchar *rx = g_strdup_printf("%" G_GUINT64_FORMAT, tab->rx), *tx = g_strdup_printf("%" G_GUINT64_FORMAT, tab->tx);
         g_autofree gchar *counts = g_strdup_printf(_("RX %s bytes   TX %s bytes"), rx, tx);
         tio_ui_set_label_if_changed(tab->counts, counts);
+        gtk_widget_set_visible(GTK_WIDGET(tab->counts), TRUE);
     }
     if (log_failed && !tab->stopping) {
         windows_console_stop_tab(tab);

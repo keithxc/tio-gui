@@ -76,19 +76,29 @@ static void capture_toggle(GtkButton *button, gpointer data)
     gtk_file_dialog_save(dialog, tab->app->window, tab->dialogs, capture_chosen,
         tio_session_request_new(tab->page, tab->connection_generation)); g_object_unref(dialog);
 }
+static void dismiss_popover(GtkButton *button)
+{
+    GtkWidget *pop = gtk_widget_get_ancestor(GTK_WIDGET(button), GTK_TYPE_POPOVER);
+    if (pop) gtk_popover_popdown(GTK_POPOVER(pop));
+}
 static void plotter(GtkButton *button, gpointer data)
-{ (void)button; Tab *tab = selected(data); if (tab) tio_plotter_open(tab->page, tab->app->window); }
+{ dismiss_popover(button); Tab *tab = selected(data); if (tab) tio_plotter_open(tab->page, tab->app->window); }
 static void replay(GtkButton *button, gpointer data)
-{ (void)button; Tab *tab = selected(data); if (tab) win_bench_replay_open(tab); }
+{ dismiss_popover(button); Tab *tab = selected(data); if (tab) win_bench_replay_open(tab); }
 static void transfer(GtkButton *button, gpointer data)
-{ (void)button; Tab *tab = selected(data); if (tab) win_bench_transfer_open(tab); }
+{ dismiss_popover(button); Tab *tab = selected(data); if (tab) win_bench_transfer_open(tab); }
 void win_bench_menu(GtkWidget *box, App *app)
 {
     const char *labels[] = {"Telemetry Plotter…", "Start / stop capture…",
         "Open capture replay…", "XMODEM file transfer…"};
     GCallback callbacks[] = {G_CALLBACK(plotter), G_CALLBACK(capture_toggle), G_CALLBACK(replay), G_CALLBACK(transfer)};
     for (guint i = 0; i < G_N_ELEMENTS(labels); ++i) {
-        GtkWidget *button = gtk_button_new_with_label(_(labels[i])); append(box, button);
+        GtkWidget *button = gtk_button_new_with_label(_(labels[i]));
+        gtk_widget_add_css_class(button, "flat");
+        gtk_widget_add_css_class(button, "menu-item");
+        GtkWidget *child = gtk_button_get_child(GTK_BUTTON(button));
+        if (GTK_IS_LABEL(child)) gtk_label_set_xalign(GTK_LABEL(child), 0.0f);
+        append(box, button);
         tio_ui_message(button, "i18n-label", labels[i]);
         g_signal_connect(button, "clicked", callbacks[i], app);
     }

@@ -1,5 +1,33 @@
 # Changelog
 
+## v1.1.2 — 2026-12-29
+
+Polish, startup-performance, and visual-craft release across all 5 platforms
+(`linux-x86_64`, `linux-aarch64`, `macos-arm64`, `windows-x86_64`, `windows-arm64`).
+See the [v1.1.2 release notes](docs/releases/v1.1.2.md).
+
+- Eliminate the Windows startup black console flash (`conhost.exe` /
+  `gdk-pixbuf-query-loaders.exe`) by pre-generating `loaders.cache.in` at
+  packaging time, caching `loaders.cache` on disk, and using Win32
+  `CreateProcessW` + `CREATE_NO_WINDOW` for any fallback.
+- Eliminate the Windows D-Bus session autolaunch stall and warning (`application_id=NULL`,
+  `DBUS_SESSION_BUS_ADDRESS=""`, `GIO_USE_VFS=local`, `GTK_USE_PORTAL=0`) and prefer
+  native Windows CJK/monospace fonts (`Microsoft YaHei UI` + `Cascadia Mono`/`Consolas`),
+  cutting cold start from `9019 ms` to `4693 ms` and warm start from `2628 ms` to `~1.5 s`.
+- Refine button/control optical breathing room and flush workspace edge alignment
+  across light and dark themes; close dark-mode button bottom borders (including
+  connected `Disconnect`), card borders (`@tio_card_border`), and separators; apply
+  uniform 10px rounded corners on all four corners of CSD dialogs (`window.csd`).
+- Fix scoped headerbar button CSS leaking into the `Tools` popover, oversized CSD
+  dialog close buttons, bottom Quick Commands deck whitespace, Connection & Logging
+  panel overflow, Send History width, Timed/HEX/Command Editor form alignment,
+  Software Updates height, Highlight Rules & Workspace Preview viewport right-edge
+  glyph clipping, checkbox `:focus-within` rings, and live `"Baud"` retranslation.
+- Add real-geometry layout auditing (`tests/ui_geometry_audit.h`) to
+  `ui-adaptive-matrix-test`, `ui-text-audit-test`, and the new 27-state live
+  Windows UI audit harness (`tests/windows_ui_audit_test.c`).
+- Adopt GPL-3.0 + NO CLAUDE exclusion and preserve verbatim `COPYING`.
+
 ## v1.1.1 — 2026-12-27
 
 Formal stable release superseding [v1.0.1](docs/releases/v1.0.1.md), expanding the

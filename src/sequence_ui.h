@@ -280,11 +280,11 @@ TIO_SEQUENCE_UI_API void on_sequences_clicked(GtkButton *button, gpointer data)
     editor->loop = GTK_CHECK_BUTTON(gtk_check_button_new_with_label(_("Continuous")));
     gtk_widget_set_hexpand(GTK_WIDGET(editor->loop), FALSE);
     gtk_widget_set_halign(GTK_WIDGET(editor->loop), GTK_ALIGN_END);
+    gtk_widget_set_margin_end(GTK_WIDGET(editor->loop), 8);
     tio_adaptive_wrap_box_append(actions, GTK_WIDGET(editor->loop));
-    tio_adaptive_wrap_box_append(actions, gtk_label_new(_("Passes")));
     editor->repeat = GTK_SPIN_BUTTON(gtk_spin_button_new_with_range(1, 1000000, 1));
     gtk_widget_set_tooltip_text(GTK_WIDGET(editor->repeat), _("Number of passes (unless continuous)"));
-    tio_adaptive_wrap_box_append(actions, GTK_WIDGET(editor->repeat));
+    tio_ui_control_pair(actions, gtk_label_new(_("Passes")), GTK_WIDGET(editor->repeat));
     GtkWidget *run = sequence_button(editor, _("Run"), "run");
     gtk_widget_add_css_class(run, "suggested-action");
     tio_adaptive_wrap_box_append(actions, run);

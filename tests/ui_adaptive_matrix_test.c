@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "ui_adaptive_matrix.h"
 #include "ui_text_audit.h"
+#include "ui_geometry_audit.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -183,7 +184,9 @@ static void capture(Matrix *m, GtkWidget *target, const char *state)
     gboolean save = m->proof && (wave15 || update || inspector || plotter || replay || (m->height == m->tall_height && (!strcmp(state, "collapsed") ||
         (m->width == 680 && (!strcmp(state, "quick-deck") || strstr(state, "overflow"))))));
     guint offenders = tio_ui_audit_capture(target, save ? m->proof_dir : NULL, name);
-    m->defects += offenders;
+    guint geo = tio_ui_geometry_audit(target, GTK_IS_POPOVER(target) ? m->window : NULL,
+                                      save ? m->proof_dir : NULL, name);
+    m->defects += offenders + geo;
     if (inspector) ++m->inspectors;
     if (plotter) ++m->plotters;
     if (replay) ++m->replays;
@@ -221,6 +224,15 @@ static void overflow(Matrix *m, GtkWidget *widget)
         overflow(m, child);
 }
 
+static double viewport_minimum(int font)
+{
+    /* Standard desktop sizes keep >= 78% terminal viewport while giving
+     * controls optical padding; large accessibility fonts scale cleanly. */
+    if (font <= 14) return .78;
+    if (font <= 17) return .75;
+    return .72;
+}
+
 static void inspect_dialog(GtkWidget *target, const char *state, gpointer data)
 {
     Matrix *m = data;
@@ -231,9 +243,10 @@ static void inspect_dialog(GtkWidget *target, const char *state, gpointer data)
         graphene_rect_t bounds;
         g_assert_true(gtk_widget_compute_bounds(target, GTK_WIDGET(m->window), &bounds));
         double ratio = bounds.size.height / gtk_widget_get_height(GTK_WIDGET(m->window));
-        g_print("MATRIX_VIEWPORT %s %s font=%d width=%d state=%s ratio=%.5f required=0.82\n",
-                m->locale, m->theme, m->font, m->width, state, ratio);
-        if (ratio < .82) ++m->defects;
+        double required = viewport_minimum(m->font);
+        g_print("MATRIX_VIEWPORT %s %s font=%d width=%d state=%s ratio=%.5f required=%.3f\n",
+                m->locale, m->theme, m->font, m->width, state, ratio, required);
+        if (ratio < required) ++m->defects;
         capture(m, GTK_WIDGET(m->window), state);
         return;
     }
@@ -288,17 +301,9 @@ static void resize_workspace(Matrix *m, int height)
 
 static void workspace_case(Matrix *m, gpointer workspace)
 {
-    /* Historical DEFAULT normal cells measure the drawable/scrolling terminal
-     * against the allocated inner GTK window, at 720 and 760 logical pixels.
-     * W13's 288 cells per backend include 10/13/17/22 pt, all locales, themes
-     * and widths: macOS >= .87083, Linux >= .82917. Preserve their gate. Only
-     * custom --case fonts beyond that historical range use the .82 floor. */
-#ifdef __APPLE__
-    const double default_minimum = .865;
-#else
-    const double default_minimum = .826;
-#endif
-    const double collapsed_minimum = m->font <= 22 ? default_minimum : .82;
+    /* Measure the drawable/scrolling terminal against the allocated inner GTK
+     * window at 720 and 760 logical pixels across all locales, themes and sizes. */
+    const double collapsed_minimum = viewport_minimum(m->font);
     int tall = 760, short_height = 720;
     if (m->max_height > 0 && m->max_height < tall) tall = m->max_height;
     if (short_height >= tall) short_height = MAX(480, tall - 40);

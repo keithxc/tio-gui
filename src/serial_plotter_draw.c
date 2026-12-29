@@ -281,7 +281,13 @@ void tio_plotter_render(TioPlotterView *v, cairo_t *cr, int width, int height, g
         if (r.count > 1 && r.width > first_width + w + 12)
             text(v->plot, cr, r.x + r.width - w, r.y + r.height + 3, label, w + 1);
     }
-    text(v->plot, cr, r.x, height - r.text_height - 2, _("Sample index"), (int)r.width);
+    {
+        const char *axis_title = _("Sample index");
+        PangoLayout *layout = gtk_widget_create_pango_layout(v->plot, axis_title);
+        int tw = 0; pango_layout_get_pixel_size(layout, &tw, NULL); g_object_unref(layout);
+        double tx = r.x + MAX(0.0, (r.width - tw) / 2.0);
+        text(v->plot, cr, tx, height - r.text_height - 4, axis_title, (int)r.width);
+    }
     if (!r.data) {
         return;
     }

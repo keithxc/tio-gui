@@ -29,26 +29,26 @@ metadata is CC0-1.0 so software catalogs can redistribute it.
 
 ## Install release packages
 
-Download files and `SHA256SUMS.txt` from the [1.1.1 release](https://github.com/keithxc/tio-gui/releases/tag/v1.1.1).
-Published **1.1.1** Linux desktop packages and the Nix flake (`x86_64-linux` and
+Download files and `SHA256SUMS.txt` from the [1.1.2 release](https://github.com/keithxc/tio-gui/releases/tag/v1.1.2).
+Published **1.1.2** Linux desktop packages and the Nix flake (`x86_64-linux` and
 `aarch64-linux`) cover both **`x86_64`** and native **ARM64 (`aarch64`)** across
 AppImage, DEB, RPM, Arch / Arch ARM `.pkg.tar.zst`, Flatpak and portable `.tar.xz`.
 
 ```sh
 # Replace <arch> with x86_64 or aarch64:
 # Ubuntu/Debian; Fedora; Arch / Arch ARM respectively (choose one):
-sudo apt install ./tio-gui-1.1.1-linux-x86_64.deb
-sudo dnf install ./tio-gui-1.1.1-linux-x86_64.rpm
-sudo pacman -U ./tio-gui-1.1.1-linux-x86_64.pkg.tar.zst
+sudo apt install ./tio-gui-1.1.2-linux-x86_64.deb
+sudo dnf install ./tio-gui-1.1.2-linux-x86_64.rpm
+sudo pacman -U ./tio-gui-1.1.2-linux-x86_64.pkg.tar.zst
 
 # AppImage or portable tarball; no root needed:
-chmod +x tio-gui-1.1.1-linux-x86_64.AppImage
-./tio-gui-1.1.1-linux-x86_64.AppImage --appimage-extract-and-run
-tar -xf tio-gui-1.1.1-linux-x86_64.tar.xz
+chmod +x tio-gui-1.1.2-linux-x86_64.AppImage
+./tio-gui-1.1.2-linux-x86_64.AppImage --appimage-extract-and-run
+tar -xf tio-gui-1.1.2-linux-x86_64.tar.xz
 ./AppDir/AppRun
 
 # Sideloaded Flatpak, not a Flathub submission:
-flatpak install --user ./tio-gui-1.1.1-linux-x86_64.flatpak
+flatpak install --user ./tio-gui-1.1.2-linux-x86_64.flatpak
 flatpak run io.github.keithxc.tio_gui
 ```
 

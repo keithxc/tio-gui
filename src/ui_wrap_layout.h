@@ -91,7 +91,16 @@ static inline int tio_wrap_lines(GtkWidget *widget, int width, int height, gbool
                 child_width += extra; remaining -= extra;
             }
             int child_x = gtk_widget_get_direction(widget) == GTK_TEXT_DIR_RTL ? width - x - child_width : x;
-            GtkAllocation bounds = {child_x, y, child_width, line_height};
+            int child_height = line_height, child_y = y;
+            GtkAlign valign = gtk_widget_get_valign(child);
+            if (valign != GTK_ALIGN_FILL) {
+                int cmin = 0, cnat = 0;
+                gtk_widget_measure(child, GTK_ORIENTATION_VERTICAL, child_width, &cmin, &cnat, NULL, NULL);
+                child_height = CLAMP(cnat, cmin, line_height);
+                if (valign == GTK_ALIGN_CENTER) child_y += (line_height - child_height) / 2;
+                else if (valign == GTK_ALIGN_END) child_y += line_height - child_height;
+            }
+            GtkAllocation bounds = {child_x, child_y, child_width, child_height};
             gtk_widget_size_allocate(child, &bounds, -1);
             x += child_width + spacing;
         }

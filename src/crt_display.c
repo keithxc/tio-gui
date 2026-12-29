@@ -405,10 +405,14 @@ TioCrtDisplay *tio_crt_display_attach(GtkWidget *page, GtkStack *stack, GtkBox *
     g_object_ref_sink(d->pause); gtk_box_append(GTK_BOX(d->controls), GTK_WIDGET(d->pause));
     d->status = GTK_LABEL(gtk_label_new("")); gtk_label_set_xalign(d->status, 0);
     PangoAttrList *attrs = pango_attr_list_new();
+#ifdef G_OS_WIN32
+    pango_attr_list_insert(attrs, pango_attr_family_new("Consolas,Cascadia Mono,Microsoft YaHei UI,monospace"));
+#else
     pango_attr_list_insert(attrs, pango_attr_family_new("monospace"));
+#endif
     pango_attr_list_insert(attrs, pango_attr_font_features_new("tnum=1"));
     gtk_label_set_attributes(d->status, attrs); pango_attr_list_unref(attrs);
-    tio_ui_wrap_label(d->status, 80); gtk_widget_add_css_class(GTK_WIDGET(d->status), "dim-label");
+    tio_ui_wrap_label(d->status, 44); gtk_widget_add_css_class(GTK_WIDGET(d->status), "dim-label");
     gtk_box_append(GTK_BOX(d->controls), GTK_WIDGET(d->status));
     g_signal_connect(d->mode, "notify::selected", G_CALLBACK(mode_changed), d);
     g_signal_connect(d->pause, "clicked", G_CALLBACK(pause_clicked), d);
@@ -423,7 +427,11 @@ void tio_crt_display_set_toolbar(TioCrtDisplay *d, GtkWidget *toolbar, GtkWidget
     gtk_label_set_xalign(d->telemetry, 0);
     /* Fixed count fields need equal glyph advances, including spaces/units. */
     PangoAttrList *attrs = pango_attr_list_new();
+#ifdef G_OS_WIN32
+    pango_attr_list_insert(attrs, pango_attr_family_new("Consolas,Cascadia Mono,Microsoft YaHei UI,monospace"));
+#else
     pango_attr_list_insert(attrs, pango_attr_family_new("monospace"));
+#endif
     pango_attr_list_insert(attrs, pango_attr_font_features_new("tnum=1"));
     gtk_label_set_attributes(d->telemetry, attrs); pango_attr_list_unref(attrs);
     gtk_widget_add_css_class(GTK_WIDGET(d->telemetry), "tio-telemetry");

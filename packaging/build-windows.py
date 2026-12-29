@@ -15,6 +15,7 @@ import importlib.util
 import tempfile
 sys.dont_write_bytecode = True
 from package_safety import atomic_bytes, directory, lock, verified_asset
+from windows_loaders_cache import write_windows_loaders_cache
 
 repo = Path(__file__).resolve().parents[1]
 path_spec = importlib.util.spec_from_file_location("tio_paths", repo / "packaging/build-paths.py")
@@ -72,6 +73,7 @@ for source in (prefix / "lib/gdk-pixbuf-2.0/2.10.0/loaders").glob("*.dll"):
     destination = stage / "lib/gdk-pixbuf-2.0/2.10.0/loaders" / source.name
     destination.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(source, destination); pending.append(destination)
+write_windows_loaders_cache(stage)
 available = {p.name.lower(): p for p in (prefix / "bin").glob("*.dll")}
 if os.environ.get("TIO_WINDOWS_EXTRA_DLL_DIR"):
     available.update({p.name.lower(): p for p in Path(os.environ["TIO_WINDOWS_EXTRA_DLL_DIR"]).glob("*.dll")})

@@ -211,7 +211,7 @@ static GtkWidget *binary_panel(Analyzer *view)
     gtk_widget_add_css_class(GTK_WIDGET(view->binary_badge), "crc-badge");
     GtkCssProvider *css = gtk_css_provider_new();
     gtk_css_provider_load_from_string(css,
-        ".crc-badge { padding: 3px 8px; border-radius: 9px; border: 1px solid; font-weight: bold; color: @theme_fg_color; }"
+        ".crc-badge { padding: 4px 10px; border-radius: 999px; border: 1px solid; font-weight: 600; color: @theme_fg_color; }"
         ".crc-badge.crc-ok { border-color: @success_color; background: alpha(@success_color, 0.12); }"
         ".crc-badge.crc-bad { border-color: @error_color; background: alpha(@error_color, 0.12); }");
     gtk_style_context_add_provider(gtk_widget_get_style_context(GTK_WIDGET(view->binary_badge)),

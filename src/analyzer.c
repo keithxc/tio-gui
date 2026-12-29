@@ -417,6 +417,10 @@ GtkWidget *tio_analyzer_new(GtkWindow *parent, TioLogModel *model)
     view->follow = GTK_CHECK_BUTTON(gtk_check_button_new_with_label(_("Follow")));
     gtk_check_button_set_active(view->follow, TRUE);
     GtkWidget *apply = gtk_button_new_with_label(_("Apply"));
+    gtk_widget_set_valign(GTK_WIDGET(view->regex), GTK_ALIGN_END);
+    gtk_widget_set_valign(GTK_WIDGET(view->sensitive), GTK_ALIGN_END);
+    gtk_widget_set_valign(apply, GTK_ALIGN_END);
+    gtk_widget_set_valign(GTK_WIDGET(view->follow), GTK_ALIGN_END);
     GtkWidget *export = gtk_button_new_with_label(_("Export filtered CSV…"));
     tio_adaptive_wrap_box_append(filters, filter_field);
     tio_adaptive_wrap_box_append(filters, GTK_WIDGET(view->regex));
@@ -515,6 +519,7 @@ GtkWidget *tio_analyzer_new(GtkWindow *parent, TioLogModel *model)
     tio_adaptive_wrap_box_append(plot_options, fields_field);
     tio_adaptive_wrap_box_append(plot_options, extract_field);
     GtkWidget *plot_actions = tio_adaptive_wrap_box_new(6);
+    gtk_widget_set_valign(plot_actions, GTK_ALIGN_END);
     tio_adaptive_wrap_box_append(plot_actions, GTK_WIDGET(view->point_limit));
     GtkWidget *plot_apply = gtk_button_new_with_label(_("Plot"));
     g_signal_connect(plot_apply, "clicked", G_CALLBACK(apply_filter), view);

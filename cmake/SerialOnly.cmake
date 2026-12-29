@@ -126,6 +126,20 @@ if(BUILD_TESTING)
   target_include_directories(highlighter-test PRIVATE src)
   target_link_libraries(highlighter-test PRIVATE PkgConfig::GTK4)
   add_test(NAME highlighter COMMAND highlighter-test)
+  if(WIN32)
+    set(WIN_AUDIT_SOURCES ${NATIVE_MAIN})
+    list(REMOVE_ITEM WIN_AUDIT_SOURCES src/serial_windows_main.c)
+    add_executable(windows-ui-audit-test tests/windows_ui_audit_test.c ${WIN_AUDIT_SOURCES}
+      src/release_ui.c src/console_search.c ${TIO_LOG_SOURCES} src/native_i18n.c
+      ${TIO_PROFILE_SOURCES} src/highlight_editor.c src/log_rotation_controls.c
+      ${TIO_SERIAL_WORKSPACE_SOURCES} src/native_serial.c src/native_serial_lines.c
+      ${TIO_HIGHLIGHT_SOURCES} ${TIO_SETTINGS_SOURCES})
+    target_include_directories(windows-ui-audit-test PRIVATE src tests "${CMAKE_CURRENT_BINARY_DIR}")
+    target_link_libraries(windows-ui-audit-test PRIVATE tio-release-checker tio-adaptive-ui
+      advapi32 PkgConfig::GTK4 PkgConfig::PCRE2 PkgConfig::NATIVE_PANGO PkgConfig::JSON_GLIB)
+    target_compile_definitions(windows-ui-audit-test PRIVATE TIO_APP_CATALOG TIO_NATIVE_I18N TIO_GUI_VERSION="${PROJECT_VERSION}")
+    add_dependencies(windows-ui-audit-test native-catalog)
+  endif()
   if(NOT WIN32)
     add_executable(serial-ui-test tests/serial_ui_test.c)
     target_link_libraries(serial-ui-test PRIVATE native-console)
