@@ -2,6 +2,7 @@
 #include "command_deck_private.h"
 #include "quick_preset_io.h"
 #include "ui_adaptive_controls.h"
+#include "ui_wrap_layout.h"
 #include <string.h>
 
 const char *tio_deck_tr(TioDeck *d, const char *id)
@@ -298,8 +299,7 @@ static GtkWidget *choice(TioDeck *d, GtkGrid *grid, int row_idx, const char *id,
     GtkWidget *label = gtk_label_new(tio_deck_tr(d, id));
     g_object_set_data(G_OBJECT(label), "i18n-label", (gpointer)id);
     gtk_label_set_xalign(GTK_LABEL(label), 0);
-    gtk_label_set_wrap(GTK_LABEL(label), TRUE);
-    gtk_label_set_max_width_chars(GTK_LABEL(label), 14);
+    tio_ui_wrap_label(GTK_LABEL(label), 12);
     GtkStringList *strings = gtk_string_list_new(NULL);
     for (guint i = 0; options[i]; ++i) gtk_string_list_append(strings, tio_deck_tr(d, options[i]));
     GtkWidget *drop = gtk_drop_down_new(G_LIST_MODEL(strings), NULL);
@@ -312,6 +312,21 @@ static GtkWidget *choice(TioDeck *d, GtkGrid *grid, int row_idx, const char *id,
     gtk_grid_attach(grid, label, 0, row_idx, 1, 1);
     gtk_grid_attach(grid, drop, 1, row_idx, 1, 1);
     return drop;
+}
+static GtkWidget *popup_scroll(GtkWidget *menu, GtkWidget **body, int max_w, int max_h)
+{
+    GtkWidget *pop = gtk_popover_new(); *body = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
+    gtk_widget_set_margin_top(*body, 6); gtk_widget_set_margin_bottom(*body, 6);
+    gtk_widget_set_margin_start(*body, 6); gtk_widget_set_margin_end(*body, 6);
+    GtkWidget *sc = gtk_scrolled_window_new();
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sc), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    gtk_scrolled_window_set_propagate_natural_width(GTK_SCROLLED_WINDOW(sc), TRUE);
+    gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(sc), TRUE);
+    gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(sc), max_h);
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sc), tio_ui_clamp_width(*body, max_w));
+    gtk_popover_set_child(GTK_POPOVER(pop), sc);
+    if (menu) gtk_menu_button_set_popover(GTK_MENU_BUTTON(menu), pop);
+    return pop;
 }
 static GtkWidget *popup(GtkWidget *menu, GtkWidget **body)
 {
@@ -396,7 +411,7 @@ GtkWidget *tio_command_deck_new(GtkWidget *page, TioSessionConfig *config,
     gtk_widget_set_valign(d->controls, GTK_ALIGN_START);
     d->add = gtk_menu_button_new(); gtk_menu_button_set_label(GTK_MENU_BUTTON(d->add), "+");
     gtk_widget_set_tooltip_text(d->add, tio_deck_tr(d, "Add command")); gtk_box_append(GTK_BOX(d->controls), d->add);
-    GtkWidget *body; d->editor = popup(d->add, &body);
+    GtkWidget *body; d->editor = popup_scroll(d->add, &body, 520, 540);
     d->label = entry(d, body, "Command name");
     d->payload = gtk_text_view_new(); gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(d->payload), GTK_WRAP_WORD_CHAR);
     g_object_set_data(G_OBJECT(d->payload), "user-content", GINT_TO_POINTER(1));
@@ -416,8 +431,7 @@ GtkWidget *tio_command_deck_new(GtkWidget *page, TioSessionConfig *config,
     d->color = choice(d, GTK_GRID(form), 3, "Color", colors);
     GtkWidget *delay_lbl = gtk_label_new(tio_deck_tr(d, "Delay (ms)"));
     gtk_label_set_xalign(GTK_LABEL(delay_lbl), 0);
-    gtk_label_set_wrap(GTK_LABEL(delay_lbl), TRUE);
-    gtk_label_set_max_width_chars(GTK_LABEL(delay_lbl), 14);
+    tio_ui_wrap_label(GTK_LABEL(delay_lbl), 12);
     d->delay = gtk_spin_button_new_with_range(0, 60000, 1);
     gtk_widget_set_hexpand(d->delay, TRUE);
     gtk_grid_attach(GTK_GRID(form), delay_lbl, 0, 4, 1, 1);

@@ -116,6 +116,12 @@ int main(void)
     g_assert_false(gtk_widget_is_ancestor(GTK_WIDGET(first->terminal), header));
     int header_w = gtk_widget_get_width(header), header_h = gtk_widget_get_height(header);
     if (header_w > 100 && header_h > 10) {
+        gint64 map_deadline = g_get_monotonic_time() + 2 * G_TIME_SPAN_SECOND;
+        while (!gtk_widget_get_mapped(GTK_WIDGET(app->new_tab_button)) &&
+               g_get_monotonic_time() < map_deadline) {
+            g_main_context_iteration(NULL, FALSE);
+            g_usleep(1000);
+        }
         g_assert_true(tio_chrome_header_is_empty(header, header_w - 16.0, header_h * 0.5));
         graphene_point_t pt;
         g_assert_true(gtk_widget_compute_point(GTK_WIDGET(app->new_tab_button), header,
