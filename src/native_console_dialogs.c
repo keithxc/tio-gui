@@ -119,7 +119,7 @@ static void on_compare_sessions(GtkButton *button, gpointer data)
     gtk_window_set_title(GTK_WINDOW(window), _("Compare sessions"));
     gtk_window_set_transient_for(GTK_WINDOW(window), GTK_WINDOW(app->window));
     gtk_window_set_destroy_with_parent(GTK_WINDOW(window), TRUE);
-    gtk_window_set_default_size(GTK_WINDOW(window), 1100, 650);
+    gtk_window_set_default_size(GTK_WINDOW(window), 960, 650);
     GtkWidget *root = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
     gtk_widget_set_margin_top(root, 12); gtk_widget_set_margin_bottom(root, 12);
     gtk_widget_set_margin_start(root, 12); gtk_widget_set_margin_end(root, 12);

@@ -212,12 +212,14 @@ GtkWidget *build_settings_popover(TioApp *app)
 
     app->show_all_ttys_check =
         GTK_CHECK_BUTTON(gtk_check_button_new_with_label(_("Show all TTY devices")));
+    tio_ui_wrap_check(app->show_all_ttys_check, 28);
     gtk_check_button_set_active(app->show_all_ttys_check, app->settings.show_all_ttys);
     GtkWidget *general_row = make_settings_row(GTK_WIDGET(app->general_settings_box));
     gtk_box_append(GTK_BOX(general_row), GTK_WIDGET(app->show_all_ttys_check));
 
     app->restore_tabs_check =
         GTK_CHECK_BUTTON(gtk_check_button_new_with_label(_("Reopen sessions on startup")));
+    tio_ui_wrap_check(app->restore_tabs_check, 28);
     gtk_widget_set_tooltip_text(GTK_WIDGET(app->restore_tabs_check),
                                 _("Reopen the tabs that were open last time, without connecting"));
     gtk_check_button_set_active(app->restore_tabs_check, app->settings.restore_tabs);
@@ -320,7 +322,9 @@ GtkWidget *build_settings_popover(TioApp *app)
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),
                                    GTK_POLICY_NEVER,
                                    GTK_POLICY_AUTOMATIC);
+    gtk_scrolled_window_set_propagate_natural_width(GTK_SCROLLED_WINDOW(scroll), TRUE);
     gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(scroll), TRUE);
-    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll), root);
+    gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(scroll), 540);
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll), tio_ui_clamp_width(root, 540));
     return scroll;
 }

@@ -195,6 +195,19 @@ static inline void tio_ui_wrap_label(GtkLabel *label, int natural_chars)
     gtk_label_set_single_line_mode(label, FALSE);
 }
 
+/* gtk_check_button_new_with_label stores an internal GtkLabel rather than
+ * setting the custom child property, so walk its widget children to wrap it. */
+static inline void tio_ui_wrap_check(GtkCheckButton *check, int natural_chars)
+{
+    for (GtkWidget *c = gtk_widget_get_first_child(GTK_WIDGET(check)); c;
+         c = gtk_widget_get_next_sibling(c)) {
+        if (GTK_IS_LABEL(c)) {
+            tio_ui_wrap_label(GTK_LABEL(c), natural_chars);
+            gtk_label_set_xalign(GTK_LABEL(c), 0.0f);
+        }
+    }
+}
+
 /* Keep a caption beside its control when the surrounding row wraps. */
 static inline GtkWidget *tio_ui_control_pair(GtkWidget *row, GtkWidget *label, GtkWidget *control)
 {
@@ -203,4 +216,53 @@ static inline GtkWidget *tio_ui_control_pair(GtkWidget *row, GtkWidget *label, G
     gtk_box_append(GTK_BOX(pair), control);
     gtk_box_append(GTK_BOX(row), pair);
     return pair;
+}
+
+static inline void tio_clamp_measure(GtkWidget *widget, GtkOrientation orientation,
+                                     int for_size, int *minimum, int *natural,
+                                     int *min_baseline, int *nat_baseline)
+{
+    GtkWidget *child = gtk_widget_get_first_child(widget);
+    int cap = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(widget), "tio-clamp-width"));
+    int cmin = 0, cnat = 0;
+    if (child && gtk_widget_should_layout(child)) {
+        if (orientation == GTK_ORIENTATION_HORIZONTAL) {
+            gtk_widget_measure(child, orientation, for_size, &cmin, &cnat, NULL, NULL);
+            if (cap > 0) cnat = MAX(cmin, MIN(cnat, cap));
+        } else if (for_size >= 0) {
+            gtk_widget_measure(child, orientation, for_size, &cmin, &cnat, NULL, NULL);
+        } else {
+            int wmin = 0, wnat = 0;
+            gtk_widget_measure(child, GTK_ORIENTATION_HORIZONTAL, -1, &wmin, &wnat, NULL, NULL);
+            int target_w = cap > 0 ? MAX(wmin, MIN(wnat, cap)) : wnat;
+            gtk_widget_measure(child, orientation, -1, &cmin, &cnat, NULL, NULL);
+            int cap_min = 0, cap_nat = 0;
+            gtk_widget_measure(child, orientation, target_w, &cap_min, &cap_nat, NULL, NULL);
+            cnat = MAX(cmin, MAX(cnat, cap_nat));
+        }
+    }
+    *minimum = cmin; *natural = MAX(cmin, cnat);
+    if (min_baseline) *min_baseline = -1;
+    if (nat_baseline) *nat_baseline = -1;
+}
+
+static inline void tio_clamp_allocate(GtkWidget *widget, int width, int height, int baseline)
+{
+    GtkWidget *child = gtk_widget_get_first_child(widget);
+    if (child && gtk_widget_should_layout(child)) {
+        GtkAllocation bounds = {0, 0, width, height};
+        gtk_widget_size_allocate(child, &bounds, baseline);
+    }
+}
+
+/* Cap natural width for scrolled popovers so wrapping rows and labels wrap
+ * cleanly inside the viewport without triggering horizontal scrollbars. */
+static inline GtkWidget *tio_ui_clamp_width(GtkWidget *child, int max_width)
+{
+    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+    g_object_set_data(G_OBJECT(box), "tio-clamp-width", GINT_TO_POINTER(MAX(1, max_width)));
+    gtk_widget_set_layout_manager(box,
+        gtk_custom_layout_new(tio_wrap_request_mode, tio_clamp_measure, tio_clamp_allocate));
+    gtk_box_append(GTK_BOX(box), child);
+    return box;
 }

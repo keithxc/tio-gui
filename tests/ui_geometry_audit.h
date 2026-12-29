@@ -19,6 +19,8 @@ typedef struct {
     char *path;
     char *summary;
     graphene_rect_t bounds;
+    graphene_rect_t visible_bounds;
+    gboolean clipped_out;
     gboolean framed_control;
     gboolean leaf_control;
     gboolean single_line;
@@ -184,6 +186,22 @@ static gboolean tio_geo_visible_mapped(GtkWidget *w, GtkNative *surface, GtkWidg
     return out->size.width > 0.5f && out->size.height > 0.5f;
 }
 
+static gboolean tio_geo_clip_to_viewports(GtkWidget *w, GtkWidget *target,
+                                          const graphene_rect_t *raw,
+                                          graphene_rect_t *clipped)
+{
+    *clipped = *raw;
+    for (GtkWidget *p = gtk_widget_get_parent(w); p && p != target; p = gtk_widget_get_parent(p)) {
+        if (!GTK_IS_VIEWPORT(p) && !GTK_IS_SCROLLED_WINDOW(p)) continue;
+        graphene_rect_t vp;
+        if (!tio_geo_bounds(p, target, &vp)) return FALSE;
+        if (!graphene_rect_intersection(clipped, &vp, clipped) ||
+            clipped->size.width <= 0.5f || clipped->size.height <= 0.5f)
+            return FALSE;
+    }
+    return TRUE;
+}
+
 static void tio_geo_collect(TioGeoAudit *audit, GtkWidget *w, const char *path)
 {
     GtkNative *surface = gtk_widget_get_native(audit->target);
@@ -194,6 +212,7 @@ static void tio_geo_collect(TioGeoAudit *audit, GtkWidget *w, const char *path)
     item->path = g_strdup(path);
     item->summary = tio_geo_describe(w);
     item->bounds = b;
+    item->clipped_out = !tio_geo_clip_to_viewports(w, audit->target, &b, &item->visible_bounds);
     item->internal_chrome = tio_geo_is_internal_chrome(w, audit->target);
     item->framed_control = !item->internal_chrome && tio_geo_is_framed_control(w);
     item->leaf_control = !item->internal_chrome && tio_geo_is_leaf_control(w);
@@ -480,8 +499,8 @@ static void tio_geo_check_padding(TioGeoAudit *audit, TioGeoItem *item)
     PangoLayout *layout = gtk_label_get_layout(GTK_LABEL(lbl));
     if (!layout || pango_layout_get_line_count(layout) > 1) return;
 
-    PangoRectangle ink;
-    pango_layout_get_pixel_extents(layout, &ink, NULL);
+    PangoRectangle ink, logical;
+    pango_layout_get_pixel_extents(layout, &ink, &logical);
     if (ink.width <= 0 || ink.height <= 0) return;
 
     int ox = 0, oy = 0;
@@ -494,10 +513,15 @@ static void tio_geo_check_padding(TioGeoAudit *audit, TioGeoItem *item)
     float ink_r = ink_l + (float)ink.width;
     float ink_b = ink_t + (float)ink.height;
 
+    float log_t = lb.origin.y + (float)(oy + logical.y);
+    float log_b = log_t + (float)logical.height;
+
     float pad_l = ink_l - item->bounds.origin.x;
     float pad_r = (item->bounds.origin.x + item->bounds.size.width) - ink_r;
     float pad_t = ink_t - item->bounds.origin.y;
     float pad_b = (item->bounds.origin.y + item->bounds.size.height) - ink_b;
+    float log_pad_t = log_t - item->bounds.origin.y;
+    float log_pad_b = (item->bounds.origin.y + item->bounds.size.height) - log_b;
 
     if (pad_t < 3.0f || pad_b < 3.0f) {
         g_autofree char *detail = g_strdup_printf(
@@ -505,10 +529,10 @@ static void tio_geo_check_padding(TioGeoAudit *audit, TioGeoItem *item)
             item->path, pad_t, pad_b, item->bounds.size.height, ink.height);
         tio_geo_add(audit, "tight-vertical-padding", item->summary, NULL, detail);
         audit->padding_count++;
-    } else if (fabsf(pad_t - pad_b) > 5.0f) {
+    } else if (fabsf(log_pad_t - log_pad_b) > 4.0f) {
         g_autofree char *detail = g_strdup_printf(
-            "path=%s pad_t=%.1f pad_b=%.1f ctrl_h=%.1f",
-            item->path, pad_t, pad_b, item->bounds.size.height);
+            "path=%s log_pad_t=%.1f log_pad_b=%.1f pad_t=%.1f pad_b=%.1f ctrl_h=%.1f",
+            item->path, log_pad_t, log_pad_b, pad_t, pad_b, item->bounds.size.height);
         tio_geo_add(audit, "asymmetric-vertical-padding", item->summary, NULL, detail);
         audit->padding_count++;
     }
@@ -625,24 +649,26 @@ static guint tio_ui_geometry_audit(GtkWidget *target, GtkWindow *parent_window,
         }
     }
 
-    /* Cross-control overlap check across the entire surface */
+    /* Cross-control overlap check across the entire surface (using viewport-clipped bounds) */
     for (guint i = 0; i < audit.items->len; ++i) {
         TioGeoItem *a = g_ptr_array_index(audit.items, i);
-        if (!a->leaf_control || a->in_overlay_child) continue;
+        if (!a->leaf_control || a->in_overlay_child || a->clipped_out) continue;
         for (guint j = i + 1; j < audit.items->len; ++j) {
             TioGeoItem *b = g_ptr_array_index(audit.items, j);
-            if (!b->leaf_control || b->in_overlay_child) continue;
+            if (!b->leaf_control || b->in_overlay_child || b->clipped_out) continue;
             if (tio_geo_ancestor_or_same(a->widget, b->widget)) continue;
             /* Skip siblings already checked under the same direct parent */
             if (gtk_widget_get_parent(a->widget) == gtk_widget_get_parent(b->widget)) continue;
             graphene_rect_t inter;
-            if (graphene_rect_intersection(&a->bounds, &b->bounds, &inter) &&
+            if (graphene_rect_intersection(&a->visible_bounds, &b->visible_bounds, &inter) &&
                 inter.size.width > 1.5f && inter.size.height > 1.5f) {
                 g_autofree char *detail = g_strdup_printf(
                     "overlap=%.1fx%.1f a=%s[%.1f,%.1f,%.1f,%.1f] b=%s[%.1f,%.1f,%.1f,%.1f]",
                     inter.size.width, inter.size.height,
-                    a->path, a->bounds.origin.x, a->bounds.origin.y, a->bounds.size.width, a->bounds.size.height,
-                    b->path, b->bounds.origin.x, b->bounds.origin.y, b->bounds.size.width, b->bounds.size.height);
+                    a->path, a->visible_bounds.origin.x, a->visible_bounds.origin.y,
+                    a->visible_bounds.size.width, a->visible_bounds.size.height,
+                    b->path, b->visible_bounds.origin.x, b->visible_bounds.origin.y,
+                    b->visible_bounds.size.width, b->visible_bounds.size.height);
                 tio_geo_add(&audit, "control-overlap", a->summary, b->summary, detail);
                 audit.overlap_count++;
             }

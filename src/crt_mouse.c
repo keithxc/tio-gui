@@ -319,8 +319,14 @@ void tio_crt_mouse_attach(GtkWidget *view, GtkWidget *host, const TioCrtMouseAda
 GtkWidget *tio_crt_mouse_preference(gboolean active, const char *(*translate)(const char *), GCallback toggled, gpointer data)
 {
     GtkWidget *b = gtk_check_button_new_with_label(translate("CRT mouse: select to copy, right-click to paste"));
-    GtkWidget *label = gtk_check_button_get_child(GTK_CHECK_BUTTON(b));
-    if (GTK_IS_LABEL(label)) gtk_label_set_wrap(GTK_LABEL(label), TRUE);
+    for (GtkWidget *c = gtk_widget_get_first_child(b); c; c = gtk_widget_get_next_sibling(c)) {
+        if (GTK_IS_LABEL(c)) {
+            gtk_label_set_wrap(GTK_LABEL(c), TRUE);
+            gtk_label_set_wrap_mode(GTK_LABEL(c), PANGO_WRAP_WORD_CHAR);
+            gtk_label_set_max_width_chars(GTK_LABEL(c), 28);
+            gtk_label_set_xalign(GTK_LABEL(c), 0.0f);
+        }
+    }
     gtk_check_button_set_active(GTK_CHECK_BUTTON(b), active);
     g_signal_connect(b, "toggled", toggled, data); return b;
 }

@@ -102,7 +102,13 @@ static inline TioWorkspaceUi tio_workspace_ui_new(void)
     tio_ui_message(lines, "i18n-tooltip", "Serial lines and connection options");
     GtkWidget *popover = gtk_popover_new();
     tio_ui_margins(ui.options, 6);
-    gtk_popover_set_child(GTK_POPOVER(popover), ui.options);
+    GtkWidget *options_scroll = gtk_scrolled_window_new();
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(options_scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    gtk_scrolled_window_set_propagate_natural_width(GTK_SCROLLED_WINDOW(options_scroll), TRUE);
+    gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(options_scroll), TRUE);
+    gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(options_scroll), 420);
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(options_scroll), tio_ui_clamp_width(ui.options, 540));
+    gtk_popover_set_child(GTK_POPOVER(popover), options_scroll);
     gtk_menu_button_set_popover(GTK_MENU_BUTTON(lines), popover);
     ui.lines = lines;
     ui.clear = tio_ui_message(gtk_button_new_with_label(_("Clear")), "i18n-label", "Clear");

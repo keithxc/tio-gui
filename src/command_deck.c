@@ -298,6 +298,8 @@ static GtkWidget *choice(TioDeck *d, GtkGrid *grid, int row_idx, const char *id,
     GtkWidget *label = gtk_label_new(tio_deck_tr(d, id));
     g_object_set_data(G_OBJECT(label), "i18n-label", (gpointer)id);
     gtk_label_set_xalign(GTK_LABEL(label), 0);
+    gtk_label_set_wrap(GTK_LABEL(label), TRUE);
+    gtk_label_set_max_width_chars(GTK_LABEL(label), 14);
     GtkStringList *strings = gtk_string_list_new(NULL);
     for (guint i = 0; options[i]; ++i) gtk_string_list_append(strings, tio_deck_tr(d, options[i]));
     GtkWidget *drop = gtk_drop_down_new(G_LIST_MODEL(strings), NULL);
@@ -406,7 +408,7 @@ GtkWidget *tio_command_deck_new(GtkWidget *page, TioSessionConfig *config,
     const char *crcs[] = {"None", "CRC8", "MODBUS", "CRC32", "Sum8", "XOR", NULL};
     const char *colors[] = {"None", "Orange", "Green", "Blue", "Purple", "Red", NULL};
     GtkWidget *form = gtk_grid_new();
-    gtk_grid_set_column_spacing(GTK_GRID(form), 10);
+    gtk_grid_set_column_spacing(GTK_GRID(form), 8);
     gtk_grid_set_row_spacing(GTK_GRID(form), 6);
     d->mode = choice(d, GTK_GRID(form), 0, "Mode", modes);
     d->ending = choice(d, GTK_GRID(form), 1, "Line ending", endings);
@@ -414,6 +416,8 @@ GtkWidget *tio_command_deck_new(GtkWidget *page, TioSessionConfig *config,
     d->color = choice(d, GTK_GRID(form), 3, "Color", colors);
     GtkWidget *delay_lbl = gtk_label_new(tio_deck_tr(d, "Delay (ms)"));
     gtk_label_set_xalign(GTK_LABEL(delay_lbl), 0);
+    gtk_label_set_wrap(GTK_LABEL(delay_lbl), TRUE);
+    gtk_label_set_max_width_chars(GTK_LABEL(delay_lbl), 14);
     d->delay = gtk_spin_button_new_with_range(0, 60000, 1);
     gtk_widget_set_hexpand(d->delay, TRUE);
     gtk_grid_attach(GTK_GRID(form), delay_lbl, 0, 4, 1, 1);

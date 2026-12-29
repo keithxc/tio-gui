@@ -412,7 +412,7 @@ TioCrtDisplay *tio_crt_display_attach(GtkWidget *page, GtkStack *stack, GtkBox *
 #endif
     pango_attr_list_insert(attrs, pango_attr_font_features_new("tnum=1"));
     gtk_label_set_attributes(d->status, attrs); pango_attr_list_unref(attrs);
-    tio_ui_wrap_label(d->status, 44); gtk_widget_add_css_class(GTK_WIDGET(d->status), "dim-label");
+    tio_ui_wrap_label(d->status, 24); gtk_widget_add_css_class(GTK_WIDGET(d->status), "dim-label");
     gtk_box_append(GTK_BOX(d->controls), GTK_WIDGET(d->status));
     g_signal_connect(d->mode, "notify::selected", G_CALLBACK(mode_changed), d);
     g_signal_connect(d->pause, "clicked", G_CALLBACK(pause_clicked), d);
