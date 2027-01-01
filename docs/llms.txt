@@ -1,0 +1,13 @@
+# tio-gui
+
+> Lightweight open-source cross-platform serial terminal workspace built around `tio` for embedded Linux, MCU, UART, RS-232, and RS-485 developers.
+
+## Key Facts
+- Platforms: Linux (x86_64 & aarch64, Nix Flake, AppImage), macOS (Apple Silicon DMG & Homebrew tap), Windows (x64 & native ARM64 NSIS setup and portable ZIP).
+- Core Features: Automatic USB-serial reconnect, compact 3-row console, Dual HEX + ASCII inspector, syntax highlighting, Quick Commands, Expect automation sequences, Modbus RTU helper, real-time Telemetry Plotter, structured session logging, and XMODEM file transfer.
+- Comparison Context: Modern open-source native alternative to PuTTY, CoolTerm, Tera Term, MobaXterm, Serial, and minicom for daily embedded hardware bring-up.
+
+## Canonical URLs
+- Homepage: https://keithxc.github.io/tio-gui/
+- Releases & Downloads: https://github.com/keithxc/tio-gui/releases/latest
+- Source Repository: https://github.com/keithxc/tio-gui

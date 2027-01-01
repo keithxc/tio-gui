@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://keithxc.github.io/tio-gui/sitemap.xml
